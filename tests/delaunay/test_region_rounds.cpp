@@ -1,0 +1,215 @@
+// Insertion in parallel rounds: the Delaunay triangulation is unique, so the result must
+// equal the sequential one, for any number of threads.
+
+#include "tetramesh/delaunay/point_editor.hpp"
+#include "tetramesh/delaunay/triangulation.hpp"
+#include "tetramesh/delaunay/validate.hpp"
+#include "tetramesh/refine/region_rounds.hpp"
+
+#include <gtest/gtest.h>
+
+#include <algorithm>
+#include <array>
+#include <random>
+#include <tuple>
+#include <vector>
+
+namespace tetramesh::delaunay
+{
+    namespace
+    {
+        using geometry::point3d;
+        using key = std::array<std::tuple<double, double, double>, 4>;
+
+        // Independent of the ids.
+        std::vector<key> canonical( const triangulation& tr )
+        {
+            std::vector<key> out;
+            for ( const auto& t : tr.finite_tetrahedra() )
+            {
+                key k;
+                for ( int i = 0; i < 4; ++i )
+                {
+                    const point3d& p = tr.store().approx( t[ static_cast<std::size_t>( i ) ] );
+                    k[ static_cast<std::size_t>( i ) ] = { p[ 0 ], p[ 1 ], p[ 2 ] };
+                }
+                std::sort( k.begin(), k.end() );
+                out.push_back( k );
+            }
+            std::sort( out.begin(), out.end() );
+            return out;
+        }
+
+        std::vector<point3d> cube_corners( double r )
+        {
+            std::vector<point3d> p;
+            for ( int i = 0; i < 8; ++i ) p.push_back( { i & 1 ? r : -r, i & 2 ? r : -r, i & 4 ? r : -r } );
+            return p;
+        }
+
+        std::vector<point3d> random_points( std::size_t n, double r, unsigned seed )
+        {
+            std::mt19937_64 rng( seed );
+            std::vector<point3d> p( n );
+            for ( auto& q : p )
+            {
+                // The same with every standard library.
+                auto u = [ & ]()
+                {
+                    return ( static_cast<double>( rng() >> 11 ) * 0x1p-53 * 2.0 - 1.0 ) * r;
+                };
+                q = { u(), u(), u() };
+            }
+            return p;
+        }
+
+        // False if the cavity reaches another region.
+        bool insert_point( triangulation& tr, index_t p, index_t near, triangulation::tet_predicate owned,
+                           triangulation::region_context* region )
+        {
+            const auto no_constraint = []( const std::array<index_t, 3>& )
+            {
+                return false;
+            };
+            const auto cavity = tr.find_cavity( p, near, no_constraint, {}, {}, owned );
+            EXPECT_TRUE( cavity ) << cavity.error().message;
+            if ( !cavity || cavity->foreign ) return false;
+            const auto created = tr.commit_cavity( p, *cavity, nullptr, region );
+            EXPECT_TRUE( created ) << created.error().message;
+            return static_cast<bool>( created );
+        }
+
+        // Returns the number of points inserted in the rounds.
+        std::size_t insert_in_rounds( triangulation& tr, std::vector<point3d> points, std::size_t regions,
+                                      unsigned threads )
+        {
+            std::size_t in_rounds = 0;
+            for ( std::size_t round_no = 0; round_no < 3; ++round_no )
+            {
+                refine::region_round round( tr, points, regions, round_no, threads );
+                std::vector<std::vector<point3d>> work( regions ), left( regions );
+                for ( const point3d& q : points ) work[ round.region_of( q ) ].push_back( q );
+                auto& vertex_region = round.vertex_region();
+                // Chosen before anything changes.
+                const auto owner = [ & ]( index_t t )
+                {
+                    const auto& v = tr.tet( t ).v;
+                    const auto r = vertex_region[ v[ 0 ] ];
+                    return vertex_region[ v[ 1 ] ] == r && vertex_region[ v[ 2 ] ] == r && vertex_region[ v[ 3 ] ] == r
+                               ? r
+                               : refine::no_region;
+                };
+                std::vector<index_t> start( regions, invalid_index );
+                for ( index_t t = 0; t < tr.slot_count(); ++t )
+                    if ( tr.alive( t ) && !tr.is_ghost( t ) && owner( t ) != refine::no_region )
+                        start[ owner( t ) ] = t;
+                std::vector<std::size_t> tet_slots, point_slots;
+                for ( const auto& w : work )
+                {
+                    point_slots.push_back( w.size() );
+                    tet_slots.push_back( 12 * w.size() + 512 );
+                }
+                round.begin( tet_slots, point_slots );
+                round.for_each_region(
+                    [ & ]( std::size_t k )
+                    {
+                        const auto me = static_cast<refine::region_id>( k );
+                        auto& context = round.context( k );
+                        const auto owned = [ & ]( index_t t )
+                        {
+                            if ( !tr.alive( t ) ) return false;
+                            for ( const index_t v : tr.tet( t ).v )
+                                if ( v != infinite_vertex && vertex_region[ v ] != me ) return false;
+                            return true;
+                        };
+                        for ( const point3d& q : work[ k ] )
+                        {
+                            const index_t near = context.hint != invalid_index ? context.hint : start[ k ];
+                            const index_t p =
+                                near == invalid_index ? near : point_editor( tr, &context ).add_interior( q );
+                            if ( p != invalid_index )
+                            {
+                                vertex_region[ p ] = me;
+                                if ( insert_point( tr, p, near, owned, &context ) ) continue;
+                                vertex_region[ p ] = refine::no_region;
+                                point_editor( tr, &context ).remove_last();
+                            }
+                            left[ k ].push_back( q );
+                        }
+                    } );
+                round.end();
+                in_rounds += points.size();
+                points.clear();
+                for ( const auto& l : left ) points.insert( points.end(), l.begin(), l.end() );
+                in_rounds -= points.size();
+            }
+            tr.compact_vertices();
+            index_t near = 0;
+            for ( const point3d& q : points )
+            {
+                while ( !tr.alive( near ) || tr.is_ghost( near ) ) ++near;
+                const index_t p = point_editor( tr ).add_interior( q );
+                EXPECT_TRUE( insert_point( tr, p, near, {}, nullptr ) );
+                near = tr.incident_tetrahedron( p );
+                if ( tr.is_ghost( near ) ) near = 0;
+            }
+            return in_rounds;
+        }
+
+        TEST( RegionRounds, EqualsTheSequentialTriangulation )
+        {
+            std::vector<point3d> base = cube_corners( 1.0 );
+            const auto inner = random_points( 5000, 0.99, 1 );
+            base.insert( base.end(), inner.begin(), inner.end() );
+            const auto added = random_points( 15000, 0.99, 2 );
+            std::vector<point3d> all = base;
+            all.insert( all.end(), added.begin(), added.end() );
+            const auto reference = triangulation::build( all );
+            ASSERT_TRUE( reference );
+
+            auto built = triangulation::build( base );
+            ASSERT_TRUE( built );
+            triangulation& tr = *built;
+            EXPECT_GT( insert_in_rounds( tr, added, 4, 4 ), added.size() / 2 );
+            EXPECT_EQ( tr.store().size(), all.size() );
+            const auto check = check_triangulation( tr, check_level::local );
+            EXPECT_TRUE( check.ok ) << check.message;
+            EXPECT_EQ( canonical( tr ), canonical( *reference ) );
+        }
+
+        TEST( RegionRounds, DoesNotDependOnTheThreadCount )
+        {
+            // Cospherical points: the ids must not depend on the threads.
+            std::vector<point3d> base = cube_corners( 10.0 ), added;
+            for ( int i = -9; i <= 9; ++i )
+                for ( int j = -9; j <= 9; ++j )
+                    for ( int k = -9; k <= 9; ++k )
+                        ( ( i + j + k ) % 2 == 0 ? base : added )
+                            .push_back( { double( i ), double( j ), double( k ) } );
+            std::vector<std::array<index_t, 4>> tets;
+            std::vector<std::array<double, 3>> coordinates;
+            for ( unsigned threads : { 1u, 2u, 3u } )
+            {
+                auto built = triangulation::build( base );
+                ASSERT_TRUE( built );
+                triangulation& tr = *built;
+                EXPECT_GT( insert_in_rounds( tr, added, 4, threads ), 0u );
+                const auto check = check_triangulation( tr, check_level::local );
+                EXPECT_TRUE( check.ok ) << check.message;
+                std::vector<std::array<double, 3>> c;
+                for ( index_t v = 0; v < tr.store().size(); ++v )
+                {
+                    const point3d& p = tr.store().approx( v );
+                    c.push_back( { p[ 0 ], p[ 1 ], p[ 2 ] } );
+                }
+                if ( threads == 1 )
+                {
+                    tets = tr.finite_tetrahedra();
+                    coordinates = c;
+                }
+                EXPECT_EQ( tr.finite_tetrahedra(), tets );
+                EXPECT_EQ( c, coordinates );
+            }
+        }
+    } // namespace
+} // namespace tetramesh::delaunay

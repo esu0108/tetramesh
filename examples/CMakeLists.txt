@@ -1,0 +1,13 @@
+function(tetramesh_add_example name)
+    add_executable(tetramesh_example_${name} ${name}.cpp)
+    target_link_libraries(tetramesh_example_${name} PRIVATE tetramesh::tetramesh)
+    tetramesh_apply_warnings(tetramesh_example_${name})
+    if(TETRAMESH_BUILD_TESTS)
+        add_test(NAME Example.${name} COMMAND tetramesh_example_${name} ${ARGN})
+    endif()
+endfunction()
+
+tetramesh_add_example(cube)
+tetramesh_add_example(regions)
+tetramesh_add_example(adapt)
+tetramesh_add_example(mesh_file ${CMAKE_CURRENT_SOURCE_DIR}/tetrahedron.off mesh_file.msh 0.2)

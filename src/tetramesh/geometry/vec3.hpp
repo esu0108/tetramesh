@@ -1,0 +1,67 @@
+#pragma once
+// Rounded arithmetic: never for decisions that must be exact.
+
+#include "tetramesh/geometry/point.hpp"
+
+#include <algorithm>
+#include <cmath>
+
+namespace tetramesh::geometry
+{
+    [[nodiscard]] inline point3d sub( const point3d& a, const point3d& b )
+    {
+        return { a[ 0 ] - b[ 0 ], a[ 1 ] - b[ 1 ], a[ 2 ] - b[ 2 ] };
+    }
+    [[nodiscard]] inline point3d add( const point3d& a, const point3d& b )
+    {
+        return { a[ 0 ] + b[ 0 ], a[ 1 ] + b[ 1 ], a[ 2 ] + b[ 2 ] };
+    }
+    [[nodiscard]] inline point3d scale( const point3d& a, double s )
+    {
+        return { a[ 0 ] * s, a[ 1 ] * s, a[ 2 ] * s };
+    }
+    [[nodiscard]] inline double dot( const point3d& a, const point3d& b )
+    {
+        return a[ 0 ] * b[ 0 ] + a[ 1 ] * b[ 1 ] + a[ 2 ] * b[ 2 ];
+    }
+    [[nodiscard]] inline double length( const point3d& a )
+    {
+        return std::sqrt( dot( a, a ) );
+    }
+    [[nodiscard]] inline point3d cross( const point3d& a, const point3d& b )
+    {
+        return { a[ 1 ] * b[ 2 ] - a[ 2 ] * b[ 1 ], a[ 2 ] * b[ 0 ] - a[ 0 ] * b[ 2 ],
+                 a[ 0 ] * b[ 1 ] - a[ 1 ] * b[ 0 ] };
+    }
+
+    [[nodiscard]] inline point3d triangle_circumcenter( const point3d& a, const point3d& b, const point3d& c )
+    {
+        const point3d ab = sub( b, a ), ac = sub( c, a );
+        const point3d n = cross( ab, ac );
+        const double den = 2.0 * dot( n, n );
+        const point3d num = add( scale( cross( n, ab ), dot( ac, ac ) ), scale( cross( ac, n ), dot( ab, ab ) ) );
+        return add( a, scale( num, 1.0 / den ) );
+    }
+
+    /// Not finite if the points are coplanar.
+    [[nodiscard]] inline point3d tetrahedron_circumcenter( const point3d& a, const point3d& b, const point3d& c,
+                                                           const point3d& d )
+    {
+        const point3d ab = sub( b, a ), ac = sub( c, a ), ad = sub( d, a );
+        const double den = 2.0 * dot( ab, cross( ac, ad ) );
+        const point3d num =
+            add( add( scale( cross( ac, ad ), dot( ab, ab ) ), scale( cross( ad, ab ), dot( ac, ac ) ) ),
+                 scale( cross( ab, ac ), dot( ad, ad ) ) );
+        return add( a, scale( num, 1.0 / den ) );
+    }
+
+    /// From p to segment ab.
+    [[nodiscard]] inline double segment_distance2( const point3d& p, const point3d& a, const point3d& b )
+    {
+        const point3d e = sub( b, a );
+        const double ee = dot( e, e );
+        point3d d = sub( p, a );
+        if ( ee > 0 ) d = sub( d, scale( e, std::clamp( dot( d, e ) / ee, 0.0, 1.0 ) ) );
+        return dot( d, d );
+    }
+} // namespace tetramesh::geometry

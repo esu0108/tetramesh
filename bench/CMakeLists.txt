@@ -1,0 +1,36 @@
+add_executable(tetramesh_bench_predicates bench_predicates.cpp)
+target_link_libraries(tetramesh_bench_predicates PRIVATE tetramesh_internal)
+tetramesh_apply_strict_fp(tetramesh_bench_predicates)
+tetramesh_apply_warnings(tetramesh_bench_predicates)
+
+add_executable(tetramesh_bench_validation bench_validation.cpp)
+target_include_directories(tetramesh_bench_validation PRIVATE ${PROJECT_SOURCE_DIR}/tests/support)
+target_link_libraries(tetramesh_bench_validation PRIVATE tetramesh::tetramesh)
+tetramesh_apply_strict_fp(tetramesh_bench_validation)
+tetramesh_apply_warnings(tetramesh_bench_validation)
+
+add_executable(tetramesh_bench_delaunay bench_delaunay.cpp)
+target_link_libraries(tetramesh_bench_delaunay PRIVATE tetramesh_internal)
+tetramesh_apply_strict_fp(tetramesh_bench_delaunay)
+tetramesh_apply_warnings(tetramesh_bench_delaunay)
+
+add_executable(tetramesh_bench_constrained bench_constrained.cpp)
+target_include_directories(tetramesh_bench_constrained PRIVATE ${PROJECT_SOURCE_DIR}/tests/support)
+target_link_libraries(tetramesh_bench_constrained PRIVATE tetramesh_internal)
+tetramesh_apply_strict_fp(tetramesh_bench_constrained)
+tetramesh_apply_warnings(tetramesh_bench_constrained)
+
+add_executable(tetramesh_bench_refine bench_refine.cpp)
+target_include_directories(tetramesh_bench_refine PRIVATE ${PROJECT_SOURCE_DIR}/tests/support)
+target_link_libraries(tetramesh_bench_refine PRIVATE tetramesh::tetramesh)
+tetramesh_apply_strict_fp(tetramesh_bench_refine)
+tetramesh_apply_warnings(tetramesh_bench_refine)
+if(WIN32)
+  target_link_libraries(tetramesh_bench_refine PRIVATE psapi) # peak memory
+endif()
+
+add_executable(tetramesh_bench_boundary_stress bench_boundary_stress.cpp)
+target_include_directories(tetramesh_bench_boundary_stress PRIVATE ${PROJECT_SOURCE_DIR}/tests/support)
+target_link_libraries(tetramesh_bench_boundary_stress PRIVATE tetramesh::tetramesh)
+tetramesh_apply_strict_fp(tetramesh_bench_boundary_stress)
+tetramesh_apply_warnings(tetramesh_bench_boundary_stress)

@@ -1,0 +1,103 @@
+#include "tetramesh/adapt/remesh.hpp"
+#include "tetramesh/mesh_output.hpp"
+#include "tetramesh/refine/coarsener.hpp"
+#include "tetramesh/refine/optimizer.hpp"
+#include "tetramesh/refine/public_options.hpp"
+#include "tetramesh/support/guard.hpp"
+
+#include <tetramesh/adapt.hpp>
+#include <tetramesh/sizing.hpp>
+
+#include <cstddef>
+#include <memory>
+#include <utility>
+
+namespace tetramesh
+{
+    using remesh::domain_state;
+    using remesh::tet_locator;
+
+    namespace
+    {
+        constexpr const char* who = "coarsen_mesh";
+
+        result<void> check_options( const coarsen_options& options, std::size_t tetrahedra )
+        {
+            if ( auto r = check_size_field( options.size ); !r ) return remesh::invalid( who, r.error().message );
+            if ( !options.element_sizes.empty() && options.element_sizes.size() != tetrahedra )
+                return remesh::invalid( who, "element_sizes must have one entry per tetrahedron" );
+            if ( !( options.min_edge_ratio > 0 && options.min_edge_ratio < 1 ) )
+                return remesh::invalid( who, "min_edge_ratio must be in (0, 1)" );
+            if ( !( options.max_radius_edge_ratio >= 0 ) )
+                return remesh::invalid( who, "max_radius_edge_ratio must not be negative" );
+            if ( !refine::is_dihedral_target( options.min_dihedral_deg ) )
+                return remesh::invalid( who, "min_dihedral_deg must be in [0, 90]" );
+            if ( !refine::is_dihedral_target( options.optimization.min_dihedral_deg ) )
+                return remesh::invalid( who, "optimization.min_dihedral_deg must be in [0, 90]" );
+            return {};
+        }
+
+        result<coarsening_statistics> contract( refine::working_mesh mesh, const coarsen_options& options,
+                                                const refine::target_measure& target )
+        {
+            refine::coarsen_options co;
+            co.target = target;
+            co.min_edge_ratio = options.min_edge_ratio;
+            co.max_radius_edge_ratio = options.max_radius_edge_ratio;
+            co.min_dihedral_deg = options.min_dihedral_deg;
+            co.max_passes = 1;
+            co.threads = options.threads;
+            optimization_options between = options.optimization;
+            between.max_passes = 1;
+            const auto oo =
+                refine::optimizer_options( between, options.max_radius_edge_ratio, target, options.threads );
+            coarsening_statistics total;
+            for ( std::size_t pass = 0; pass < options.max_passes; ++pass )
+            {
+                co.first_pass = pass;
+                const auto s = refine::coarsen( mesh, co );
+                if ( !s ) return s.error();
+                remesh::add( total, *s );
+                if ( s->removed_interior + s->removed_facet + s->removed_segment == 0 ) break;
+                if ( options.optimization.enabled )
+                    if ( auto r = refine::optimize( mesh, oo ); !r ) return r.error();
+            }
+            return total;
+        }
+
+        result<coarsen_mesh_result> coarsen_mesh_unguarded( const tet_mesh& mesh, const surface_mesh_view& input,
+                                                            const coarsen_options& options )
+        {
+            if ( auto r = check_options( options, mesh.tetrahedra.size() / 4 ); !r ) return r.error();
+            result<domain_state> ds = remesh::rebuild( mesh, input, options.threads, who );
+            if ( !ds ) return ds.error();
+            const auto locator = std::make_shared<tet_locator>( mesh.coordinates, mesh.tetrahedra );
+            const size_field size = remesh::with_element_sizes( options.size, options.element_sizes, locator );
+            const refine::target_measure target( &size );
+
+            const auto coarsened = contract( ds->mesh(), options, target );
+            if ( !coarsened ) return coarsened.error();
+            const auto improved = remesh::improve( *ds, options.optimization, options.max_radius_edge_ratio, target,
+                                                   options.threads, options.repair_rounding );
+            if ( !improved ) return improved.error();
+
+            ds->mesh().compact();
+            auto done = remesh::finish( *ds, mesh, input, *locator, options.threads, who, *improved );
+            if ( !done ) return done.error();
+            coarsen_mesh_result out{ std::move( done->mesh ), std::move( done->parent_tetrahedra ), {} };
+            detail::take_statistics( out.statistics, done->statistics );
+            out.statistics.coarsening = *coarsened;
+            return out;
+        }
+    } // namespace
+
+    result<coarsen_mesh_result> coarsen_mesh( const tet_mesh& mesh, const surface_mesh_view& input,
+                                              const coarsen_options& options )
+    {
+        return support::guard_memory( who,
+                                      [ & ]
+                                      {
+                                          return coarsen_mesh_unguarded( mesh, input, options );
+                                      } );
+    }
+} // namespace tetramesh

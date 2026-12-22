@@ -1,0 +1,213 @@
+# 使い方
+
+日本語 | [English](../en/usage.md)
+
+1. [取り込み](#1-取り込み)
+2. [基本の流れ](#2-基本の流れ)
+3. [入力の条件](#3-入力の条件)
+4. [オプションの選び方](#4-オプションの選び方)
+5. [領域・内部の面・線分](#5-領域内部の面線分)
+6. [生成したメッシュを変える](#6-生成したメッシュを変える)
+7. [スレッドと再現性](#7-スレッドと再現性)
+8. [既知の制約](#8-既知の制約)
+
+## 1. 取り込み
+
+CMake 3.25 以上と C++20 コンパイラ（GCC 11 以上、Clang 14 以上、MSVC 2022 以上）が必要。
+
+```cmake
+include(FetchContent)
+FetchContent_Declare(tetramesh
+    GIT_REPOSITORY https://github.com/esu0108/tetramesh.git
+    GIT_TAG        v0.1.0)
+FetchContent_MakeAvailable(tetramesh)
+target_link_libraries(my_app PRIVATE tetramesh::tetramesh)
+```
+
+- **手元のソースを使う場合**：`FetchContent_Declare(tetramesh SOURCE_DIR C:/path/to/tetramesh)` と書くか、構成のときに `-DFETCHCONTENT_SOURCE_DIR_TETRAMESH=C:/path/to/tetramesh` を付ける。
+- **作られるもの**：静的ライブラリ `tetramesh` だけ。`BUILD_SHARED_LIBS` が ON でも静的のままで、共有ライブラリ（DLL）に組み込むこともできる。
+- **コンパイラの設定**：プロジェクト側で `-ffast-math` や `/fp:fast` を使っていても、tetramesh のソースには正しいフラグが設定される。`<windows.h>` の `min` / `max` マクロがあってもヘッダを使用できる。
+
+## 2. 基本の流れ
+
+```cpp
+#include <tetramesh/generate.hpp>
+#include <tetramesh/io.hpp>
+#include <tetramesh/report.hpp>
+
+#include <iostream>
+
+int main()
+{
+    // 1. 入力を用意する。配列を使う場合は surface_mesh_view に渡す。
+    const auto surface = tetramesh::io::read_surface( "part.stl" );
+    if ( !surface )
+    {
+        std::cerr << surface.error().message << '\n';
+        return 1;
+    }
+
+    // 2. 生成する。
+    tetramesh::generate_options options;
+    options.refinement.enabled = true;
+    options.refinement.size.global_size = 0.1;
+    options.optimization.enabled = true;
+    const auto result = tetramesh::generate( surface->view(), options );
+
+    // 3. エラーを確認する。
+    if ( !result )
+    {
+        std::cerr << result.error().message << '\n';
+        return 1;
+    }
+
+    // 4. 満たせなかった目標を確認する（エラーにはならない）。
+    const auto unmet = tetramesh::report_unmet( result->mesh, options, result->statistics.refinement );
+    std::cout << result->statistics.tetrahedra << " tetrahedra, " << unmet.size_violations << " too large\n";
+
+    // 5. メッシュを書き出す。
+    return tetramesh::io::write_msh( result->mesh, "part.msh" ) ? 0 : 1;
+}
+```
+
+座標と四面体は、どちらも 1 次元の配列に入っている。四面体 `t` の `i` 番目の頂点の座標は、次のように取得する。
+
+```cpp
+const tetramesh::index_t v = mesh.tetrahedra[ 4 * t + i ];
+const double x = mesh.coordinates[ 3 * v ], y = mesh.coordinates[ 3 * v + 1 ], z = mesh.coordinates[ 3 * v + 2 ];
+```
+
+各配列の詳細は [api/mesh.md](api/mesh.md) を参照。
+
+## 3. 入力の条件
+
+既定では、次の条件を満たす三角形表面を受け付ける。満たさない入力は修復せず、`invalid_input` を返す。問題の一覧は `validate_surface()` で得られる。
+
+- 閉じている（すべての辺を、ちょうど 2 枚の三角形が共有している）
+- 隣り合う三角形の向きがそろっている（全体が外向きか内向きかは問わない）
+- 頂点を三角形の間で共有している（同じ座標の頂点が 2 つない）
+- 面積が 0 の三角形、重複した三角形がない
+- 三角形どうしが、共有する頂点と辺以外で交差しない（接触も不可）
+- 座標の絶対値が 0 か、2⁻¹⁰⁰（約 8 × 10⁻³¹）以上 2¹⁴⁰（約 1.4 × 10⁴²）以下
+
+座標の範囲を外れた場合は `numerical_failure` を返す。閉じていない面や、3 枚以上の三角形が共有する辺は、`plc = true` で受け付ける（[§5](#5-領域内部の面線分)）。
+
+STL は三角形ごとに頂点を持つ形式なので、読み込み時に座標の等しい頂点を統合する。座標がわずかに異なる頂点は統合しない。
+
+複数の閉じた面がある場合は、入れ子の関係からメッシュにする部分を決める。
+
+| 配置 | メッシュになる部分（シードなし） |
+|---|---|
+| 1 つの閉じた面 | 内側 |
+| 離れた複数の面 | それぞれの内側 |
+| 面の中に面 | 外の面と内の面の間（内側は空洞） |
+| 3 重以上の入れ子 | `unsupported_geometry`。シードで指定する |
+
+## 4. オプションの選び方
+
+| 目的 | 設定 |
+|---|---|
+| 四面体にするだけ | 既定（表面の頂点と、面の復元に必要な点だけを使う） |
+| 要素の大きさを決める | `refinement.enabled = true`、`refinement.size.global_size`（辺の長さの上限） |
+| 一部だけ細かくする | `refinement.size` の `balls`・`boxes`・`regions`・`function` |
+| 有限要素法に使える形にする | `refinement.enabled` と `optimization.enabled` を両方 `true` |
+| 平らな面が細長い三角形に分かれた入力（CAD など） | `merge_coplanar_facets = true` |
+| 境界条件を付ける面を区別する | 入力の `surface_ids`、出力の `boundary_triangle_surface_ids` |
+| 点の数を抑える | `refinement.max_points` |
+
+- **細分化**は、大きすぎる四面体と、外接球の半径に対して辺が短すぎる四面体を、点を挿入して分割する。つぶれた四面体（sliver）は残ることがある。
+- **最適化**は、二面角の小さい四面体を、つなぎ替えと点の移動によって改善する。sliver はこの処理で減る。
+- **`merge_coplanar_facets`** は、同じ平面上で隣り合う三角形を分割し直す。形は変わらないが、平らな面の内部にある元の辺は残らない。面の番号が異なる三角形は対象にならない。
+
+サイズの指定が重なる場合は、最も小さい値を使う。
+
+```cpp
+tetramesh::generate_options options;
+options.refinement.enabled = true;
+options.refinement.size.global_size = 0.2;
+options.refinement.size.balls = { { { 0, 0, 0 }, 0.3, 0.05 } }; // 中心、半径、サイズ
+options.refinement.size.function = []( const std::array<double, 3>& p, std::int32_t )
+{
+    return 0.05 + 0.1 * p[ 2 ];
+};
+```
+
+関数は複数のスレッドから同時に呼ばれる。関数が投げた例外は、呼び出し元に伝わる。
+
+目標を満たせなくても、生成は失敗にならない。満たせなかった四面体とその原因は `report_unmet()` で取得できる。
+
+| 原因 `unmet_cause` | 意味と対策 |
+|---|---|
+| `budget_exhausted` | 点の上限に達した。`max_points` を増やすか、サイズを大きくする |
+| `acute_input_angle` | 入力の鋭い角や、小さい角度で接する 2 つの面の近くにある。入力の形状を変えない限り残る |
+| `feature_floor` | 入力の局所的な細かさに対する下限に達したため、分割しなかった。`feature_size_factor` を小さくするとさらに分割できるが、点は増える |
+| `boundary_only` | 4 頂点がすべて表面にある。サイズを小さくするか、最適化を有効にする |
+| `other` | 上のいずれにも該当しない |
+
+## 5. 領域・内部の面・線分
+
+**材料を分ける**：領域の内部の点（シード）と番号を渡す。シードのある空間だけがメッシュになり、各四面体の領域の番号は `tetrahedron_regions` に入る。シードを指定しない場合、番号はすべて 0 になる。
+
+```cpp
+const std::vector<tetramesh::region_seed> seeds{ { { 0.5, 0.5, 0.5 }, 1 }, { { 1.5, 0.5, 0.5 }, 2 } };
+tetramesh::generate_options options;
+options.plc = true;
+options.region_seeds = seeds; // generate() が終わるまで保持する
+```
+
+**面を共有する**：隣り合う 2 つの領域が面を共有するときは、その面を 1 回だけ渡し、`plc = true` にする。空間内部の開いた面（薄い板、ひびなど）も `plc` で指定できる。領域の境界面と空間内部の面は、出力の `boundary_triangles` に両側から 1 回ずつ現れる。空間内部の面をはさむ四面体どうしの隣接は維持され、メッシュはその面で切り離されない。
+
+**内部の線を残す**：`surface_mesh_view::segments` に頂点の組を渡すと、メッシュの辺として残る。線分は、三角形やほかの線分と、頂点以外で接してはならない。`plc` が `false` でも使える。
+
+シードを指定しない場合は、すべての三角形と線分が、メッシュになる空間に接している必要がある。
+
+完全な例は [examples/regions.cpp](../../examples/regions.cpp) を参照。
+
+## 6. 生成したメッシュを変える
+
+| 関数 | 機能 |
+|---|---|
+| `refine_mesh()` | 目標を満たさない部分だけを細かくする |
+| `coarsen_mesh()` | 短い辺を縮約して粗くする |
+| `adapt_anisotropic()` | 方向ごとに異なるサイズに合わせる |
+
+いずれも、`generate()` またはこれらの関数で作ったメッシュと、その生成に使った入力を渡す。境界、領域、入力の頂点は保たれる。
+
+要素ごとの値は、`parent_tetrahedra`（新しい四面体の重心を含む、元の四面体）を使って引き継ぐ。
+
+```cpp
+tetramesh::adapt_options adapt;
+adapt.element_sizes = sizes; // 元の四面体ごとの目標サイズ
+const auto refined = tetramesh::refine_mesh( mesh, surface, adapt );
+if ( refined )
+    for ( const tetramesh::index_t parent : refined->parent_tetrahedra ) new_values.push_back( values[ parent ] );
+```
+
+異方性の適応では、方向と、その方向の辺の長さから計量を作る。次の例では、`z = 0` の近くの四面体を z 方向に薄くする。
+
+```cpp
+tetramesh::anisotropic_options options;
+options.metric.function = []( const std::array<double, 3>& p )
+{
+    const double thin = 0.02 + 0.3 * p[ 2 ];
+    return *tetramesh::metric_from_directions( { { { 1, 0, 0 }, { 0, 1, 0 }, { 0, 0, 1 } } }, { 0.2, 0.2, thin } );
+};
+const auto adapted = tetramesh::adapt_anisotropic( mesh, surface, options );
+```
+
+## 7. スレッドと再現性
+
+- `threads` は使用するスレッド数で、0 ならすべて使う。**出力はスレッド数によらない**。
+- `regions`（並列に処理する区域の数）を変えると、品質は同程度の別のメッシュになる。0 なら自動で決め、1 なら逐次処理になる。
+- `generate()` などの関数は、複数のスレッドから同時に呼び出せる。
+
+## 8. 既知の制約
+
+- **自己交差のある入力**は扱わない。検出して報告するだけで、修復はしない。
+- **小さな入力角**：鋭い角や、小さい角度で接する 2 つの面の近くでは、形の目標を満たさない四面体が残る。薄い層や、ほぼ直角の辺が密集した形状では、点の上限に達することがある。`max_radius_edge_ratio` を 2 より少し大きく（2.05 など）すると収まることがある。
+- **表面の頂点だけでできた四面体**は、最適化してもつぶれたまま残ることがある。
+- **丸め**：追加した表面の点の座標は double に丸めたもの。丸めで反転した四面体は修復するが、すべて修復できる保証はない。残った数は `statistics.rounding.inverted_after` に入る。
+- **面の復元の失敗**：入力の面を復元できず、`boundary_recovery_failure` を返す可能性がある（テストに使った入力では発生していない）。
+- **粗大化と異方性の適応は遅い**。どちらも入力の頂点を削除しないため、入力の表面が細かい部分は粗くならない。
+- **規模**：メッシュ全体をメモリに保持する。1,600 万四面体で約 4 GB が目安。頂点・四面体の番号は 32 ビット。
+- **進捗の通知とキャンセル**には対応していない。

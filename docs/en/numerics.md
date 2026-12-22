@@ -1,0 +1,80 @@
+# Numerics
+
+[日本語](../ja/numerics.md) | English
+
+tetramesh evaluates all geometric predicates exactly, such as on which side of a face a point lies or whether it is inside a circumsphere. This page gives the assumptions behind them, and derives when floating-point arithmetic alone is enough.
+
+## 1. How predicates are evaluated
+
+1. The determinant is computed in double. If its absolute value is larger than the error bound, its sign is returned (the filter).
+2. Otherwise, it is computed with a method that represents the exact value as a sum of doubles (expansions, Shewchuk 1997).
+
+Sign conventions:
+
+| Predicate | Positive if |
+|---|---|
+| `orient2d( a, b, c )` | a, b, c are counterclockwise |
+| `orient3d( a, b, c, d )` | det[ b − a, c − a, d − a ] > 0 |
+| `incircle( a, b, c, d )` | d is inside the circumcircle, where `orient2d( a, b, c ) > 0` |
+| `insphere( a, b, c, d, e )` | e is inside the circumsphere, where `orient3d( a, b, c, d ) > 0` |
+
+Cases where a predicate is 0, such as five points on a sphere, are decided by an infinitesimal perturbation based on the vertex indices (Simulation of Simplicity, Edelsbrunner & Mücke 1990).
+
+## 2. Error bounds of the filters
+
+Let ε = 2⁻⁵³. The input is exact, and every operation satisfies fl(x ∘ y) = (x ∘ y)(1 + δ), |δ| ≤ ε.
+
+Expand the determinant into a sum of products of coordinate differences, Σ mᵢ. The computed value is then Σ mᵢ (1 + θᵢ). Count the number k of roundings in θᵢ as follows: 1 for a coordinate difference, max(left, right) + 1 for an addition or subtraction, and left + right + 1 for a multiplication. Then |θᵢ| ≤ γₖ = kε / (1 − kε), and so
+
+|computed − exact| ≤ γₖ P, P = Σ |mᵢ|
+
+P is computed with the same expression, using absolute values and additions, and its computed value P̃ is at least P (1 − γₖ). It is therefore sufficient to use Cₖ P̃ with Cₖ = (k + 1) ε as the error bound.
+
+| Predicate | k | Cₖ |
+|---|---|---|
+| orient2d | 4 | 5ε |
+| orient3d | 8 | 9ε |
+| incircle | 11 | 12ε |
+| insphere | 16 | 17ε |
+
+If P̃ = 0, all products are 0 and the determinant is exactly 0.
+
+The worst-case rounding error almost never occurs, so tests cannot confirm that these bounds are correct. Review the derivation before changing the constants.
+
+## 3. Range of coordinates
+
+A coordinate c is 0 or satisfies 2⁻¹⁰⁰ ≤ |c| ≤ 2¹⁴⁰.
+
+- Upper limit: insphere has degree 5 in the coordinate differences, and (2¹⁴¹)⁵ = 2⁷⁰⁵ does not overflow.
+- Lower limit: coordinates are multiples of 2⁻¹⁵², and the points of §4 are multiples of 2⁻¹⁸². Intermediate values of expressions of degree 5 are multiples of 2⁻⁹¹⁰ and do not underflow.
+
+## 4. Points added on the surface
+
+Rounding a point on an input edge or face to double moves it off the edge or face. Such points are therefore stored as a + t (b − a) or a + t (b − a) + s (c − a), where t and s are multiples of 2⁻³⁰, and the predicates use this exact position (Attene 2020; Diazzi et al. 2023). Coordinates are rounded only for the output.
+
+Predicates on these points first try a filter on the rounded coordinates.
+
+- Each point has an upper bound δ of the distance between its rounded coordinates and its exact position (0 for input points).
+- Let u = 2⁻⁵³, x̃ = fl(p̃ − q̃) the difference of the rounded coordinates and x the exact difference. Then |x − x̃| ≤ e = (δₚ + δ_q + 2u |x̃|)(1 + 4u).
+- Let D be the expression of the determinant, and P the same expression with absolute values and with additions in place of subtractions. By induction on the structure of the expression, |D(x) − D(x̃)| ≤ P(|x̃| + e) − P(|x̃|).
+- The error of the computation is |fl(D(x̃)) − D(x̃)| ≤ θ P(|x̃|). The depth of the expression is 5 for orient3d and 8 for insphere, so θ = 8u and 16u are sufficient.
+- The computed value of P is within a factor of (1 ± 16u) of the exact one, and both bounds allow for this.
+
+If |fl(D)| is larger than the sum of the two bounds, the sign is correct. If P is below 2⁻⁹⁰⁰, the relative error estimate does not hold and the filter is not used.
+
+## 5. Compiler settings
+
+These computations assume that double operations are rounded as IEEE 754 specifies. The CMake function `tetramesh_apply_strict_fp()` sets flags that ensure the following:
+
+- Multiplications and additions are not combined into one instruction (FMA).
+- There are no optimizations that change values, such as `-ffast-math` and `/fp:fast`.
+- Extended precision (x87) is not used.
+
+If other parts of the program are built with `-ffast-math`, GCC and some other compilers make the whole program treat subnormal numbers as 0. With coordinates in the range of §3, no subnormal numbers occur in the predicates, so this has no effect.
+
+## References
+
+- J. R. Shewchuk, "Adaptive Precision Floating-Point Arithmetic and Fast Robust Geometric Predicates", Discrete Comput. Geom. 18, 1997.
+- H. Edelsbrunner, E. P. Mücke, "Simulation of Simplicity", ACM Trans. Graph. 9(1), 1990. doi:10.1145/77635.77639
+- M. Attene, "Indirect Predicates for Geometric Constructions", Comput.-Aided Des., 2020. doi:10.1016/j.cad.2020.102856
+- L. Diazzi et al., "Constrained Delaunay Tetrahedrization: A Robust and Practical Approach", 2023. arXiv:2309.09805

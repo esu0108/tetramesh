@@ -1,0 +1,116 @@
+cmake_minimum_required(VERSION 3.25)
+
+project(tetramesh
+    VERSION 0.1.0
+    DESCRIPTION "Cross-platform Tetrahedral Mesh Generation Library"
+    LANGUAGES CXX)
+
+option(TETRAMESH_BUILD_TESTS      "Build unit tests (GoogleTest via FetchContent)" ${PROJECT_IS_TOP_LEVEL})
+option(TETRAMESH_BUILD_BENCHMARKS "Build micro benchmarks"                         ${PROJECT_IS_TOP_LEVEL})
+option(TETRAMESH_BUILD_EXAMPLES   "Build the examples"                             ${PROJECT_IS_TOP_LEVEL})
+option(TETRAMESH_WARNINGS_AS_ERRORS "Treat compiler warnings as errors"            OFF)
+
+include(cmake/TetrameshCompilerSettings.cmake)
+
+# Static also with BUILD_SHARED_LIBS: the symbols are not exported.
+add_library(tetramesh STATIC
+    src/tetramesh/version.cpp
+    src/tetramesh/numeric/expansion.cpp
+    src/tetramesh/geometry/predicates.cpp
+    src/tetramesh/geometry/location.cpp
+    src/tetramesh/geometry/intersection.cpp
+    src/tetramesh/geometry/point_store.cpp
+    src/tetramesh/geometry/point_predicates.cpp
+    src/tetramesh/validation/surface_validation.cpp
+    src/tetramesh/spatial/insertion_order.cpp
+    src/tetramesh/delaunay/sos.cpp
+    src/tetramesh/delaunay/triangulation.cpp
+    src/tetramesh/delaunay/triangulation_replace.cpp
+    src/tetramesh/delaunay/triangulation_cavity.cpp
+    src/tetramesh/delaunay/triangulation_build.cpp
+    src/tetramesh/delaunay/validate.cpp
+    src/tetramesh/constrained/segment_recovery.cpp
+    src/tetramesh/constrained/facet_recovery.cpp
+    src/tetramesh/adapt/remesh.cpp
+    src/tetramesh/adapt/refine_mesh.cpp
+    src/tetramesh/adapt/coarsen_mesh.cpp
+    src/tetramesh/adapt/adapt_anisotropic.cpp
+    src/tetramesh/generate.cpp
+    src/tetramesh/spaces.cpp
+    src/tetramesh/mesh_output.cpp
+    src/tetramesh/io/surface.cpp
+    src/tetramesh/io/text.cpp
+    src/tetramesh/io/obj.cpp
+    src/tetramesh/io/stl.cpp
+    src/tetramesh/io/ply.cpp
+    src/tetramesh/io/off.cpp
+    src/tetramesh/io/vtu.cpp
+    src/tetramesh/io/msh.cpp
+    src/tetramesh/adjacency.cpp
+    src/tetramesh/quality.cpp
+    src/tetramesh/sizing.cpp
+    src/tetramesh/report.cpp
+    src/tetramesh/surface/coplanar.cpp
+    src/tetramesh/refine/refiner.cpp
+    src/tetramesh/refine/refinement_state.cpp
+    src/tetramesh/refine/refinement_steps.cpp
+    src/tetramesh/refine/refinement_rounds.cpp
+    src/tetramesh/refine/encroachment.cpp
+    src/tetramesh/refine/input_facets.cpp
+    src/tetramesh/refine/split_floor.cpp
+    src/tetramesh/refine/point_budget.cpp
+    src/tetramesh/refine/feature_size.cpp
+    src/tetramesh/refine/protection.cpp
+    src/tetramesh/refine/working_mesh.cpp
+    src/tetramesh/refine/constraint_table.cpp
+    src/tetramesh/refine/constrained_editor.cpp
+    src/tetramesh/refine/coarsener.cpp
+    src/tetramesh/refine/splitter.cpp
+    src/tetramesh/metric.cpp
+    src/tetramesh/refine/quality_limits.cpp
+    src/tetramesh/refine/optimizer.cpp
+    src/tetramesh/refine/optimizer_rounds.cpp
+    src/tetramesh/refine/optimizer_flips.cpp
+    src/tetramesh/refine/optimizer_insert.cpp
+    src/tetramesh/refine/optimizer_smooth.cpp
+    src/tetramesh/validation/mesh_validation.cpp
+    src/tetramesh/support/parallel.cpp
+)
+add_library(tetramesh::tetramesh ALIAS tetramesh)
+
+target_compile_features(tetramesh PUBLIC cxx_std_20)
+# So that shared libraries can link to it.
+set_target_properties(tetramesh PROPERTIES POSITION_INDEPENDENT_CODE ON)
+find_package(Threads REQUIRED)
+target_link_libraries(tetramesh PUBLIC Threads::Threads)
+configure_file(cmake/version_config.hpp.in
+    ${CMAKE_CURRENT_BINARY_DIR}/include/tetramesh/version_config.hpp @ONLY)
+target_include_directories(tetramesh
+    PUBLIC
+        ${CMAKE_CURRENT_SOURCE_DIR}/include
+        ${CMAKE_CURRENT_BINARY_DIR}/include
+    PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/src)
+
+tetramesh_apply_strict_fp(tetramesh)
+if(PROJECT_IS_TOP_LEVEL)
+    tetramesh_apply_warnings(tetramesh)
+endif()
+
+# The internal headers, for tests and benchmarks only.
+add_library(tetramesh_internal INTERFACE)
+target_include_directories(tetramesh_internal INTERFACE ${CMAKE_CURRENT_SOURCE_DIR}/src)
+target_link_libraries(tetramesh_internal INTERFACE tetramesh::tetramesh)
+
+if(TETRAMESH_BUILD_TESTS)
+    enable_testing()
+    add_subdirectory(tests)
+endif()
+
+if(TETRAMESH_BUILD_EXAMPLES)
+    add_subdirectory(examples)
+endif()
+
+if(TETRAMESH_BUILD_BENCHMARKS)
+    add_subdirectory(bench)
+endif()

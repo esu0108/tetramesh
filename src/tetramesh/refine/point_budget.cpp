@@ -1,0 +1,89 @@
+#include "tetramesh/refine/point_budget.hpp"
+
+#include "tetramesh/support/parallel.hpp"
+#include "tetramesh/support/splitmix64.hpp"
+
+#include <tetramesh/sizing.hpp>
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstddef>
+#include <cstdint>
+#include <numeric>
+#include <vector>
+
+namespace tetramesh::refine
+{
+    namespace
+    {
+        constexpr double points_per_h3 = 40.0;
+        constexpr std::size_t total_samples = 200000;
+
+        struct sampled_tetrahedron
+        {
+            index_t t;
+            double volume;
+        };
+
+        // The mean of 1 / h^3 at n random points.
+        double mean_density( const refinement_state& state, index_t t, std::size_t n )
+        {
+            const auto& v = state.mesh.tr.tet( t ).v;
+            support::splitmix64 random( 0x9E3779B97F4A7C15ull * ( std::uint64_t{ t } + 1 ) );
+            double sum = 0;
+            for ( std::size_t k = 0; k < n; ++k )
+            {
+                // Sorted uniform numbers give uniform barycentric coordinates.
+                std::array<double, 3> u{};
+                for ( double& x : u ) x = random.next_double();
+                std::sort( u.begin(), u.end() );
+                const std::array<double, 4> weight{ u[ 0 ], u[ 1 ] - u[ 0 ], u[ 2 ] - u[ 1 ], 1.0 - u[ 2 ] };
+                vec x{ 0, 0, 0 };
+                for ( std::size_t i = 0; i < 4; ++i ) x = add( x, scale( state.mesh.position( v[ i ] ), weight[ i ] ) );
+                const double h = evaluate_size( *state.options.size, x, state.mesh.region[ t ] );
+                if ( h > 0 && std::isfinite( h ) ) sum += 1.0 / ( h * h * h );
+            }
+            return sum / static_cast<double>( n );
+        }
+    } // namespace
+
+    std::size_t default_point_budget( const refinement_state& state )
+    {
+        const delaunay::triangulation& tr = state.mesh.tr;
+        const std::size_t fixed = 64 * tr.store().input_count() + 100000;
+        if ( state.options.size == nullptr ) return fixed;
+        std::vector<sampled_tetrahedron> tetrahedra;
+        double total = 0;
+        for ( index_t t = 0; t < tr.slot_count(); ++t )
+        {
+            if ( !state.mesh.usable( t ) ) continue;
+            const auto& v = tr.tet( t ).v;
+            const vec a = state.mesh.position( v[ 0 ] );
+            const vec ab = sub( state.mesh.position( v[ 1 ] ), a ), ac = sub( state.mesh.position( v[ 2 ] ), a ),
+                      ad = sub( state.mesh.position( v[ 3 ] ), a );
+            const double volume = std::abs( dot( ab, cross( ac, ad ) ) ) / 6.0;
+            if ( !( volume > 0 ) ) continue;
+            tetrahedra.push_back( { t, volume } );
+            total += volume;
+        }
+        if ( tetrahedra.empty() || !( total > 0 ) ) return fixed;
+        const std::vector<double> parts = support::map_chunks<double>(
+            tetrahedra.size(), 256, state.options.threads,
+            [ & ]( std::size_t begin, std::size_t end )
+            {
+                double sum = 0;
+                for ( std::size_t k = begin; k < end; ++k )
+                {
+                    const auto [ t, volume ] = tetrahedra[ k ];
+                    const double share = std::ceil( static_cast<double>( total_samples ) * volume / total );
+                    sum += volume *
+                           mean_density( state, t, std::max<std::size_t>( 1, static_cast<std::size_t>( share ) ) );
+                }
+                return sum;
+            } );
+        const double integral = std::accumulate( parts.begin(), parts.end(), 0.0 );
+        // A tiny h must not overflow.
+        return fixed + static_cast<std::size_t>( std::min( points_per_h3 * integral, 1e12 ) );
+    }
+} // namespace tetramesh::refine

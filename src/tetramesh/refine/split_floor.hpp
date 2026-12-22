@@ -1,24 +1,23 @@
 #pragma once
-// How short the refinement may make edges: the larger of a global bound, relative to the
-// shortest input edge, and a local one, relative to the local feature size but limited by
-// the size asked for.
 
+#include "tetramesh/refine/edge_floor.hpp"
 #include "tetramesh/refine/feature_size.hpp"
 #include "tetramesh/refine/geometry.hpp"
 #include "tetramesh/refine/working_mesh.hpp"
-
-#include <tetramesh/size_field.hpp>
+#include "tetramesh/sizing/size_evaluator.hpp"
 
 #include <initializer_list>
+#include <limits>
 #include <vector>
 
 namespace tetramesh::refine
 {
+    /// The bounds for the edges that the refinement of a mesh makes.
     class split_floor
     {
     public:
         /// local_factor 0: only the global bound. size may be nullptr.
-        split_floor( const working_mesh& mesh, const size_field* size, double local_factor )
+        split_floor( const working_mesh& mesh, const sizing::size_evaluator* size, double local_factor )
             : m_mesh( mesh ), m_size( size ), m_local_factor( local_factor )
         {
         }
@@ -27,14 +26,24 @@ namespace tetramesh::refine
         [[nodiscard]] double global() const noexcept { return m_global; }
 
         [[nodiscard]] bool has_local() const noexcept { return m_local_factor > 0; }
-        [[nodiscard]] double local_factor() const noexcept { return m_local_factor; }
 
-        /// Of the local bound at x in tetrahedron t.
-        [[nodiscard]] double local_cap( const vec& x, index_t t ) const;
+        /// Why an edge is made.
+        struct purpose
+        {
+            double ratio = 1.0; ///< scales the local bound
+            /// The size asked for, if that is why. It can be smaller than that at the new
+            /// point.
+            double size = std::numeric_limits<double>::infinity();
+        };
+        /// To meet a size. Without any local bound, the same constraints near a small angle
+        /// can be split again and again.
+        [[nodiscard]] static purpose to_meet( double size ) { return { 0.25, size }; }
 
-        /// For splitting the constraint with these vertices; `ratio` scales the local
-        /// bound.
-        [[nodiscard]] double at( std::initializer_list<index_t> vertices, double ratio ) const;
+        /// At x in tetrahedron t.
+        [[nodiscard]] edge_floor at( const vec& x, index_t t, const purpose& why ) const;
+
+        /// For splitting the constraint with these vertices.
+        [[nodiscard]] double of_constraint( std::initializer_list<index_t> vertices, const purpose& why ) const;
 
         /// Per vertex: that of the input, growing with the distance along the edges.
         void init_feature_size( const feature_field& field, unsigned threads );
@@ -44,7 +53,7 @@ namespace tetramesh::refine
 
     private:
         const working_mesh& m_mesh;
-        const size_field* m_size;
+        const sizing::size_evaluator* m_size;
         double m_local_factor;
         double m_global = 0;
         std::vector<double> m_feature_size;

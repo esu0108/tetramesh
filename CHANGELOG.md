@@ -4,6 +4,23 @@
 
 Version numbers have the form `major.minor.patch`. While the version is 0.x, a new minor version may change the public API. In that case, this file describes how to migrate.
 
+## 0.2.0 (2026-12-23)
+
+Adds what finite element codes need before and after the meshing. Code written for the public API of 0.1.0 still works.
+
+**New**
+
+- **Point location** with `build_point_locator()`: finds the tetrahedron that contains a point, and its barycentric coordinates.
+- **Size near faces and segments** with `size_field::patches`: refines near faces (`surface_ids`) or constraint segments of the input. Made with `surface_patch()` and `segment_patch()`.
+- **Marking parts of a surface** with `imprint()`: cuts out the part of a surface inside a volume (a cylinder, box, prism and so on) and gives it a surface id, for boundary conditions on areas that do not match the triangles of the input, such as electrodes and loaded faces.
+- **Gradation of the size** with `size_field::gradation`: how fast the size may grow outside fine parts.
+
+**Fixes**
+
+- Sizes given by `balls` and `boxes` smaller than the tetrahedra could be missed, and `analyze_size()` and `report_unmet()` did not report it. They now apply to every tetrahedron that meets them. Meshes generated with balls or boxes change.
+- Sizes below 1/32 of the shortest input edge could not be reached.
+- Tetrahedra that miss the size or shape targets tended to remain where the size changes suddenly. Meshes generated with sizes for regions change.
+
 ## 0.1.0 (2026-12-22)
 
 First release.

@@ -16,7 +16,8 @@ namespace tetramesh::refine
     }
 
     /// The caller adds the facets, the segments and the given points.
-    inline refine_options refiner_options( const refinement_options& r, const size_field* size, unsigned threads )
+    inline refine_options refiner_options( const refinement_options& r, const sizing::size_evaluator* size,
+                                           unsigned threads )
     {
         refine_options ro;
         ro.max_radius_edge_ratio = r.max_radius_edge_ratio;

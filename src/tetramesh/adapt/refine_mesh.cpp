@@ -2,6 +2,7 @@
 #include "tetramesh/mesh_output.hpp"
 #include "tetramesh/refine/public_options.hpp"
 #include "tetramesh/refine/refiner.hpp"
+#include "tetramesh/sizing/size_evaluator.hpp"
 #include "tetramesh/support/guard.hpp"
 
 #include <tetramesh/adapt.hpp>
@@ -44,8 +45,9 @@ namespace tetramesh
             result<domain_state> ds = remesh::rebuild( mesh, input, options.threads, who );
             if ( !ds ) return ds.error();
             const auto locator = std::make_shared<tet_locator>( mesh.coordinates, mesh.tetrahedra );
-            const size_field size =
+            const size_field field =
                 remesh::with_element_sizes( options.refinement.size, options.element_sizes, locator );
+            const sizing::size_evaluator size( field, ds->mesh().region_borders() );
 
             refine::refine_options ro = refine::refiner_options( options.refinement, &size, options.threads );
             ro.triangle_facets = ds->triangle_facets;

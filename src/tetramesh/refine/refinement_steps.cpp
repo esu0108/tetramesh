@@ -146,7 +146,6 @@ namespace tetramesh::refine
 
     insert_outcome refinement_steps::insert( index_t p, index_t start, const insertion& how )
     {
-        const split_floor& floor = m_state.floor;
         const bool interior = m_mesh.tr.store().kind( p ) == point_kind::interior;
         insert_request r;
         r.point = p;
@@ -155,9 +154,7 @@ namespace tetramesh::refine
         r.check_faces = how.check_faces;
         r.crossable_facets = how.facets;
         r.splitting_edge = how.subsegment;
-        r.floor = floor.global();
-        r.local_factor = m_floor_ratio * floor.local_factor();
-        r.floor_cap = m_floor_ratio * floor.local_cap( m_mesh.position( p ), start );
+        r.floor = m_state.floor.at( m_mesh.position( p ), start, m_purpose );
         const insert_outcome o = m_editor.insert( r,
                                                   [ this ]( index_t t )
                                                   {
@@ -222,7 +219,8 @@ namespace tetramesh::refine
         const double low = std::min( pu, pv ), high = std::max( pu, pv );
         const double segment_length = length( sub( m_mesh.position( segment[ 1 ] ), m_mesh.position( segment[ 0 ] ) ) );
         const double t = geometry::quantize_lnc_parameter( split_parameter( low, high, segment_length ) );
-        if ( !( t > low && t < high ) || m_state.edge_length( k ) < 2 * m_state.floor.at( { u, v }, m_floor_ratio ) )
+        if ( !( t > low && t < high ) ||
+             m_state.edge_length( k ) < 2 * m_state.floor.of_constraint( { u, v }, m_purpose ) )
         {
             ++m_counts.unsplittable;
             m_given_up.insert( k );
@@ -282,7 +280,7 @@ namespace tetramesh::refine
             return {};
         }
         const index_t facet = *m_constraints.find_face( f );
-        if ( m_state.circumradius( f ) < m_state.floor.at( { f[ 0 ], f[ 1 ], f[ 2 ] }, m_floor_ratio ) )
+        if ( m_state.circumradius( f ) < m_state.floor.of_constraint( { f[ 0 ], f[ 1 ], f[ 2 ] }, m_purpose ) )
         {
             give_up( f );
             ++m_counts.unsplittable;
@@ -399,9 +397,9 @@ namespace tetramesh::refine
 
     result<void> refinement_steps::refine_tetrahedron( index_t t )
     {
-        m_floor_ratio = m_state.too_large( t ) ? size_work_floor_ratio : 1.0;
+        if ( m_state.too_large( t ) ) m_purpose = split_floor::to_meet( m_state.size_of( t ) );
         auto r = refine_bad_tetrahedron( { t, m_mesh.tr.tet( t ).v } );
-        m_floor_ratio = 1.0;
+        m_purpose = {};
         return r;
     }
 

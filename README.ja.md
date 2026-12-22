@@ -1,8 +1,29 @@
+[English](README.md) | [日本語](README.ja.md)
+
 # tetramesh
 
-日本語 | [English](README.md)
-
 三角形の表面メッシュから四面体メッシュを生成する、クロスプラットフォームの C++20 ライブラリ（MIT License）。メッシュ生成アルゴリズムはすべて独自に実装している。
+
+<table>
+  <tr>
+    <td width="50%" align="center" valign="top">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/images/mesh-dark.png">
+        <img src="docs/images/mesh-light.png" alt="三角形の表面メッシュと、生成した四面体メッシュの断面">
+      </picture>
+      <br>
+      <sub>入力の三角形表面（灰）と、生成した四面体メッシュ（一部を切り取り、内部をオレンジで表示）</sub>
+    </td>
+    <td width="50%" align="center" valign="top">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/images/imprint-dark.png">
+        <img src="docs/images/imprint-light.png" alt="電極の範囲を切り分け、その近くを細かくしたメッシュ">
+      </picture>
+      <br>
+      <sub>円筒の表面から電極の範囲（赤）を切り分け、その近くだけを細かくした例</sub>
+    </td>
+  </tr>
+</table>
 
 主な機能：
 
@@ -10,9 +31,11 @@
 - サイズ場と品質目標に基づく細分化、最適化、未達の目標とその原因の報告
 - 生成したメッシュの再細分化、粗大化、異方性適応
 - 読み込み（OBJ / STL / PLY / OFF）、書き出し（VTU / Gmsh MSH 4.1）、頂点・辺・面の隣接関係の計算
+- 任意の点を含む四面体と重心座標の検索
+- 円柱や直方体などと重なる範囲の表面を切り分け、境界条件用の番号を付ける機能
 - CPU での並列処理（結果はスレッド数に依存しない）
 
-> **最新バージョンは 0.1.0。** 0.x の間は公開 API を変更する場合がある。変更履歴は [CHANGELOG.ja.md](CHANGELOG.ja.md)、既知の制約は [docs/ja/usage.md](docs/ja/usage.md#8-既知の制約) を参照。
+> **最新バージョンは 0.2.0。** 0.x の間は公開 API を変更する場合がある。変更履歴は [CHANGELOG.ja.md](CHANGELOG.ja.md)、既知の制約は [docs/ja/usage.md](docs/ja/usage.md#8-既知の制約) を参照。
 
 ## 使い方
 
@@ -22,7 +45,7 @@ CMake の `FetchContent` で取り込む。CMake 3.25 以上と C++20 コンパ�
 include(FetchContent)
 FetchContent_Declare(tetramesh
     GIT_REPOSITORY https://github.com/esu0108/tetramesh.git
-    GIT_TAG        v0.1.0)
+    GIT_TAG        v0.2.0)
 FetchContent_MakeAvailable(tetramesh)
 
 target_link_libraries(my_app PRIVATE tetramesh::tetramesh)
@@ -67,6 +90,7 @@ int main()
 | `cube.cpp` | 立方体のメッシュ生成（上の例と同じ） |
 | `mesh_file.cpp` | ファイルの読み込み、入力の検証、品質の報告、Gmsh / ParaView 用ファイルの書き出し |
 | `regions.cpp` | 面を共有する 2 つの領域、領域ごとのサイズ、境界条件の設定に使う面の番号 |
+| `imprint.cpp` | 円筒の水槽の壁に円形の電極の範囲を付け、その近くを細かくする |
 | `adapt.cpp` | 誤差推定に基づく再細分化の反復、要素データの引き継ぎ |
 
 ## tetramesh 自体のビルド（開発者向け）

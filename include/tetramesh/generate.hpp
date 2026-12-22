@@ -25,7 +25,8 @@ namespace tetramesh
         bool enabled = false;
         /// Largest circumradius / shortest edge of a tetrahedron (0: no limit).
         double max_radius_edge_ratio = 2.0;
-        /// Tetrahedra whose longest edge exceeds the size at their centroid are split.
+        /// Tetrahedra whose longest edge exceeds the size at their centroid, or that of a
+        /// ball, box or patch they meet, are split.
         size_field size;
         /// Upper bound on inserted points (0: estimated from the input and the size).
         /// Reported in statistics.refinement.point_budget.
@@ -74,8 +75,8 @@ namespace tetramesh
         /// What remains is counted in statistics.rounding.inverted_after.
         bool repair_rounding = true;
         /// Accept a piecewise linear complex: surfaces may be open and may meet at edges
-        /// of three or more triangles. Every input triangle
-        /// becomes a part of the mesh; without seeds, it must border a meshed space.
+        /// of three or more triangles. Every input triangle becomes a part of the mesh;
+        /// without seeds, it must border a meshed space.
         bool plc = false;
         /// CPU threads (0: all hardware threads). The output does not depend on it.
         unsigned threads = 0;

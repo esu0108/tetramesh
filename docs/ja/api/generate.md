@@ -55,7 +55,7 @@ result<generate_result> generate( const surface_mesh_view& surface, const genera
 |---|---|---|---|
 | `enabled` | `bool` | `false` | 有効にする |
 | `max_radius_edge_ratio` | `double` | `2.0` | （外接球の半径 / 最短の辺）の上限。0 で制限なし。小さくするほど点が増え、点の上限に達しやすくなる |
-| `size` | `size_field` | なし | 辺の長さの上限。四面体の最も長い辺を、重心でのサイズと比較する |
+| `size` | `size_field` | なし | 辺の長さの上限。四面体の最も長い辺を、[四面体に適用されるサイズ](quality.md#analyze_size)と比較する |
 | `max_points` | `std::size_t` | `0` | 挿入する点の数の上限。0 の場合、入力とサイズから自動で決める。実際の値は `statistics.refinement.point_budget` に入る |
 | `regions` | `std::size_t` | `0` | 並列に処理する区域の数。0 で自動、1 で逐次処理。出力に影響する |
 | `feature_size_factor` | `double` | `0.125` | 形を改善するための分割で作る辺の、長さの下限。入力の局所的な細かさ（互いに接していない、近くの面どうしの距離）に対する倍率で指定する。0 で無効 |
@@ -69,10 +69,12 @@ result<generate_result> generate( const surface_mesh_view& surface, const genera
 | メンバー | 型 | 意味 |
 |---|---|---|
 | `global_size` | `double` | 全体のサイズ。0 で指定なし（既定値） |
-| `balls` | `std::vector<ball>` | 球の中のサイズ。`ball` は `center`、`radius`、`size` |
-| `boxes` | `std::vector<box>` | 座標軸に平行な直方体の中のサイズ。`box` は `min`、`max`、`size` |
+| `balls` | `std::vector<ball>` | 球の内部のサイズ。球に一部でも重なる四面体すべてに適用する。`ball` は `center`、`radius`、`size` |
+| `boxes` | `std::vector<box>` | 座標軸に平行な直方体の内部のサイズ。直方体に一部でも重なる四面体すべてに適用する。`box` は `min`、`max`、`size` |
 | `regions` | `std::vector<region>` | 領域のサイズ。`region` は `region_id`、`size` |
-| `function` | `std::function<double( const std::array<double, 3>&, std::int32_t )>` | 点と領域の番号からサイズを返す関数。0 以下、無限大、NaN を返した点では制限しない。複数のスレッドから同時に呼ばれる |
+| `patches` | `std::vector<patch>` | 面や線分の近くのサイズ。三角形または線分からの距離が `distance` 以下の部分に、一部でも重なる四面体すべてに適用する。`patch` は `triangles`、`segments`、`distance`、`size`。入力の面や線分から作るには [`surface_patch()`・`segment_patch()`](quality.md#surface_patchsegment_patch) を使う |
+| `gradation` | `double` | 球・直方体・面や線分の近く・領域の外側で、サイズが大きくなる割合。そこから距離 `d` の位置のサイズを「指定したサイズ + `gradation` × `d`」以下にする。0 の場合は制限しない（既定値） |
+| `function` | `std::function<double( const std::array<double, 3>&, std::int32_t )>` | 点と領域の番号からサイズを返す関数。四面体の重心で評価するので、四面体より小さい範囲の変化は見落とす場合がある。確実に細かくする範囲は `balls`、`boxes`、`patches` のいずれかでも指定する。0 以下、無限大、NaN を返した点では制限しない。複数のスレッドから同時に呼ばれる |
 
 サイズ場を扱う関数は [品質と目標](quality.md#check_size_fieldevaluate_size) にある。
 
@@ -139,7 +141,7 @@ result<generate_result> generate( const surface_mesh_view& surface, const genera
 | `flips` | `std::size_t` | つなぎ替えの回数 |
 | `budget_exhausted` | `bool` | 点の上限に達した |
 | `point_budget` | `std::size_t` | 実際に適用された点の上限 |
-| `feature_floor` | `double` | 分割で作る辺の長さの下限 |
+| `feature_floor` | `double` | 分割で作る辺の長さの下限。サイズの 1/32 の方が小さい場所では、そちらを使う |
 | `protected_skips` | `std::size_t` | 入力の鋭い角の近くに残った、目標を満たさない四面体 |
 | `protected_insertions` | `std::size_t` | 入力の鋭い角の近くに挿入した点 |
 | `parallel_rounds` | `std::size_t` | 並列処理の回数 |

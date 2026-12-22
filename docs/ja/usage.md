@@ -19,7 +19,7 @@ CMake 3.25 以上と C++20 コンパイラ（GCC 11 以上、Clang 14 以上、M
 include(FetchContent)
 FetchContent_Declare(tetramesh
     GIT_REPOSITORY https://github.com/esu0108/tetramesh.git
-    GIT_TAG        v0.1.0)
+    GIT_TAG        v0.2.0)
 FetchContent_MakeAvailable(tetramesh)
 target_link_libraries(my_app PRIVATE tetramesh::tetramesh)
 ```
@@ -79,6 +79,8 @@ const double x = mesh.coordinates[ 3 * v ], y = mesh.coordinates[ 3 * v + 1 ], z
 
 各配列の詳細は [api/mesh.md](api/mesh.md) を参照。
 
+任意の点でメッシュ上の値を求めるには、点を含む四面体と重心座標を [`build_point_locator()`](api/mesh.md#build_point_locator) で検索する。
+
 ## 3. 入力の条件
 
 既定では、次の条件を満たす三角形表面を受け付ける。満たさない入力は修復せず、`invalid_input` を返す。問題の一覧は `validate_surface()` で得られる。
@@ -109,10 +111,10 @@ STL は三角形ごとに頂点を持つ形式なので、読み込み時に座�
 |---|---|
 | 四面体にするだけ | 既定（表面の頂点と、面の復元に必要な点だけを使う） |
 | 要素の大きさを決める | `refinement.enabled = true`、`refinement.size.global_size`（辺の長さの上限） |
-| 一部だけ細かくする | `refinement.size` の `balls`・`boxes`・`regions`・`function` |
+| 一部だけ細かくする | `refinement.size` の `balls`・`boxes`・`regions`・`patches`・`function` |
 | 有限要素法に使える形にする | `refinement.enabled` と `optimization.enabled` を両方 `true` |
 | 平らな面が細長い三角形に分かれた入力（CAD など） | `merge_coplanar_facets = true` |
-| 境界条件を付ける面を区別する | 入力の `surface_ids`、出力の `boundary_triangle_surface_ids` |
+| 境界条件を付ける面を区別する | 入力の `surface_ids`、出力の `boundary_triangle_surface_ids`。三角形の分割と合わない範囲には [`imprint()`](api/imprint.md) で番号を付ける |
 | 点の数を抑える | `refinement.max_points` |
 
 - **細分化**は、大きすぎる四面体と、外接球の半径に対して辺が短すぎる四面体を、点を挿入して分割する。つぶれた四面体（sliver）は残ることがある。
@@ -130,6 +132,21 @@ options.refinement.size.function = []( const std::array<double, 3>& p, std::int3
 {
     return 0.05 + 0.1 * p[ 2 ];
 };
+```
+
+入力の面や線分の近くを細かくする場合は、`patches` を使う。`surface_ids` で区別した面は `surface_patch()`、拘束線分は `segment_patch()` で指定する。
+
+```cpp
+const auto electrode = tetramesh::surface_patch( surface, 1, 0.02 );      // 面 1 に接する四面体
+const auto near_wall = tetramesh::surface_patch( surface, 2, 0.05, 0.1 ); // 面 2 から 0.1 以内
+if ( !electrode || !near_wall ) return 1;
+options.refinement.size.patches = { *electrode, *near_wall };
+```
+
+細かい部分の外側で要素を徐々に大きくする場合は、`gradation` を指定する。値を小さくするほど変化が緩やかになり、四面体は増える。0.2〜0.5 程度が目安になる。サイズ関数には適用しないので、関数の値が急に変わらないようにする。
+
+```cpp
+options.refinement.size.gradation = 0.3;
 ```
 
 関数は複数のスレッドから同時に呼ばれる。関数が投げた例外は、呼び出し元に伝わる。

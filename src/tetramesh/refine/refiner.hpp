@@ -7,8 +7,10 @@
 // It need not end near small input angles; a budget of points bounds it.
 
 #include "tetramesh/refine/working_mesh.hpp"
+#include "tetramesh/sizing/size_evaluator.hpp"
 
-#include <tetramesh/sizing.hpp>
+#include <tetramesh/index.hpp>
+#include <tetramesh/result.hpp>
 
 #include <cstddef>
 #include <span>
@@ -18,9 +20,9 @@ namespace tetramesh::refine
 {
     struct refine_options
     {
-        double max_radius_edge_ratio = 2.0; ///< 0: no limit
-        const size_field* size = nullptr;   ///< nullptr: no size
-        std::size_t max_points = 0;         ///< 0: estimated
+        double max_radius_edge_ratio = 2.0;           ///< 0: no limit
+        const sizing::size_evaluator* size = nullptr; ///< nullptr: no size
+        std::size_t max_points = 0;                   ///< 0: estimated
         /// 0: all hardware threads. The result does not depend on it.
         unsigned threads = 1;
         /// Parallel regions (0: automatic, 1: sequential). The result depends on it.

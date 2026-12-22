@@ -138,9 +138,9 @@ namespace tetramesh::refine
                 if ( m_feature_size != nullptr ) size = std::min( size, ( *m_feature_size )[ x ] + std::sqrt( d2 ) );
             }
         const double nearest = std::sqrt( nearest2 );
-        if ( m_feature_size == nullptr ) return !( nearest < r.floor );
+        if ( m_feature_size == nullptr ) return !( nearest < r.floor.at( infinity ) );
         size = std::min( size, m_feature_field->at( p, size ) );
-        if ( nearest < std::max( r.floor, std::min( r.local_factor * size, r.floor_cap ) ) ) return false;
+        if ( nearest < r.floor.at( size ) ) return false;
         if ( m_feature_size->size() <= r.point )
             m_feature_size->resize( std::size_t{ r.point } + 1, size ); // never in a round
         ( *m_feature_size )[ r.point ] = size;

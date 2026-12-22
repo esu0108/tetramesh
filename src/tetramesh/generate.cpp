@@ -10,6 +10,7 @@
 #include "tetramesh/refine/public_options.hpp"
 #include "tetramesh/refine/refiner.hpp"
 #include "tetramesh/refine/working_mesh.hpp"
+#include "tetramesh/sizing/size_evaluator.hpp"
 #include "tetramesh/spaces.hpp"
 #include "tetramesh/support/guard.hpp"
 #include "tetramesh/surface/coplanar.hpp"
@@ -396,13 +397,14 @@ namespace tetramesh
         result<void> generation::refine_and_optimize( refine::working_mesh mesh )
         {
             const refinement_options& refinement = m_options.refinement;
+            const sizing::size_evaluator size( refinement.size, mesh.region_borders() );
             const double kept_ratio = refinement.enabled ? refinement.max_radius_edge_ratio : 0.0;
             const refine::target_measure kept_size =
-                refinement.enabled ? refine::target_measure( &refinement.size ) : refine::target_measure();
+                refinement.enabled ? refine::target_measure( &size ) : refine::target_measure();
             if ( refinement.enabled )
             {
                 const std::vector<index_t> segments = segment_pairs( m_given_segments );
-                refine::refine_options ro = refine::refiner_options( refinement, &refinement.size, m_options.threads );
+                refine::refine_options ro = refine::refiner_options( refinement, &size, m_options.threads );
                 ro.triangle_facets = m_triangle_facets;
                 ro.segments = segments;
                 auto r = refine::refine( mesh, m_triangles, ro );

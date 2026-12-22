@@ -17,7 +17,8 @@
 namespace tetramesh::remesh
 {
     // Finds the tetrahedron of a mesh containing a point (approximately, near faces) or
-    // else one near it. Safe for concurrent use.
+    // else one near it. Faster than spatial::tet_tree, which is exact. Safe for concurrent
+    // use.
     class tet_locator
     {
     public:

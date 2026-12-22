@@ -77,7 +77,9 @@ namespace tetramesh::refine
         {
             return mesh.usable( q.id ) && mesh.tr.tet( q.id ).v == q.v;
         }
-        /// Longest edge above the size at the centroid.
+        /// The longest edge allowed for t.
+        [[nodiscard]] double size_of( index_t t ) const;
+        /// Longest edge above size_of( t ).
         [[nodiscard]] bool too_large( index_t t ) const;
         /// Above the size or the radius-edge bound.
         [[nodiscard]] bool is_bad( index_t t ) const;
@@ -86,6 +88,5 @@ namespace tetramesh::refine
         [[nodiscard]] bool left_to_protection_pass( index_t t, const vec& center ) const;
 
     private:
-        [[nodiscard]] double size_at_centroid( index_t t ) const;
     };
 } // namespace tetramesh::refine

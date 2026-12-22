@@ -1,5 +1,6 @@
 #include "meshes.hpp"
 
+#include <tetramesh/adapt.hpp>
 #include <tetramesh/generate.hpp>
 #include <tetramesh/mesh_validation.hpp>
 #include <tetramesh/quality.hpp>
@@ -8,9 +9,14 @@
 
 #include <gtest/gtest.h>
 
+#include <array>
 #include <cmath>
+#include <cstddef>
+#include <cstdint>
 #include <numbers>
 #include <set>
+#include <utility>
+#include <vector>
 
 namespace tetramesh
 {
@@ -113,6 +119,158 @@ namespace tetramesh
                 if ( dist > 1.2 ) ++far;
             }
             EXPECT_GT( near, far );
+        }
+
+        // Sizes much smaller than the tetrahedra around them.
+        TEST( Refine, SmallDetailsOfTheSizeAreMet )
+        {
+            const auto with = []( std::vector<size_field::ball> balls, std::vector<size_field::box> boxes )
+            {
+                size_field f;
+                f.global_size = 0.3;
+                f.balls = std::move( balls );
+                f.boxes = std::move( boxes );
+                return f;
+            };
+            size_field function;
+            function.function = []( const std::array<double, 3>& p, std::int32_t )
+            {
+                return 0.005 + 0.3 * std::hypot( p[ 0 ] - 0.5, p[ 1 ] - 0.5, p[ 2 ] - 1 );
+            };
+            const auto m = test::box_mesh();
+            const std::size_t plain = generate_ok( m, refined( 2.0, 0.3 ) ).statistics.tetrahedra;
+            for ( const size_field& f : { with( { { { 0.5, 0.5, 1 }, 0.05, 0.01 } }, {} ),                 // on a face
+                                          with( { { { 0.5, 0.5, 1 }, 0.005, 0.002 } }, {} ),               //
+                                          with( { { { 0.45, 0.55, 0.5 }, 0, 0.01 } }, {} ),                // a point
+                                          with( { { { 0.45, 0.55, 0.5 }, 0.1, 0.02 } }, {} ),              // inside
+                                          with( {}, { { { 0.2, 0.2, 0.49 }, { 0.6, 0.7, 0.5 }, 0.03 } } ), // a plate
+                                          function } )
+            {
+                for ( const std::size_t regions : { 1u, 4u } )
+                {
+                    auto o = refined( 2.0, 0 );
+                    o.refinement.size = f;
+                    o.refinement.regions = regions;
+                    const auto r = generate_ok( m, o );
+                    EXPECT_GT( r.statistics.tetrahedra, plain + 100 );
+                    const auto unmet = report_unmet( r.mesh, o, r.statistics.refinement );
+                    EXPECT_TRUE( unmet.all_met ) << unmet.size_violations << " " << unmet.radius_edge_violations;
+                    EXPECT_EQ( analyze_size( r.mesh, f ).oversized, 0u );
+                }
+            }
+            // A mesh made without the ball misses it.
+            auto with_ball = refined( 2.0, 0 );
+            with_ball.refinement.size = with( { { { 0.45, 0.55, 0.5 }, 0.001, 0.01 } }, {} );
+            const auto coarse = generate_ok( m, refined( 2.0, 0.3 ) );
+            EXPECT_GE( report_unmet( coarse.mesh, with_ball, coarse.statistics.refinement ).size_violations, 1u );
+            // One that does not reach the box changes nothing.
+            auto o = refined( 2.0, 0 );
+            o.refinement.size = with( { { { 0.5, 0.5, 1.2 }, 0.1, 0.01 } }, {} );
+            EXPECT_EQ( generate_ok( m, o ).statistics.tetrahedra, plain );
+        }
+
+        TEST( Refine, SizeNearSurfacesAndSegments )
+        {
+            test::mesh m = test::box_mesh();
+            m.add_segment( m.add_vertex( 0.2, 0.3, 0.4 ), m.add_vertex( 0.7, 0.6, 0.5 ) );
+            surface_mesh_view input = m.view();
+            // Of one side.
+            std::vector<std::int32_t> ids( 12, 0 );
+            ids[ 2 ] = ids[ 3 ] = 1;
+            input.surface_ids = ids;
+            const std::vector<index_t> segment{ 0 };
+            for ( const size_field::patch& patch :
+                  { surface_patch( input, 1, 0.05 ).value(), surface_patch( input, 1, 0.08, 0.1 ).value(),
+                    segment_patch( input, segment, 0.02 ).value(),
+                    segment_patch( input, segment, 0.04, 0.1 ).value() } )
+            {
+                for ( const std::size_t regions : { 1u, 4u } )
+                {
+                    auto o = refined( 2.0, 0.3 );
+                    o.refinement.size.patches = { patch };
+                    o.refinement.regions = regions;
+                    const auto r = generate( input, o );
+                    ASSERT_TRUE( r ) << r.error().message;
+                    EXPECT_TRUE( report_unmet( r->mesh, o, r->statistics.refinement ).all_met );
+                    // Only near the patch.
+                    size_field everywhere;
+                    everywhere.global_size = patch.size;
+                    const auto fine = analyze_size( r->mesh, everywhere );
+                    EXPECT_GT( fine.tetrahedra - fine.oversized, 500u );
+                    EXPECT_GT( fine.oversized, 500u );
+                    // Also as targets of a finished mesh.
+                    if ( regions != 1 ) continue;
+                    const auto coarse = generate( input, refined( 2.0, 0.3 ) );
+                    ASSERT_TRUE( coarse );
+                    EXPECT_FALSE( report_unmet( coarse->mesh, o, coarse->statistics.refinement ).all_met );
+                    adapt_options a;
+                    a.refinement = o.refinement;
+                    const auto adapted = refine_mesh( coarse->mesh, input, a );
+                    ASSERT_TRUE( adapted ) << adapted.error().message;
+                    EXPECT_EQ( analyze_size( adapted->mesh, o.refinement.size ).oversized, 0u );
+                }
+            }
+        }
+
+        TEST( Refine, GradationMakesTheSizeGrowSlowly )
+        {
+            const auto m = test::box_mesh();
+            std::size_t previous = 0;
+            for ( const double gradation : { 0.0, 0.5, 0.25 } )
+            {
+                auto o = refined( 2.0, 0.4 );
+                o.refinement.size.balls = { { { 0.4, 0.5, 0.6 }, 0.02, 0.02 } };
+                o.refinement.size.gradation = gradation;
+                const auto r = generate_ok( m, o );
+                EXPECT_TRUE( report_unmet( r.mesh, o, r.statistics.refinement ).all_met );
+                EXPECT_EQ( analyze_size( r.mesh, o.refinement.size ).oversized, 0u );
+                EXPECT_GT( 2 * r.statistics.tetrahedra, 3 * previous );
+                previous = r.statistics.tetrahedra;
+            }
+        }
+
+        TEST( Refine, RegionsOfDifferentSizes )
+        {
+            // The inner box is fine, around it is coarse.
+            const auto m = test::hollow_box_mesh();
+            const std::vector<region_seed> seeds{ { { 0.5, 0.5, 0.5 }, 1 }, { { 1.5, 1.5, 1.5 }, 2 } };
+            std::size_t previous = 0;
+            for ( const double gradation : { 0.0, 0.25 } )
+                for ( const std::size_t regions : { 1u, 4u } )
+                {
+                    auto o = refined( 2.0, 0.8 );
+                    o.region_seeds = seeds;
+                    o.refinement.regions = regions;
+                    o.refinement.size.regions = { { 2, 0.1 } };
+                    o.refinement.size.gradation = gradation;
+                    const auto r = generate_ok( m, o );
+                    const auto unmet = report_unmet( r.mesh, o, r.statistics.refinement );
+                    EXPECT_TRUE( unmet.all_met ) << unmet.size_violations << " " << unmet.radius_edge_violations;
+                    EXPECT_EQ( analyze_size( r.mesh, o.refinement.size ).oversized, 0u );
+                    if ( regions != 1 ) continue;
+                    // The gradation around the region counts only in the report on a mesh.
+                    if ( gradation == 0 )
+                    {
+                        auto graded = o;
+                        graded.refinement.size.gradation = 0.25;
+                        EXPECT_GT( report_unmet( r.mesh, graded, r.statistics.refinement ).size_violations, 10u );
+                        EXPECT_GT( analyze_size( r.mesh, graded.refinement.size ).oversized, 10u );
+                    }
+                    EXPECT_GT( 5 * r.statistics.tetrahedra, 6 * previous );
+                    previous = r.statistics.tetrahedra;
+                }
+        }
+
+        TEST( Refine, SizeFunctionWithAJump )
+        {
+            auto o = refined( 2.0, 0 );
+            o.refinement.size.function = []( const std::array<double, 3>& p, std::int32_t )
+            {
+                return p[ 0 ] < 0.25 ? 0.03 : 0.6;
+            };
+            const auto r = generate_ok( test::box_mesh( 0, 0, 0, 0.7, 0.7, 0.7 ), o );
+            // The refinement does not know of the jump in advance, so a few can remain.
+            EXPECT_LE( 10000 * analyze_size( r.mesh, o.refinement.size ).oversized, r.statistics.tetrahedra );
         }
 
         TEST( Refine, HollowBoxKeepsRegionsAndVolume )
@@ -298,11 +456,13 @@ namespace tetramesh
                 EXPECT_NEAR( static_cast<double>( r.statistics.refinement.point_budget ), fixed + 40.0 * 8.0, 1.0 );
             }
             {
-                // ( 1 - V ) * 8 + V / 0.05^3 with the volume V of the ball.
+                // ( 1 - V ) * 8 + W / 0.05^3 with the volume V of the ball, and W with a layer
+                // of 0.05 around it.
                 auto o = refined( 2.0, 0.5 );
                 o.refinement.size.balls.push_back( { { 0.5, 0.5, 0.5 }, 0.25, 0.05 } );
                 const double v = 4.0 / 3.0 * std::numbers::pi * 0.25 * 0.25 * 0.25;
-                const double expected = fixed + 40.0 * ( ( 1 - v ) * 8.0 + v / ( 0.05 * 0.05 * 0.05 ) );
+                const double w = 4.0 / 3.0 * std::numbers::pi * 0.3 * 0.3 * 0.3;
+                const double expected = fixed + 40.0 * ( ( 1 - v ) * 8.0 + w / ( 0.05 * 0.05 * 0.05 ) );
                 std::size_t budget[ 2 ] = {};
                 for ( unsigned threads : { 1u, 4u } )
                 {
@@ -313,6 +473,28 @@ namespace tetramesh
                 }
                 EXPECT_NEAR( static_cast<double>( budget[ 0 ] ), expected, 0.05 * ( expected - fixed ) );
                 EXPECT_EQ( budget[ 0 ], budget[ 1 ] ); // the same for every number of threads
+            }
+            {
+                // Too small to be found by samples.
+                auto o = refined( 2.0, 0.5 );
+                o.refinement.size.balls.push_back( { { 0.3, 0.4, 0.5 }, 0.004, 0.001 } );
+                const double expected = fixed + 40.0 * ( 8.0 + 4.0 / 3.0 * std::numbers::pi * 125 );
+                const auto r = generate_ok( m, o );
+                EXPECT_NEAR( static_cast<double>( r.statistics.refinement.point_budget ), expected,
+                             0.1 * ( expected - fixed ) );
+            }
+            {
+                // The layer on a side of the box, of area 1.
+                auto o = refined( 2.0, 0.5 );
+                surface_mesh_view input = m.view();
+                std::vector<std::int32_t> ids( 12, 0 );
+                ids[ 2 ] = ids[ 3 ] = 1;
+                input.surface_ids = ids;
+                o.refinement.size.patches = { surface_patch( input, 1, 0.1 ).value() };
+                const auto r = generate( input, o );
+                ASSERT_TRUE( r );
+                const double expected = fixed + 40.0 * ( 8.0 + 2 * 0.1 / ( 0.1 * 0.1 * 0.1 ) );
+                EXPECT_NEAR( static_cast<double>( r->statistics.refinement.point_budget ), expected, 1 );
             }
             {
                 // No size: the fixed part.

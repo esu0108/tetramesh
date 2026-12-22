@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <optional>
 
 namespace tetramesh::geometry
 {
@@ -34,6 +35,16 @@ namespace tetramesh::geometry
                  a[ 0 ] * b[ 1 ] - a[ 1 ] * b[ 0 ] };
     }
 
+    /// Nothing for the zero vector or values that are not finite.
+    [[nodiscard]] inline std::optional<point3d> unit_vector( const point3d& v )
+    {
+        // First by the largest value, which cannot overflow.
+        const double largest = std::max( { std::fabs( v[ 0 ] ), std::fabs( v[ 1 ] ), std::fabs( v[ 2 ] ) } );
+        if ( !is_finite( v ) || !( largest > 0 ) ) return std::nullopt;
+        const point3d scaled{ v[ 0 ] / largest, v[ 1 ] / largest, v[ 2 ] / largest };
+        return scale( scaled, 1.0 / length( scaled ) );
+    }
+
     [[nodiscard]] inline point3d triangle_circumcenter( const point3d& a, const point3d& b, const point3d& c )
     {
         const point3d ab = sub( b, a ), ac = sub( c, a );
@@ -53,6 +64,12 @@ namespace tetramesh::geometry
             add( add( scale( cross( ac, ad ), dot( ab, ab ) ), scale( cross( ad, ab ), dot( ac, ac ) ) ),
                  scale( cross( ab, ac ), dot( ad, ad ) ) );
         return add( a, scale( num, 1.0 / den ) );
+    }
+
+    [[nodiscard]] inline double point_distance2( const point3d& p, const point3d& q )
+    {
+        const point3d d = sub( p, q );
+        return dot( d, d );
     }
 
     /// From p to segment ab.

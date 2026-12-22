@@ -7,6 +7,7 @@
 #include <functional>
 #include <istream>
 #include <limits>
+#include <memory>
 #include <optional>
 #include <ostream>
 #include <span>
@@ -23,10 +24,13 @@
 
 #include <tetramesh/adapt.hpp>
 #include <tetramesh/adjacency.hpp>
+#include <tetramesh/convex_volume.hpp>
 #include <tetramesh/error.hpp>
 #include <tetramesh/generate.hpp>
+#include <tetramesh/imprint.hpp>
 #include <tetramesh/index.hpp>
 #include <tetramesh/io.hpp>
+#include <tetramesh/locate.hpp>
 #include <tetramesh/mesh_validation.hpp>
 #include <tetramesh/metric.hpp>
 #include <tetramesh/quality.hpp>

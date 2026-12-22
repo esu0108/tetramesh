@@ -3,7 +3,7 @@
 [日本語](../../ja/api/quality.md) | English
 
 - Quality: [`evaluate_tetrahedron` and `evaluate_tetrahedra`](#evaluate_tetrahedron-and-evaluate_tetrahedra), [`analyze`](#analyze), [`compare`](#compare)
-- Size: [`check_size_field` and `evaluate_size`](#check_size_field-and-evaluate_size), [`analyze_size`](#analyze_size)
+- Size: [`check_size_field` and `evaluate_size`](#check_size_field-and-evaluate_size), [`surface_patch` and `segment_patch`](#surface_patch-and-segment_patch), [`analyze_size`](#analyze_size)
 - Unmet targets: [`report_unmet`](#report_unmet)
 
 ## `evaluate_tetrahedron` and `evaluate_tetrahedra`
@@ -100,13 +100,38 @@ double evaluate_size( const size_field& field, const std::array<double, 3>& p, s
 - `check_size_field`: checks the values of a [size field](generate.md#size_field) and returns `invalid_input` if they are invalid. It does not call `function`. `generate()` makes the same check.
 - `evaluate_size`: returns the size at point `p`, or infinity if there is no limit.
 
+`evaluate_size` prepares the search in `patches` in every call. With `patches` of many triangles, evaluating many points takes long. It leaves out the `gradation` around regions, because the position of the regions is known only from a mesh.
+
+## `surface_patch` and `segment_patch`
+
+```cpp
+result<size_field::patch> surface_patch( const surface_mesh_view& input, std::int32_t surface_id, double size,
+                                         double distance = 0 );
+result<size_field::patch> segment_patch( const surface_mesh_view& input, std::span<const index_t> segments,
+                                         double size, double distance = 0 );
+```
+
+Make a size that applies near faces or segments of the input. Add the result to `size_field::patches`.
+
+| Parameter | Meaning |
+|---|---|
+| `surface_id` | Surface id. Applies to the triangles with this id in `input.surface_ids`. If `surface_ids` is empty, the id of every triangle is 0 |
+| `segments` | Indices of segments in `input.segments`. At least one is required |
+| `size` | The size |
+| `distance` | The distance within which the size applies. If 0, it applies only to the tetrahedra that touch the faces or segments |
+
+Errors: `invalid_input` (no triangle has the `surface_id`, `segments` is empty, or an index is out of range). `check_size_field()` and `generate()` check the values of `size` and `distance`.
+
 ## `analyze_size`
 
 ```cpp
 size_report analyze_size( const tet_mesh& mesh, const size_field& field );
 ```
 
-Compares the longest edge of each tetrahedron with the size at its centroid.
+Compares the longest edge of each tetrahedron with the smallest of the following.
+
+- The size at its centroid, including the `gradation` around regions
+- The sizes of the `balls`, `boxes` and `patches` that the tetrahedron meets
 
 | Member of `size_report` | Type | Meaning |
 |---|---|---|

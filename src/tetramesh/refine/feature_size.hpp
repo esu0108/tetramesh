@@ -16,12 +16,6 @@
 
 namespace tetramesh::refine
 {
-    /// The local floor is at most this times the size field.
-    inline constexpr double size_floor_ratio = 0.25;
-    /// Work for the size is held to this times the local floor. Without any floor, it can
-    /// split the same constraints near a small angle again and again.
-    inline constexpr double size_work_floor_ratio = 0.25;
-
     class feature_field
     {
     public:

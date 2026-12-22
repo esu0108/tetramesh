@@ -4,6 +4,7 @@
 
 - [`tet_mesh`](#tet_mesh)、[`steiner_point`](#steiner_point)、[`mesh_diagnostics`](#mesh_diagnostics)
 - [`build_adjacency`](#build_adjacency)、[`mesh_adjacency`](#mesh_adjacency)
+- [`build_point_locator`](#build_point_locator)、[`point_locator`](#point_locator)、[`point_location`](#point_location)
 - [`validate_mesh`](#validate_mesh)、[`mesh_validation_report`](#mesh_validation_report)
 
 ## `tet_mesh`
@@ -119,6 +120,54 @@ for ( std::size_t k = a.vertex_tetrahedra_offsets[ v ]; k < a.vertex_tetrahedra_
 | `faces` | `std::vector<index_t>` | 面。頂点番号 3 つ（小さい順） |
 | `tetrahedron_faces` | `std::vector<index_t>` | 四面体ごとに面 4 つ。`i` 番目は頂点 `i` に向かい合う面 |
 | `face_tetrahedra` | `std::vector<index_t>` | 面ごとに四面体 2 つ。四面体が 1 つだけの場合、2 つ目は `invalid_index` |
+
+## `build_point_locator`
+
+`#include <tetramesh/locate.hpp>`
+
+```cpp
+result<point_locator> build_point_locator( const tet_mesh& mesh );
+```
+
+点を含む四面体を検索する [`point_locator`](#point_locator) を作る。正の向きでない四面体は検索の対象にしない。
+
+エラー：`invalid_input`（頂点番号が範囲外）、`numerical_failure`（対応範囲外の座標）、`out_of_memory`。
+
+```cpp
+const auto locator = tetramesh::build_point_locator( mesh );
+if ( !locator ) return 1;
+const auto at = locator->locate( { 0.5, 0.5, 0.5 } );
+if ( at.is_inside() )
+{
+    double value = 0; // 頂点の値から補間した値
+    for ( std::size_t i = 0; i < 4; ++i )
+        value += at.weights[ i ] * vertex_values[ mesh.tetrahedra[ 4 * std::size_t{ at.tetrahedron } + i ] ];
+}
+```
+
+## `point_locator`
+
+```cpp
+point_location locate( const std::array<double, 3>& p ) const;
+std::vector<point_location> locate_all( std::span<const double> points, unsigned threads = 0 ) const;
+```
+
+| メンバー | 意味 |
+|---|---|
+| `locate` | 点 `p` を含む四面体を返す |
+| `locate_all` | 複数の点（点ごとに x y z）を並列に検索し、点の順に結果を返す。`threads` は結果に影響しない |
+
+- 点がメッシュの内部にあるかどうかは、`coordinates` の値に対して厳密に判定する。隣り合う四面体の間で見落とすことはない。曲面を三角形で近似した形状では、元の曲面上の点がメッシュの外になる場合がある。
+- 必要なデータの写しを持つので、作成後に元のメッシュを破棄できる。
+- 複数のスレッドから同時に使用できる。
+
+## `point_location`
+
+| メンバー | 型 | 意味 |
+|---|---|---|
+| `tetrahedron` | `index_t` | 点を含む四面体。点が共有された面・辺・頂点の上にある場合は、番号が最も小さいもの。メッシュの外では `invalid_index` |
+| `weights` | `std::array<double, 4>` | 重心座標。四面体の頂点の順に並び、0 以上で、合計は 1。点が面の上にある場合、向かい合う頂点の値は正確に 0。メッシュの外ではすべて 0 |
+| `is_inside()` | `bool` | メッシュの内部または境界上にある |
 
 ## `validate_mesh`
 

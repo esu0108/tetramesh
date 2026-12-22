@@ -4,6 +4,7 @@
 
 - [`tet_mesh`](#tet_mesh), [`steiner_point`](#steiner_point), [`mesh_diagnostics`](#mesh_diagnostics)
 - [`build_adjacency`](#build_adjacency), [`mesh_adjacency`](#mesh_adjacency)
+- [`build_point_locator`](#build_point_locator), [`point_locator`](#point_locator), [`point_location`](#point_location)
 - [`validate_mesh`](#validate_mesh), [`mesh_validation_report`](#mesh_validation_report)
 
 ## `tet_mesh`
@@ -119,6 +120,54 @@ for ( std::size_t k = a.vertex_tetrahedra_offsets[ v ]; k < a.vertex_tetrahedra_
 | `faces` | `std::vector<index_t>` | Faces, 3 vertex indices each (ascending) |
 | `tetrahedron_faces` | `std::vector<index_t>` | 4 faces per tetrahedron. Entry `i` is the face opposite vertex `i` |
 | `face_tetrahedra` | `std::vector<index_t>` | 2 tetrahedra per face. If there is only one, the second is `invalid_index` |
+
+## `build_point_locator`
+
+`#include <tetramesh/locate.hpp>`
+
+```cpp
+result<point_locator> build_point_locator( const tet_mesh& mesh );
+```
+
+Makes a [`point_locator`](#point_locator), which finds the tetrahedra that contain given points. Tetrahedra that are not positively oriented are left out.
+
+Errors: `invalid_input` (a vertex index is out of range), `numerical_failure` (coordinates outside the supported range), `out_of_memory`.
+
+```cpp
+const auto locator = tetramesh::build_point_locator( mesh );
+if ( !locator ) return 1;
+const auto at = locator->locate( { 0.5, 0.5, 0.5 } );
+if ( at.is_inside() )
+{
+    double value = 0; // interpolated from the values at the vertices
+    for ( std::size_t i = 0; i < 4; ++i )
+        value += at.weights[ i ] * vertex_values[ mesh.tetrahedra[ 4 * std::size_t{ at.tetrahedron } + i ] ];
+}
+```
+
+## `point_locator`
+
+```cpp
+point_location locate( const std::array<double, 3>& p ) const;
+std::vector<point_location> locate_all( std::span<const double> points, unsigned threads = 0 ) const;
+```
+
+| Member | Meaning |
+|---|---|
+| `locate` | Returns the tetrahedron that contains the point `p` |
+| `locate_all` | Finds many points (x y z per point) in parallel and returns the results in the order of the points. `threads` does not affect the result |
+
+- Whether a point is inside the mesh is decided exactly for the values in `coordinates`. No point is missed between neighboring tetrahedra. If triangles approximate a curved surface, points on the original surface can be outside the mesh.
+- It holds a copy of the data it needs, so the mesh can be destroyed afterwards.
+- It can be used from several threads at once.
+
+## `point_location`
+
+| Member | Type | Meaning |
+|---|---|---|
+| `tetrahedron` | `index_t` | The tetrahedron that contains the point. On a shared face, edge or vertex, the one with the lowest index. Outside the mesh, `invalid_index` |
+| `weights` | `std::array<double, 4>` | Barycentric coordinates, in the order of the vertices of the tetrahedron; 0 or more, with sum 1. If the point is on a face, the value of the opposite vertex is exactly 0. Outside the mesh, all are 0 |
+| `is_inside()` | `bool` | The point is inside the mesh or on its boundary |
 
 ## `validate_mesh`
 

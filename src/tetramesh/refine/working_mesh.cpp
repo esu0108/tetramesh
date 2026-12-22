@@ -59,4 +59,23 @@ namespace tetramesh::refine
         if ( q.a == segment[ 1 ] && q.b == segment[ 0 ] ) return 1.0 - q.t;
         return std::numeric_limits<double>::quiet_NaN();
     }
+
+    std::vector<sizing::region_border> working_mesh::region_borders() const
+    {
+        std::vector<sizing::region_border> borders;
+        for ( index_t t = 0; t < tr.slot_count(); ++t )
+        {
+            if ( !usable( t ) ) continue;
+            const auto& tet = tr.tet( t );
+            for ( std::size_t i = 0; i < 4; ++i )
+            {
+                const index_t u = tet.adj[ i ] >> 2;
+                if ( u < t || !usable( u ) || region[ t ] == region[ u ] ) continue;
+                const triple f = support::inward_face( tet.v, i );
+                borders.push_back(
+                    { { position( f[ 0 ] ), position( f[ 1 ] ), position( f[ 2 ] ) }, { region[ t ], region[ u ] } } );
+            }
+        }
+        return borders;
+    }
 } // namespace tetramesh::refine

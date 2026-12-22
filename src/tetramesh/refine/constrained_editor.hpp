@@ -3,6 +3,7 @@
 // about where to insert; that is refinement_steps. All changes are checked exactly by the
 // triangulation.
 
+#include "tetramesh/refine/edge_floor.hpp"
 #include "tetramesh/refine/constraint_table.hpp"
 #include "tetramesh/refine/feature_size.hpp"
 #include "tetramesh/refine/working_mesh.hpp"
@@ -44,11 +45,7 @@ namespace tetramesh::refine
         /// The subsegment the point splits.
         std::uint64_t splitting_edge = no_edge;
         /// Smallest distance from the point to other vertices.
-        double floor = 0;
-        /// Also at least local_factor times the feature size at the point, where that is
-        /// below floor_cap.
-        double local_factor = 0;
-        double floor_cap = 0;
+        edge_floor floor;
     };
 
     class constrained_editor

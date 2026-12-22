@@ -3,8 +3,6 @@
 #include "tetramesh/support/parallel.hpp"
 #include "tetramesh/support/splitmix64.hpp"
 
-#include <tetramesh/sizing.hpp>
-
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -19,6 +17,7 @@ namespace tetramesh::refine
     {
         constexpr double points_per_h3 = 40.0;
         constexpr std::size_t total_samples = 200000;
+        constexpr double enough_samples = 100; // in a part of the size field
 
         struct sampled_tetrahedron
         {
@@ -41,7 +40,7 @@ namespace tetramesh::refine
                 const std::array<double, 4> weight{ u[ 0 ], u[ 1 ] - u[ 0 ], u[ 2 ] - u[ 1 ], 1.0 - u[ 2 ] };
                 vec x{ 0, 0, 0 };
                 for ( std::size_t i = 0; i < 4; ++i ) x = add( x, scale( state.mesh.position( v[ i ] ), weight[ i ] ) );
-                const double h = evaluate_size( *state.options.size, x, state.mesh.region[ t ] );
+                const double h = state.options.size->at( x, state.mesh.region[ t ] );
                 if ( h > 0 && std::isfinite( h ) ) sum += 1.0 / ( h * h * h );
             }
             return sum / static_cast<double>( n );
@@ -82,7 +81,10 @@ namespace tetramesh::refine
                 }
                 return sum;
             } );
-        const double integral = std::accumulate( parts.begin(), parts.end(), 0.0 );
+        // Smaller parts of the size field could be missed.
+        const double sampled_volume = enough_samples * total / static_cast<double>( total_samples );
+        const double integral = std::accumulate( parts.begin(), parts.end(),
+                                                 state.options.size->density_missed_by_samples( sampled_volume ) );
         // A tiny h must not overflow.
         return fixed + static_cast<std::size_t>( std::min( points_per_h3 * integral, 1e12 ) );
     }

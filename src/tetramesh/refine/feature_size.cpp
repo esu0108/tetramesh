@@ -1,6 +1,7 @@
 #include "tetramesh/refine/feature_size.hpp"
 
 #include "tetramesh/geometry/bounding_box.hpp"
+#include "tetramesh/geometry/distance.hpp"
 #include "tetramesh/refine/geometry.hpp"
 #include "tetramesh/support/parallel.hpp"
 
@@ -17,30 +18,7 @@
 namespace tetramesh::refine
 {
     using geometry::segment_distance2;
-
-    namespace
-    {
-        // Squared.
-        double triangle_distance2( const vec& p, const vec& a, const vec& b, const vec& c )
-        {
-            const vec ab = sub( b, a ), ac = sub( c, a ), ap = sub( p, a );
-            const vec n = cross( ab, ac );
-            const double nn = dot( n, n );
-            if ( nn > 0 )
-            {
-                // Barycentric coordinates of the projection.
-                const double u = dot( cross( ab, ap ), n ) / nn; // of c
-                const double w = dot( cross( ap, ac ), n ) / nn; // of b
-                if ( u >= 0 && w >= 0 && u + w <= 1 )
-                {
-                    const double h = dot( ap, n );
-                    return h * h / nn;
-                }
-            }
-            return std::min(
-                { segment_distance2( p, a, b ), segment_distance2( p, b, c ), segment_distance2( p, c, a ) } );
-        }
-    } // namespace
+    using geometry::triangle_distance2;
 
     feature_field::feature_field( const geometry::point_store& store, std::span<const index_t> triangles )
         : m_store( &store ), m_triangles( triangles )

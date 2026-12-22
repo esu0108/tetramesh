@@ -40,6 +40,7 @@ add_executable(tetramesh_tests
     test_shapes.cpp
     test_parallel.cpp
     test_parallel_determinism.cpp
+    test_edge_floor.cpp
     test_feature_size.cpp
     test_adapt.cpp
     test_coarsen.cpp
@@ -49,6 +50,8 @@ add_executable(tetramesh_tests
     test_refine_parts.cpp
     test_api.cpp
     test_output.cpp
+    test_imprint.cpp
+    test_locate.cpp
 )
 target_include_directories(tetramesh_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/support)
 find_package(Threads REQUIRED)

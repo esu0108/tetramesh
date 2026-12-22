@@ -3,6 +3,7 @@
 #include "tetramesh/refine/coarsener.hpp"
 #include "tetramesh/refine/optimizer.hpp"
 #include "tetramesh/refine/public_options.hpp"
+#include "tetramesh/sizing/size_evaluator.hpp"
 #include "tetramesh/support/guard.hpp"
 
 #include <tetramesh/adapt.hpp>
@@ -72,7 +73,8 @@ namespace tetramesh
             result<domain_state> ds = remesh::rebuild( mesh, input, options.threads, who );
             if ( !ds ) return ds.error();
             const auto locator = std::make_shared<tet_locator>( mesh.coordinates, mesh.tetrahedra );
-            const size_field size = remesh::with_element_sizes( options.size, options.element_sizes, locator );
+            const size_field field = remesh::with_element_sizes( options.size, options.element_sizes, locator );
+            const sizing::size_evaluator size( field, ds->mesh().region_borders() );
             const refine::target_measure target( &size );
 
             const auto coarsened = contract( ds->mesh(), options, target );

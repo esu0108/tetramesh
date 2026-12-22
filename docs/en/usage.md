@@ -19,7 +19,7 @@ CMake 3.25 or later and a C++20 compiler (GCC 11, Clang 14 or MSVC 2022, or late
 include(FetchContent)
 FetchContent_Declare(tetramesh
     GIT_REPOSITORY https://github.com/esu0108/tetramesh.git
-    GIT_TAG        v0.1.0)
+    GIT_TAG        v0.2.0)
 FetchContent_MakeAvailable(tetramesh)
 target_link_libraries(my_app PRIVATE tetramesh::tetramesh)
 ```
@@ -79,6 +79,8 @@ const double x = mesh.coordinates[ 3 * v ], y = mesh.coordinates[ 3 * v + 1 ], z
 
 See [api/mesh.md](api/mesh.md) for all arrays.
 
+To evaluate values on the mesh at arbitrary points, find the tetrahedron and the barycentric coordinates of a point with [`build_point_locator()`](api/mesh.md#build_point_locator).
+
 ## 3. Input requirements
 
 By default, the input is a triangle surface that meets the following conditions. Input that does not is never repaired; `invalid_input` is returned instead. `validate_surface()` lists the problems.
@@ -109,10 +111,10 @@ If there are several closed surfaces, their nesting decides which part is meshed
 |---|---|
 | Just get tetrahedra | Defaults (only the surface vertices and the points needed to recover the surface are used) |
 | Control the element size | `refinement.enabled = true`, `refinement.size.global_size` (upper bound of the edge length) |
-| Refine only some parts | `balls`, `boxes`, `regions` and `function` of `refinement.size` |
+| Refine only some parts | `balls`, `boxes`, `regions`, `patches` and `function` of `refinement.size` |
 | A mesh for the finite element method | Both `refinement.enabled` and `optimization.enabled` set to `true` |
 | Input whose flat faces are split into thin triangles (CAD, for example) | `merge_coplanar_facets = true` |
-| Distinguish faces for boundary conditions | `surface_ids` of the input, `boundary_triangle_surface_ids` of the output |
+| Distinguish faces for boundary conditions | `surface_ids` of the input, `boundary_triangle_surface_ids` of the output. For areas that do not match the triangles, make the ids with [`imprint()`](api/imprint.md) |
 | Limit the number of points | `refinement.max_points` |
 
 - **Refinement** inserts points to split tetrahedra that are too large, or whose edges are too short for their circumradius. Flat tetrahedra (slivers) can remain.
@@ -130,6 +132,21 @@ options.refinement.size.function = []( const std::array<double, 3>& p, std::int3
 {
     return 0.05 + 0.1 * p[ 2 ];
 };
+```
+
+To refine near faces or segments of the input, use `patches`. Make them with `surface_patch()` for faces told apart by `surface_ids`, and with `segment_patch()` for constraint segments.
+
+```cpp
+const auto electrode = tetramesh::surface_patch( surface, 1, 0.02 );      // tetrahedra that touch face 1
+const auto near_wall = tetramesh::surface_patch( surface, 2, 0.05, 0.1 ); // within 0.1 of face 2
+if ( !electrode || !near_wall ) return 1;
+options.refinement.size.patches = { *electrode, *near_wall };
+```
+
+To let the elements grow slowly outside fine parts, set `gradation`. Smaller values make the change smoother and add tetrahedra; 0.2 to 0.5 is a good start. It does not apply to the size function, so avoid sudden changes of its value.
+
+```cpp
+options.refinement.size.gradation = 0.3;
 ```
 
 The function is called from several threads at once. Exceptions it throws reach the caller.

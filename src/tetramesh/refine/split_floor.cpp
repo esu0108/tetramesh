@@ -1,7 +1,5 @@
 #include "tetramesh/refine/split_floor.hpp"
 
-#include <tetramesh/sizing.hpp>
-
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
@@ -18,25 +16,22 @@ namespace tetramesh::refine
         constexpr double infinity = std::numeric_limits<double>::infinity();
     } // namespace
 
-    double split_floor::local_cap( const vec& x, index_t t ) const
+    edge_floor split_floor::at( const vec& x, index_t t, const purpose& why ) const
     {
-        if ( m_size == nullptr ) return infinity;
-        const double h = evaluate_size( *m_size, x, m_mesh.region[ t ] );
-        return h > 0 && std::isfinite( h ) ? size_floor_ratio * h : infinity;
+        const double h = m_size == nullptr ? infinity : std::min( why.size, m_size->graded( x, m_mesh.region[ t ] ) );
+        return edge_floor( m_global, m_local_factor, h ).with_local_scaled( why.ratio );
     }
 
-    double split_floor::at( std::initializer_list<index_t> vertices, double ratio ) const
+    double split_floor::of_constraint( std::initializer_list<index_t> vertices, const purpose& why ) const
     {
-        if ( !has_local() ) return m_global;
-        double smallest = infinity;
+        double feature_size = infinity;
         vec centroid{ 0, 0, 0 };
         for ( index_t v : vertices )
         {
-            smallest = std::min( smallest, m_feature_size[ v ] );
+            if ( has_local() ) feature_size = std::min( feature_size, m_feature_size[ v ] );
             centroid = add( centroid, scale( m_mesh.position( v ), 1.0 / static_cast<double>( vertices.size() ) ) );
         }
-        const index_t t = m_mesh.tr.incident_tetrahedron( *vertices.begin() );
-        return std::max( m_global, ratio * std::min( m_local_factor * smallest, local_cap( centroid, t ) ) );
+        return at( centroid, m_mesh.tr.incident_tetrahedron( *vertices.begin() ), why ).at( feature_size );
     }
 
     void split_floor::init_feature_size( const feature_field& field, unsigned threads )

@@ -55,7 +55,7 @@ Inserts points to bring the tetrahedra closer to the size and shape targets.
 |---|---|---|---|
 | `enabled` | `bool` | `false` | Enables refinement |
 | `max_radius_edge_ratio` | `double` | `2.0` | Upper bound of (circumradius / shortest edge); 0 for no limit. Smaller values add more points and make it more likely to reach the limit on points |
-| `size` | `size_field` | none | Upper bound of the edge length. The longest edge of a tetrahedron is compared with the size at its centroid |
+| `size` | `size_field` | none | Upper bound of the edge length. The longest edge of a tetrahedron is compared with [the size that applies to it](quality.md#analyze_size) |
 | `max_points` | `std::size_t` | `0` | Upper bound on the number of inserted points; 0 chooses it from the input and the size. `statistics.refinement.point_budget` holds the value used |
 | `regions` | `std::size_t` | `0` | Number of areas processed in parallel; 0 for automatic, 1 for sequential. Affects the output |
 | `feature_size_factor` | `double` | `0.125` | Lower bound of the length of edges made by splits that improve the shape, as a multiple of the local feature size of the input (the distance between nearby faces that do not touch each other); 0 disables it |
@@ -69,10 +69,12 @@ Target edge length. Where several sizes apply, the smallest is used. Where none 
 | Member | Type | Meaning |
 |---|---|---|
 | `global_size` | `double` | Size everywhere; 0 for none (default) |
-| `balls` | `std::vector<ball>` | Size inside balls. A `ball` has `center`, `radius` and `size` |
-| `boxes` | `std::vector<box>` | Size inside axis-aligned boxes. A `box` has `min`, `max` and `size` |
+| `balls` | `std::vector<ball>` | Size inside balls. Applies to every tetrahedron that meets the ball. A `ball` has `center`, `radius` and `size` |
+| `boxes` | `std::vector<box>` | Size inside axis-aligned boxes. Applies to every tetrahedron that meets the box. A `box` has `min`, `max` and `size` |
 | `regions` | `std::vector<region>` | Size of regions. A `region` has `region_id` and `size` |
-| `function` | `std::function<double( const std::array<double, 3>&, std::int32_t )>` | Returns the size for a point and a region id. There is no limit where it returns 0 or less, infinity or NaN. Called from several threads at once |
+| `patches` | `std::vector<patch>` | Size near faces and segments. Applies to every tetrahedron that meets the part within `distance` of the triangles or segments. A `patch` has `triangles`, `segments`, `distance` and `size`. To make one from faces or segments of the input, use [`surface_patch()` and `segment_patch()`](quality.md#surface_patch-and-segment_patch) |
+| `gradation` | `double` | How fast the size may grow outside balls, boxes, patches and regions. At distance `d` from one of them, the size is at most its size + `gradation` × `d`. 0 for no limit (default) |
+| `function` | `std::function<double( const std::array<double, 3>&, std::int32_t )>` | Returns the size for a point and a region id. It is evaluated at the centroids of the tetrahedra, so changes within an area smaller than these can be missed. Where the mesh must be fine, give `balls`, `boxes` or `patches` too. There is no limit where it returns 0 or less, infinity or NaN. Called from several threads at once |
 
 See [Quality and targets](quality.md#check_size_field-and-evaluate_size) for functions that use a size field.
 
@@ -139,7 +141,7 @@ Improves tetrahedra with small dihedral angles by reconnecting them and moving p
 | `flips` | `std::size_t` | Number of reconnections |
 | `budget_exhausted` | `bool` | The limit on points was reached |
 | `point_budget` | `std::size_t` | The limit on points that was used |
-| `feature_floor` | `double` | Lower bound of the length of edges made by splits |
+| `feature_floor` | `double` | Lower bound of the length of edges made by splits. Where 1/32 of the size is smaller, that is used instead |
 | `protected_skips` | `std::size_t` | Tetrahedra left near sharp input angles that miss a target |
 | `protected_insertions` | `std::size_t` | Points inserted near sharp input angles |
 | `parallel_rounds` | `std::size_t` | Number of parallel rounds |

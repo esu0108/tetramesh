@@ -1,8 +1,29 @@
+[English](README.md) | [日本語](README.ja.md)
+
 # tetramesh
 
-[日本語](README.ja.md) | English
-
 A cross-platform C++20 library that generates tetrahedral meshes from triangle surface meshes (MIT License). All meshing algorithms are implemented from scratch.
+
+<table>
+  <tr>
+    <td width="50%" align="center" valign="top">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/images/mesh-dark.png">
+        <img src="docs/images/mesh-light.png" alt="A triangle surface mesh, and a cut through the tetrahedral mesh generated from it">
+      </picture>
+      <br>
+      <sub>The input triangle surface (gray) and the generated tetrahedral mesh, cut open to show the inside (orange)</sub>
+    </td>
+    <td width="50%" align="center" valign="top">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/images/imprint-dark.png">
+        <img src="docs/images/imprint-light.png" alt="A mesh with electrode areas cut out of the surface and refined">
+      </picture>
+      <br>
+      <sub>Electrode areas (red) cut out of the surface of a cylinder, with a finer mesh only near them</sub>
+    </td>
+  </tr>
+</table>
 
 Main features:
 
@@ -10,9 +31,11 @@ Main features:
 - Refinement by size field and quality targets, optimization, and a report of unmet targets with the reasons
 - Refinement, coarsening and anisotropic adaptation of generated meshes
 - Reading (OBJ / STL / PLY / OFF), writing (VTU / Gmsh MSH 4.1), and vertex, edge and face adjacency
+- Finding the tetrahedron that contains a point, with barycentric coordinates
+- Marking parts of a surface inside cylinders, boxes and other volumes, for boundary conditions
 - Parallel processing on the CPU, with results that do not depend on the number of threads
 
-> **The latest version is 0.1.0.** The public API may change while the version is 0.x. See [CHANGELOG.md](CHANGELOG.md) for changes and [docs/en/usage.md](docs/en/usage.md#8-known-limitations) for known limitations.
+> **The latest version is 0.2.0.** The public API may change while the version is 0.x. See [CHANGELOG.md](CHANGELOG.md) for changes and [docs/en/usage.md](docs/en/usage.md#8-known-limitations) for known limitations.
 
 ## Usage
 
@@ -22,7 +45,7 @@ Integrate it with CMake's `FetchContent`. CMake 3.25 or later and a C++20 compil
 include(FetchContent)
 FetchContent_Declare(tetramesh
     GIT_REPOSITORY https://github.com/esu0108/tetramesh.git
-    GIT_TAG        v0.1.0)
+    GIT_TAG        v0.2.0)
 FetchContent_MakeAvailable(tetramesh)
 
 target_link_libraries(my_app PRIVATE tetramesh::tetramesh)
@@ -67,6 +90,7 @@ See [docs/en/usage.md](docs/en/usage.md) for how to choose options, details of t
 | `cube.cpp` | A cube (as above) |
 | `mesh_file.cpp` | Reading a file, validating the input, reporting the quality, writing for Gmsh or ParaView |
 | `regions.cpp` | Two regions that share a face, a size for each region, surface ids for boundary conditions |
+| `imprint.cpp` | Round electrodes on the wall of a tank, and a finer mesh near them |
 | `adapt.cpp` | Repeated refinement by an error estimate, carrying over element data |
 
 ## Building tetramesh itself (for developers)

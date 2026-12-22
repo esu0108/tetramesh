@@ -118,6 +118,22 @@ namespace tetramesh
             for ( const index_t p : r.value().parent_tetrahedra ) EXPECT_LT( p, n_fine );
         }
 
+        TEST( Coarsen, KeepsSmallPartsFine )
+        {
+            const auto m = test::box_mesh();
+            coarsen_options c;
+            c.size.global_size = 0.5;
+            c.size.balls = { { { 0.5, 0.5, 0.5 }, 0.02, 0.05 } };
+            generate_options o = fine( 0.2 );
+            o.refinement.size.balls = c.size.balls;
+            const auto g = generate( m.view(), o );
+            ASSERT_TRUE( g ) << g.error().message;
+            const auto r = coarsen_mesh( g->mesh, m.view(), c );
+            ASSERT_TRUE( r ) << r.error().message;
+            EXPECT_LT( r->statistics.tetrahedra, g->statistics.tetrahedra );
+            EXPECT_EQ( analyze_size( r->mesh, c.size ).oversized, 0u );
+        }
+
         TEST( Coarsen, CurvedSurfaceAndUnmergedFacets )
         {
             // Without merged facets: points move only along the input triangles and

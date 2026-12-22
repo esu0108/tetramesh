@@ -10,7 +10,8 @@
 |---|---|---|
 | [生成](generate.md) | `generate.hpp`、`size_field.hpp` | `generate()`、オプション、サイズ場、統計 |
 | [入力と検証](surface.md) | `surface_mesh.hpp`、`validation.hpp` | `surface_mesh_view`、`surface_mesh`、`validate_surface()` |
-| [メッシュ](mesh.md) | `generate.hpp`、`adjacency.hpp`、`mesh_validation.hpp` | `tet_mesh`、`build_adjacency()`、`validate_mesh()` |
+| [表面の切り分け](imprint.md) | `imprint.hpp`、`convex_volume.hpp` | `imprint()`、`convex_volume` |
+| [メッシュ](mesh.md) | `generate.hpp`、`adjacency.hpp`、`locate.hpp`、`mesh_validation.hpp` | `tet_mesh`、`build_adjacency()`、`build_point_locator()`、`validate_mesh()` |
 | [メッシュの変更](adapt.md) | `adapt.hpp`、`metric.hpp` | `refine_mesh()`、`coarsen_mesh()`、`adapt_anisotropic()`、計量 |
 | [品質と目標](quality.md) | `quality.hpp`、`sizing.hpp`、`report.hpp` | `analyze()`、`analyze_size()`、`report_unmet()` |
 | [入出力](io.md) | `io.hpp` | `read_surface()`、`write_vtu()`、`write_msh()` |
@@ -23,8 +24,11 @@
 | [`generate( surface, options )`](generate.md#generate) | `result<generate_result>` |
 | [`validate_surface( surface, options )`](surface.md#validate_surface) | `result<validation_report>` |
 | [`to_error( report )`](surface.md#to_error) | `error` |
+| [`imprint( input, areas, options )`](imprint.md#imprint) | `result<imprint_result>` |
+| [`box_volume( min, max )`、`prism_volume( polygon, depth )`、`cylinder_volume( center, axis, radius, depth, corners )`](imprint.md#立体を作る関数) | `result<convex_volume>` |
 | [`validate_mesh( mesh, input, threads )`](mesh.md#validate_mesh) | `mesh_validation_report` |
 | [`build_adjacency( mesh )`](mesh.md#build_adjacency) | `result<mesh_adjacency>` |
+| [`build_point_locator( mesh )`](mesh.md#build_point_locator) | `result<point_locator>` |
 | [`refine_mesh( mesh, input, options )`](adapt.md#refine_mesh) | `result<refine_mesh_result>` |
 | [`coarsen_mesh( mesh, input, options )`](adapt.md#coarsen_mesh) | `result<coarsen_mesh_result>` |
 | [`adapt_anisotropic( mesh, input, options )`](adapt.md#adapt_anisotropic) | `result<adapt_anisotropic_result>` |
@@ -39,6 +43,8 @@
 | [`compare( before, after )`](quality.md#compare) | `quality_comparison` |
 | [`check_size_field( field )`](quality.md#check_size_fieldevaluate_size) | `result<void>` |
 | [`evaluate_size( field, p, region_id )`](quality.md#check_size_fieldevaluate_size) | `double` |
+| [`surface_patch( input, surface_id, size, distance )`](quality.md#surface_patchsegment_patch) | `result<size_field::patch>` |
+| [`segment_patch( input, segments, size, distance )`](quality.md#surface_patchsegment_patch) | `result<size_field::patch>` |
 | [`analyze_size( mesh, field )`](quality.md#analyze_size) | `size_report` |
 | [`report_unmet( mesh, options, refinement )`](quality.md#report_unmet) | `unmet_report` |
 | [`io::read_surface( path )`](io.md#読み込み) など | `result<surface_mesh>` |

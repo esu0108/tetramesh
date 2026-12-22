@@ -1,15 +1,16 @@
-#include "tetramesh/geometry/vec3.hpp"
 #include "tetramesh/geometry/point.hpp"
-#include "tetramesh/refine/feature_size.hpp"
+#include "tetramesh/geometry/vec3.hpp"
+#include "tetramesh/refine/edge_floor.hpp"
+#include "tetramesh/sizing/size_evaluator.hpp"
 
 #include <tetramesh/quality.hpp>
 #include <tetramesh/report.hpp>
-#include <tetramesh/sizing.hpp>
 
 #include <algorithm>
 #include <array>
 #include <cmath>
 #include <limits>
+#include <vector>
 
 namespace tetramesh
 {
@@ -26,8 +27,9 @@ namespace tetramesh
         public:
             unmet_classifier( const tet_mesh& mesh, const generate_options& options,
                               const refinement_statistics& refinement )
-                : m_mesh( mesh ), m_ref( options.refinement ), m_opt( options.optimization ),
-                  m_floor2( 2 * refinement.feature_floor ), m_budget_exhausted( refinement.budget_exhausted )
+                : m_mesh( mesh ), m_ref( options.refinement ),
+                  m_size( options.refinement.size, sizing::region_borders( mesh ) ), m_opt( options.optimization ),
+                  m_global_floor( refinement.feature_floor ), m_budget_exhausted( refinement.budget_exhausted )
             {
             }
 
@@ -44,7 +46,7 @@ namespace tetramesh
                 if ( check_ratio && !( q.radius_edge_ratio <= m_ref.max_radius_edge_ratio ) ) u.radius_edge = true;
                 if ( m_ref.enabled )
                 {
-                    const double h = evaluate_size( m_ref.size, centroid( p ), m_mesh.tetrahedron_regions[ t ] );
+                    const double h = m_size.of_tetrahedron( p, m_mesh.tetrahedron_regions[ t ] );
                     if ( std::isfinite( h ) )
                     {
                         u.size_ratio = q.longest_edge / h;
@@ -61,8 +63,7 @@ namespace tetramesh
             {
                 if ( m_budget_exhausted && ( u.radius_edge || u.size ) ) return unmet_cause::budget_exhausted;
                 if ( m_ref.enabled && near_acute( p ) ) return unmet_cause::acute_input_angle;
-                if ( m_ref.enabled && q.shortest_edge <= std::max( m_floor2, 2 * local_floor( v, p, t ) ) )
-                    return unmet_cause::feature_floor;
+                if ( m_ref.enabled && q.shortest_edge <= 2 * floor( v, p, t ) ) return unmet_cause::feature_floor;
                 if ( on_boundary( v[ 0 ] ) && on_boundary( v[ 1 ] ) && on_boundary( v[ 2 ] ) && on_boundary( v[ 3 ] ) )
                     return unmet_cause::boundary_only;
                 return unmet_cause::other;
@@ -86,19 +87,15 @@ namespace tetramesh
                 return m_mesh.steiner_points[ v - inputs ].kind != steiner_kind::interior;
             }
 
-            // As the refinement computes it.
-            [[nodiscard]] double local_floor( const std::array<index_t, 4>& v, const corners& p, std::size_t t ) const
+            [[nodiscard]] double floor( const std::array<index_t, 4>& v, const corners& p, std::size_t t ) const
             {
-                if ( !( m_ref.feature_size_factor > 0 ) || m_mesh.diagnostics.feature_size.empty() ) return 0.0;
+                const std::vector<double>& feature_size = m_mesh.diagnostics.feature_size;
                 double s = std::numeric_limits<double>::infinity();
                 for ( const index_t x : v )
-                    if ( x < m_mesh.diagnostics.feature_size.size() )
-                        s = std::min( s, m_mesh.diagnostics.feature_size[ x ] );
-                const double h = evaluate_size( m_ref.size, centroid( p ), m_mesh.tetrahedron_regions[ t ] );
-                const double cap = h > 0 && std::isfinite( h ) ? refine::size_floor_ratio * h
-                                                               : std::numeric_limits<double>::infinity();
-                const double f = std::min( m_ref.feature_size_factor * s, cap );
-                return std::isfinite( f ) ? f : 0.0;
+                    if ( x < feature_size.size() ) s = std::min( s, feature_size[ x ] );
+                const double h = m_size.graded( centroid( p ), m_mesh.tetrahedron_regions[ t ] );
+                const double local_factor = feature_size.empty() ? 0.0 : m_ref.feature_size_factor;
+                return refine::edge_floor( m_global_floor, local_factor, h ).at( s );
             }
 
             [[nodiscard]] bool protected_at( const point3d& x ) const
@@ -130,8 +127,9 @@ namespace tetramesh
 
             const tet_mesh& m_mesh;
             const refinement_options& m_ref;
+            sizing::size_evaluator m_size;
             const optimization_options& m_opt;
-            double m_floor2;
+            double m_global_floor;
             bool m_budget_exhausted;
         };
     } // namespace

@@ -195,7 +195,7 @@ namespace tetramesh::refine
         step_counts m_counts; // without those of the editor
         given_up m_given_up;
         // Lower while working for the size.
-        double m_floor_ratio = 1.0;
+        split_floor::purpose m_purpose;
         std::deque<std::uint64_t> m_edge_queue;
         std::deque<triple> m_face_queue;
         std::deque<queued_tetrahedron> m_tetrahedra;

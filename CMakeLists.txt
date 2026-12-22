@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.25)
 
 project(tetramesh
-    VERSION 0.1.0
+    VERSION 0.2.0
     DESCRIPTION "Cross-platform Tetrahedral Mesh Generation Library"
     LANGUAGES CXX)
 
@@ -18,11 +18,14 @@ add_library(tetramesh STATIC
     src/tetramesh/numeric/expansion.cpp
     src/tetramesh/geometry/predicates.cpp
     src/tetramesh/geometry/location.cpp
+    src/tetramesh/geometry/distance.cpp
     src/tetramesh/geometry/intersection.cpp
     src/tetramesh/geometry/point_store.cpp
     src/tetramesh/geometry/point_predicates.cpp
     src/tetramesh/validation/surface_validation.cpp
     src/tetramesh/spatial/insertion_order.cpp
+    src/tetramesh/spatial/box_tree.cpp
+    src/tetramesh/spatial/tet_tree.cpp
     src/tetramesh/delaunay/sos.cpp
     src/tetramesh/delaunay/triangulation.cpp
     src/tetramesh/delaunay/triangulation_replace.cpp
@@ -47,10 +50,18 @@ add_library(tetramesh STATIC
     src/tetramesh/io/vtu.cpp
     src/tetramesh/io/msh.cpp
     src/tetramesh/adjacency.cpp
+    src/tetramesh/convex_volume.cpp
+    src/tetramesh/imprint.cpp
+    src/tetramesh/locate.cpp
     src/tetramesh/quality.cpp
+    src/tetramesh/sizing/region_borders.cpp
+    src/tetramesh/sizing/shapes.cpp
+    src/tetramesh/sizing/size_evaluator.cpp
     src/tetramesh/sizing.cpp
     src/tetramesh/report.cpp
     src/tetramesh/surface/coplanar.cpp
+    src/tetramesh/surface/mark_volume.cpp
+    src/tetramesh/surface/split_surface.cpp
     src/tetramesh/refine/refiner.cpp
     src/tetramesh/refine/refinement_state.cpp
     src/tetramesh/refine/refinement_steps.cpp

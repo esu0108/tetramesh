@@ -3,7 +3,7 @@
 日本語 | [English](../../en/api/quality.md)
 
 - 品質：[`evaluate_tetrahedron`・`evaluate_tetrahedra`](#evaluate_tetrahedronevaluate_tetrahedra)、[`analyze`](#analyze)、[`compare`](#compare)
-- サイズ：[`check_size_field`・`evaluate_size`](#check_size_fieldevaluate_size)、[`analyze_size`](#analyze_size)
+- サイズ：[`check_size_field`・`evaluate_size`](#check_size_fieldevaluate_size)、[`surface_patch`・`segment_patch`](#surface_patchsegment_patch)、[`analyze_size`](#analyze_size)
 - 満たせなかった目標：[`report_unmet`](#report_unmet)
 
 ## `evaluate_tetrahedron`・`evaluate_tetrahedra`
@@ -100,13 +100,38 @@ double evaluate_size( const size_field& field, const std::array<double, 3>& p, s
 - `check_size_field`：[サイズ場](generate.md#size_field) の値を検査し、不正な場合は `invalid_input` を返す。`function` は呼び出さない。`generate()` も同じ検査を行う。
 - `evaluate_size`：点 `p` でのサイズを返す。制限がない場合は無限大。
 
+`evaluate_size` は、`patches` の検索の準備を呼び出しごとに行う。三角形の多い `patches` を使う場合、多数の点での評価には時間がかかる。また、領域の位置はメッシュがないと決まらないので、`evaluate_size` は領域の外側に対する `gradation` を含まない。
+
+## `surface_patch`・`segment_patch`
+
+```cpp
+result<size_field::patch> surface_patch( const surface_mesh_view& input, std::int32_t surface_id, double size,
+                                         double distance = 0 );
+result<size_field::patch> segment_patch( const surface_mesh_view& input, std::span<const index_t> segments,
+                                         double size, double distance = 0 );
+```
+
+入力の面または線分の近くに適用するサイズを作る。結果は `size_field::patches` に追加する。
+
+| 引数 | 意味 |
+|---|---|
+| `surface_id` | 面の番号。`input.surface_ids` がこの番号の三角形を対象にする。`surface_ids` が空の場合、すべての三角形の番号は 0 |
+| `segments` | 線分の番号（`input.segments` の何番目の線分か）。1 つ以上を指定する |
+| `size` | サイズ |
+| `distance` | サイズを適用する距離。0 の場合、面または線分に接する四面体だけに適用する |
+
+エラー：`invalid_input`（`surface_id` の三角形がない、`segments` が空、番号が範囲外）。`size` と `distance` の値は `check_size_field()` と `generate()` が検査する。
+
 ## `analyze_size`
 
 ```cpp
 size_report analyze_size( const tet_mesh& mesh, const size_field& field );
 ```
 
-各四面体の最も長い辺を、重心でのサイズと比較する。
+各四面体の最も長い辺を、次のうち最も小さい値と比較する。
+
+- 重心でのサイズ（領域の外側に対する `gradation` も含む）
+- 四面体に一部でも重なる球（`balls`）、直方体（`boxes`）、面や線分の近く（`patches`）のサイズ
 
 | `size_report` のメンバー | 型 | 意味 |
 |---|---|---|

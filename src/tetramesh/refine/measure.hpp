@@ -4,8 +4,7 @@
 #include "tetramesh/quality_internal.hpp"
 #include "tetramesh/refine/metric.hpp"
 #include "tetramesh/refine/geometry.hpp"
-
-#include <tetramesh/sizing.hpp>
+#include "tetramesh/sizing/size_evaluator.hpp"
 
 #include <array>
 #include <cmath>
@@ -21,7 +20,7 @@ namespace tetramesh::refine
         target_measure() = default;
 
         /// Lengths over h; nullptr: no lengths.
-        explicit target_measure( const size_field* size ) noexcept : m_size( size ) {}
+        explicit target_measure( const sizing::size_evaluator* size ) noexcept : m_size( size ) {}
 
         /// Lengths in the metric over max_length; shapes in the space that the metric at
         /// the centroid makes Euclidean.
@@ -40,7 +39,7 @@ namespace tetramesh::refine
             if ( m_size == nullptr ) return std::numeric_limits<double>::quiet_NaN();
             const std::array<double, 3> mid{ 0.5 * ( a[ 0 ] + b[ 0 ] ), 0.5 * ( a[ 1 ] + b[ 1 ] ),
                                              0.5 * ( a[ 2 ] + b[ 2 ] ) };
-            const double h = evaluate_size( *m_size, mid, region );
+            const double h = m_size->at( mid, region );
             if ( !( h > 0 ) || !std::isfinite( h ) ) return std::numeric_limits<double>::quiet_NaN();
             const double len =
                 std::sqrt( ( a[ 0 ] - b[ 0 ] ) * ( a[ 0 ] - b[ 0 ] ) + ( a[ 1 ] - b[ 1 ] ) * ( a[ 1 ] - b[ 1 ] ) +
@@ -82,15 +81,14 @@ namespace tetramesh::refine
             t.shape = detail::size_shape_of( c[ 0 ], c[ 1 ], c[ 2 ], c[ 3 ] );
             if ( m_size != nullptr )
             {
-                const vec centroid = scale( add( add( c[ 0 ], c[ 1 ] ), add( c[ 2 ], c[ 3 ] ) ), 0.25 );
-                const double h = evaluate_size( *m_size, centroid, region );
+                const double h = m_size->of_tetrahedron( c, region );
                 if ( h > 0 && std::isfinite( h ) ) t.size = t.shape.longest_edge / h;
             }
             return t;
         }
 
     private:
-        const size_field* m_size = nullptr;
+        const sizing::size_evaluator* m_size = nullptr;
         const metric_ref* m_metric = nullptr;
         double m_max_length = 1;
     };

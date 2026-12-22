@@ -6,6 +6,7 @@
 #include "tetramesh/geometry/point_store.hpp"
 #include "tetramesh/refine/constraints.hpp"
 #include "tetramesh/refine/geometry.hpp"
+#include "tetramesh/sizing/region_borders.hpp"
 #include "tetramesh/support/grow.hpp"
 
 #include <algorithm>
@@ -80,6 +81,7 @@ namespace tetramesh::refine
             support::grow_to( region, tr.slot_count(), std::int32_t{ 0 } );
         }
         /// A finite tetrahedron that is part of the output.
+        [[nodiscard]] std::vector<sizing::region_border> region_borders() const;
         [[nodiscard]] bool usable( index_t t ) const
         {
             return t < tr.slot_count() && tr.alive( t ) && !tr.is_ghost( t ) && meshed[ t ];

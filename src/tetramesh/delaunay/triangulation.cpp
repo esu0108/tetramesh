@@ -39,6 +39,17 @@ namespace tetramesh::delaunay
         return incircle_coplanar_sos( m_store, f[ 0 ], f[ 1 ], f[ 2 ], p ) == sign::positive;
     }
 
+    void triangulation::set_vertices( index_t t, const std::array<index_t, 4>& v )
+    {
+        m_tets[ t ].v = v;
+        for ( index_t x : v )
+        {
+            if ( x == infinite_vertex ) continue;
+            if ( x >= m_vertex_tet.size() ) m_vertex_tet.resize( std::size_t{ x } + 1, invalid_index );
+            m_vertex_tet[ x ] = t;
+        }
+    }
+
     index_t triangulation::allocate( region_context* in_round )
     {
         if ( in_round != nullptr )
@@ -237,10 +248,10 @@ namespace tetramesh::delaunay
         out.erase( std::unique( out.begin(), out.end() ), out.end() );
     }
 
-    bool triangulation::has_edge( index_t u, index_t v ) const
+    index_t triangulation::tetrahedron_at_edge( index_t u, index_t v ) const
     {
         const index_t start = u == v ? invalid_index : incident_tetrahedron( u );
-        if ( start == invalid_index ) return false;
+        if ( start == invalid_index ) return invalid_index;
         auto& sc = scratch();
         mark_set& mark = sc.star;
         mark.reset();
@@ -254,13 +265,13 @@ namespace tetramesh::delaunay
             for ( std::size_t i = 0; i < 4; ++i )
             {
                 const index_t w = t.v[ i ];
-                if ( w == v ) return true;
+                if ( w == v ) return seen[ k ];
                 if ( w == u ) continue;
                 const index_t n = t.neighbor( i );
                 if ( mark.add( n ) ) seen.push_back( n );
             }
         }
-        return false;
+        return invalid_index;
     }
 
     bool triangulation::has_face( index_t a, index_t b, index_t c ) const

@@ -6,10 +6,11 @@
 
 #include "tetramesh/adapt/tet_locator.hpp"
 #include "tetramesh/delaunay/triangulation.hpp"
-#include "tetramesh/refine/measure.hpp"
-#include "tetramesh/refine/optimizer.hpp"
-#include "tetramesh/refine/working_mesh.hpp"
+#include "tetramesh/editing/measure.hpp"
+#include "tetramesh/optimize/optimizer.hpp"
+#include "tetramesh/editing/working_mesh.hpp"
 
+#include <cstddef>
 #include <cstdint>
 #include <memory>
 #include <optional>
@@ -27,8 +28,8 @@ namespace tetramesh::remesh
     struct domain_state
     {
         std::optional<delaunay::triangulation> tr;
-        refine::face_map constraint_faces;
-        refine::edge_map constraint_edges;
+        editing::face_map constraint_faces;
+        editing::edge_map constraint_edges;
         std::vector<char> meshed;         ///< per tetrahedron slot
         std::vector<std::int32_t> region; ///< per tetrahedron slot
 
@@ -40,7 +41,7 @@ namespace tetramesh::remesh
         std::vector<index_t> segment_list;                         ///< their vertex pairs
         bool uncovered = false;                                    ///< part of the input is not in the given mesh
 
-        [[nodiscard]] refine::working_mesh mesh()
+        [[nodiscard]] editing::working_mesh mesh()
         {
             return { *tr, constraint_faces, constraint_edges, meshed, region };
         }
@@ -55,19 +56,19 @@ namespace tetramesh::remesh
 
     struct improvement
     {
-        refine::optimize_statistics optimization;
+        optimize::optimize_statistics optimization;
         std::size_t inverted_before_repair = 0;
         std::size_t repair_points = 0;
     };
 
     /// Optimization if it is enabled, then the repair of rounding.
     [[nodiscard]] result<improvement> improve( domain_state& ds,
-                                               const std::optional<refine::optimize_options>& optimize,
-                                               const std::optional<refine::optimize_options>& repair );
+                                               const std::optional<optimize::optimize_options>& optimize,
+                                               const std::optional<optimize::optimize_options>& repair );
 
     /// Keeps max_radius_edge_ratio (0: none) and the lengths of `target`.
     [[nodiscard]] result<improvement> improve( domain_state& ds, const optimization_options& optimization,
-                                               double max_radius_edge_ratio, const refine::target_measure& target,
+                                               double max_radius_edge_ratio, const editing::target_measure& target,
                                                unsigned threads, bool repair_rounding );
 
     void add( coarsening_statistics& total, const coarsening_statistics& pass );

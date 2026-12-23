@@ -1,8 +1,8 @@
 #include "tetramesh/adapt/remesh.hpp"
 #include "tetramesh/mesh_output.hpp"
-#include "tetramesh/refine/coarsener.hpp"
-#include "tetramesh/refine/optimizer.hpp"
-#include "tetramesh/refine/public_options.hpp"
+#include "tetramesh/adapt/coarsener.hpp"
+#include "tetramesh/optimize/optimizer.hpp"
+#include "tetramesh/internal_options.hpp"
 #include "tetramesh/sizing/size_evaluator.hpp"
 #include "tetramesh/support/guard.hpp"
 
@@ -31,17 +31,17 @@ namespace tetramesh
                 return remesh::invalid( who, "min_edge_ratio must be in (0, 1)" );
             if ( !( options.max_radius_edge_ratio >= 0 ) )
                 return remesh::invalid( who, "max_radius_edge_ratio must not be negative" );
-            if ( !refine::is_dihedral_target( options.min_dihedral_deg ) )
+            if ( !detail::is_dihedral_target( options.min_dihedral_deg ) )
                 return remesh::invalid( who, "min_dihedral_deg must be in [0, 90]" );
-            if ( !refine::is_dihedral_target( options.optimization.min_dihedral_deg ) )
+            if ( !detail::is_dihedral_target( options.optimization.min_dihedral_deg ) )
                 return remesh::invalid( who, "optimization.min_dihedral_deg must be in [0, 90]" );
             return {};
         }
 
-        result<coarsening_statistics> contract( refine::working_mesh mesh, const coarsen_options& options,
-                                                const refine::target_measure& target )
+        result<coarsening_statistics> contract( editing::working_mesh mesh, const coarsen_options& options,
+                                                const editing::target_measure& target )
         {
-            refine::coarsen_options co;
+            remesh::coarsen_options co;
             co.target = target;
             co.min_edge_ratio = options.min_edge_ratio;
             co.max_radius_edge_ratio = options.max_radius_edge_ratio;
@@ -51,17 +51,17 @@ namespace tetramesh
             optimization_options between = options.optimization;
             between.max_passes = 1;
             const auto oo =
-                refine::optimizer_options( between, options.max_radius_edge_ratio, target, options.threads );
+                detail::optimizer_options( between, options.max_radius_edge_ratio, target, options.threads );
             coarsening_statistics total;
             for ( std::size_t pass = 0; pass < options.max_passes; ++pass )
             {
                 co.first_pass = pass;
-                const auto s = refine::coarsen( mesh, co );
+                const auto s = remesh::coarsen( mesh, co );
                 if ( !s ) return s.error();
                 remesh::add( total, *s );
                 if ( s->removed_interior + s->removed_facet + s->removed_segment == 0 ) break;
                 if ( options.optimization.enabled )
-                    if ( auto r = refine::optimize( mesh, oo ); !r ) return r.error();
+                    if ( auto r = optimize::optimize( mesh, oo ); !r ) return r.error();
             }
             return total;
         }
@@ -75,7 +75,7 @@ namespace tetramesh
             const auto locator = std::make_shared<tet_locator>( mesh.coordinates, mesh.tetrahedra );
             const size_field field = remesh::with_element_sizes( options.size, options.element_sizes, locator );
             const sizing::size_evaluator size( field, ds->mesh().region_borders() );
-            const refine::target_measure target( &size );
+            const editing::target_measure target( &size );
 
             const auto coarsened = contract( ds->mesh(), options, target );
             if ( !coarsened ) return coarsened.error();

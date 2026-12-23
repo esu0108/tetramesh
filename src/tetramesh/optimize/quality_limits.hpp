@@ -1,0 +1,76 @@
+#pragma once
+
+#include "tetramesh/optimize/optimizer.hpp"
+#include "tetramesh/editing/working_mesh.hpp"
+
+#include <algorithm>
+#include <array>
+#include <cstddef>
+#include <cstdint>
+#include <span>
+
+namespace tetramesh::optimize
+{
+    using namespace editing;
+
+    /// How far a tetrahedron is above each limit: radius-edge ratio / limit and longest
+    /// edge / target.
+    struct limit_excess
+    {
+        double ratio = 0;
+        double size = 0;
+    };
+
+    /// Per limit: the largest excess and the number of tetrahedra above it. New
+    /// tetrahedra may exceed neither.
+    struct limit_budget
+    {
+        double max_ratio = 1, max_size = 1;
+        std::size_t over_ratio = 0, over_size = 0;
+
+        void add( const limit_excess& e )
+        {
+            max_ratio = std::max( max_ratio, e.ratio );
+            max_size = std::max( max_size, e.size );
+            over_ratio += e.ratio > 1 ? 1 : 0;
+            over_size += e.size > 1 ? 1 : 0;
+        }
+        [[nodiscard]] bool within( const limit_budget& b ) const
+        {
+            return max_ratio <= b.max_ratio && max_size <= b.max_size && over_ratio <= b.over_ratio &&
+                   over_size <= b.over_size;
+        }
+    };
+
+    class quality_measure
+    {
+    public:
+        quality_measure( const working_mesh& mesh, const optimize_options& options )
+            : m_mesh( mesh ), m_target( options.target ), m_max_ratio( options.max_radius_edge_ratio )
+        {
+        }
+
+        /// The smallest sine of the dihedral angles; -1 if inverted by rounding. A result up
+        /// to the cutoff only says that the quality is not above it.
+        [[nodiscard]] double quality( const std::array<vec, 4>& corners, double cutoff = -1 ) const;
+        [[nodiscard]] double quality( const tetrahedron_vertices& v, double cutoff = -1 ) const
+        {
+            return quality( m_mesh.corners( v ), cutoff );
+        }
+        [[nodiscard]] double worst_quality( std::span<const tetrahedron_vertices> tets ) const;
+        [[nodiscard]] double worst_quality( std::span<const index_t> tets ) const;
+
+        [[nodiscard]] bool has_limits() const { return m_max_ratio > 0 || m_target.has_lengths(); }
+        [[nodiscard]] limit_excess excess( const std::array<vec, 4>& corners, std::int32_t region ) const;
+        /// Of the tetrahedra as they are.
+        [[nodiscard]] limit_budget budget_of( std::span<const index_t> tets ) const;
+        /// Whether `tets` may replace `old`.
+        [[nodiscard]] bool keeps_limits( std::span<const index_t> old,
+                                         std::span<const tetrahedron_vertices> tets ) const;
+
+    private:
+        const working_mesh& m_mesh;
+        target_measure m_target;
+        double m_max_ratio;
+    };
+} // namespace tetramesh::optimize

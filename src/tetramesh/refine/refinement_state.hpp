@@ -9,7 +9,7 @@
 #include "tetramesh/refine/segment_chains.hpp"
 #include "tetramesh/refine/split_floor.hpp"
 #include "tetramesh/refine/geometry.hpp"
-#include "tetramesh/refine/working_mesh.hpp"
+#include "tetramesh/editing/working_mesh.hpp"
 
 #include <array>
 #include <cstdint>
@@ -18,7 +18,10 @@
 
 namespace tetramesh::refine
 {
-    /// As it was when queued: its slot may have been reused since.
+    using namespace editing;
+
+    /// A tetrahedron as it was when queued. Its slot may have been reused since: see
+    /// refinement_state::is_current().
     struct queued_tetrahedron
     {
         index_t id;
@@ -37,17 +40,17 @@ namespace tetramesh::refine
         split_floor floor;
         protection_regions protection;
         segment_chains chains;
-        bool size_only = false; ///< only the size counts
+        bool size_only = false; ///< is_bad() looks only at the size
 
         refinement_state( working_mesh& working, std::span<const index_t> triangles, const refine_options& opt );
         refinement_state( const refinement_state& ) = delete;
         refinement_state& operator=( const refinement_state& ) = delete;
 
-        /// From the points already on the segments.
+        /// Builds the chains from the points that already lie on the segments.
         [[nodiscard]] result<void> init_chains();
-        /// The floors and the protection regions.
+        /// Computes the floors and the protection regions.
         void init_limits( std::span<const index_t> triangles );
-        /// Removes unused point ids.
+        /// Removes unused point ids. Returns the new id of each point.
         std::vector<index_t> compact();
 
         [[nodiscard]] vec circumcenter( const tetrahedron_vertices& v ) const
@@ -69,24 +72,22 @@ namespace tetramesh::refine
             return length( sub( mesh.position( u ), mesh.position( v ) ) );
         }
         [[nodiscard]] double shortest_edge( const tetrahedron_vertices& v ) const;
-        /// The first of several.
+        /// The first one if several are equally long.
         [[nodiscard]] std::array<index_t, 2> longest_edge( const tetrahedron_vertices& v ) const;
 
-        // Still in the mesh.
+        /// Whether q is still in the mesh.
         [[nodiscard]] bool is_current( const queued_tetrahedron& q ) const
         {
             return mesh.usable( q.id ) && mesh.tr.tet( q.id ).v == q.v;
         }
         /// The longest edge allowed for t.
         [[nodiscard]] double size_of( index_t t ) const;
-        /// Longest edge above size_of( t ).
+        /// Whether the longest edge is above size_of( t ).
         [[nodiscard]] bool too_large( index_t t ) const;
-        /// Above the size or the radius-edge bound.
+        /// Whether t is above the size or the radius-edge bound.
         [[nodiscard]] bool is_bad( index_t t ) const;
         [[nodiscard]] bool is_protected( index_t v ) const { return protection.contains( mesh.position( v ) ); }
-        /// Bad only in shape, and near a small input angle.
+        /// Whether t is bad only in shape, and lies near a small input angle.
         [[nodiscard]] bool left_to_protection_pass( index_t t, const vec& center ) const;
-
-    private:
     };
 } // namespace tetramesh::refine

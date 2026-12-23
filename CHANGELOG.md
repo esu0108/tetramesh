@@ -4,6 +4,14 @@
 
 Version numbers have the form `major.minor.patch`. While the version is 0.x, a new minor version may change the public API. In that case, this file describes how to migrate.
 
+## Unreleased
+
+**Changes**
+
+- **Speed**: generating a mesh is about 1.5 to 2 times as fast. Refining a mesh again is about 1.5 times as fast, too.
+- The refinement now uses multiple CPU cores also for shapes with many surface triangles.
+- The mesh generated from the same input differs from that of 0.3.0. The number of tetrahedra and the quality are similar.
+
 ## 0.3.0 (2026-12-23)
 
 Adds the repair of input surfaces with problems. Code written for the public API of 0.2.0 still works.

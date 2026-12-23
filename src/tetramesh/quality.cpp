@@ -8,6 +8,7 @@
 #include "tetramesh/support/parallel.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cstdint>
 #include <cmath>
 #include <limits>
@@ -25,20 +26,30 @@ namespace tetramesh
 
         constexpr double rad_to_deg = 180.0 / std::numbers::pi;
 
-        // At edge ij, between the half-planes through the other two vertices.
-        std::array<double, 6> dihedral_angles( const vec ( &p )[ 4 ] )
+        // y and x of the angle at each edge, between the half-planes through the other two
+        // vertices.
+        std::array<std::array<double, 2>, 6> dihedral_directions( const std::array<vec, 4>& p )
         {
             static constexpr std::size_t edges[ 6 ][ 4 ] = { { 0, 1, 2, 3 }, { 0, 2, 1, 3 }, { 0, 3, 1, 2 },
                                                              { 1, 2, 0, 3 }, { 1, 3, 0, 2 }, { 2, 3, 0, 1 } };
-            std::array<double, 6> out{};
+            std::array<std::array<double, 2>, 6> out{};
             for ( std::size_t k = 0; k < 6; ++k )
             {
                 const auto& e = edges[ k ];
                 const vec ev = sub( p[ e[ 1 ] ], p[ e[ 0 ] ] );
                 const vec n1 = cross( ev, sub( p[ e[ 2 ] ], p[ e[ 0 ] ] ) );
                 const vec n2 = cross( ev, sub( p[ e[ 3 ] ], p[ e[ 0 ] ] ) );
-                out[ k ] = std::atan2( length( cross( n1, n2 ) ), dot( n1, n2 ) ) * rad_to_deg;
+                out[ k ] = { length( cross( n1, n2 ) ), dot( n1, n2 ) };
             }
+            return out;
+        }
+
+        std::array<double, 6> dihedral_angles( const std::array<vec, 4>& p )
+        {
+            std::array<double, 6> out{};
+            const auto directions = dihedral_directions( p );
+            for ( std::size_t k = 0; k < 6; ++k )
+                out[ k ] = std::atan2( directions[ k ][ 0 ], directions[ k ][ 1 ] ) * rad_to_deg;
             return out;
         }
     } // namespace
@@ -47,7 +58,7 @@ namespace tetramesh
     {
         struct basics
         {
-            vec p[ 4 ];
+            std::array<vec, 4> p;
             vec ab, ac, ad;
             double volume;
             double shortest_edge;
@@ -93,12 +104,30 @@ namespace tetramesh
 
         double min_dihedral_of( const vec& a, const vec& b, const vec& c, const vec& d )
         {
-            const vec ab = sub( b, a ), ac = sub( c, a ), ad = sub( d, a );
-            const double volume = dot( ab, cross( ac, ad ) ) / 6.0;
-            if ( !( volume > 0 ) ) return 0;
-            const vec p[ 4 ] = { a, b, c, d };
-            const auto angles = dihedral_angles( p );
-            return *std::min_element( angles.begin(), angles.end() );
+            smallest_dihedral smallest;
+            smallest.include( { a, b, c, d } );
+            return smallest.degrees();
+        }
+
+        void smallest_dihedral::include( const std::array<vec, 4>& p )
+        {
+            const double volume =
+                dot( sub( p[ 1 ], p[ 0 ] ), cross( sub( p[ 2 ], p[ 0 ] ), sub( p[ 3 ], p[ 0 ] ) ) ) / 6.0;
+            if ( !( volume > 0 ) )
+            {
+                m_degrees = 0;
+                return;
+            }
+            for ( const auto& [ y, x ] : dihedral_directions( p ) )
+            {
+                // Most angles are clearly larger, which needs no arctangent.
+                if ( y * m_cos - x * m_sin > 1e-12 * ( y + std::fabs( x ) ) ) continue;
+                const double angle = std::atan2( y, x );
+                if ( !( angle * rad_to_deg < m_degrees ) ) continue;
+                m_degrees = angle * rad_to_deg;
+                m_cos = std::cos( angle );
+                m_sin = std::sin( angle );
+            }
         }
     } // namespace detail
 
@@ -106,7 +135,7 @@ namespace tetramesh
     {
         tetrahedron_quality q;
         const basics s = basics_of( a, b, c, d );
-        const vec( &p )[ 4 ] = s.p;
+        const std::array<vec, 4>& p = s.p;
         q.volume = s.volume;
         q.shortest_edge = s.shortest_edge;
         q.longest_edge = s.longest_edge;
@@ -244,7 +273,7 @@ namespace tetramesh
                         orientation[ i ] = exact_orientation( mesh, i, q[ i ].volume );
                         if ( !( q[ i ].volume > 0 ) ) continue;
                         const index_t* v = &mesh.tetrahedra[ 4 * i ];
-                        const vec p[ 4 ] = { P( v[ 0 ] ), P( v[ 1 ] ), P( v[ 2 ] ), P( v[ 3 ] ) };
+                        const std::array<vec, 4> p = { P( v[ 0 ] ), P( v[ 1 ] ), P( v[ 2 ] ), P( v[ 3 ] ) };
                         std::size_t k = 6 * i;
                         for ( double a : dihedral_angles( p ) )
                             bins[ k++ ] = static_cast<std::uint8_t>(

@@ -2,19 +2,11 @@
 // Tests in rounded coordinates that decide where to insert, never whether a mesh is
 // valid.
 
-#include "tetramesh/geometry/vec3.hpp"
+#include "tetramesh/editing/vectors.hpp"
 
 namespace tetramesh::refine
 {
-    using vec = geometry::point3d;
-    using geometry::add;
-    using geometry::cross;
-    using geometry::dot;
-    using geometry::length;
-    using geometry::scale;
-    using geometry::sub;
-    using geometry::tetrahedron_circumcenter;
-    using geometry::triangle_circumcenter;
+    using namespace editing;
 
     /// w is inside the ball with the diameter uv.
     inline bool encroaches_segment( const vec& w, const vec& u, const vec& v )

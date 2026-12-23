@@ -101,6 +101,8 @@ namespace tetramesh::sizing
 
     double size_evaluator::of_tetrahedron( const geometry::tetrahedron_corners& corners, std::int32_t region_id ) const
     {
+        if ( m_parts.empty() && m_borders.empty() && !m_field.function )
+            return without_parts( corners[ 0 ], region_id );
         point3d centroid{ 0, 0, 0 };
         bounding_box around;
         for ( const point3d& p : corners )

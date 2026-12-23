@@ -71,13 +71,13 @@ namespace tetramesh::sizing
     double triangle_layer::distance( const point3d& p, double limit ) const
     {
         const double farthest = limit + m_reach;
-        const double nearest2 = m_tree.nearest( p, farthest * farthest,
-                                                [ & ]( index_t i )
-                                                {
-                                                    const auto& [ a, b, c ] = m_triangles[ i ];
-                                                    return geometry::triangle_distance2( p, a, b, c );
-                                                } );
-        return std::max( std::sqrt( nearest2 ) - m_reach, 0.0 );
+        const auto nearest = m_tree.nearest( p, farthest * farthest,
+                                             [ & ]( index_t i )
+                                             {
+                                                 const auto& [ a, b, c ] = m_triangles[ i ];
+                                                 return geometry::triangle_distance2( p, a, b, c );
+                                             } );
+        return std::max( std::sqrt( nearest.distance2 ) - m_reach, 0.0 );
     }
 
     bool triangle_layer::meets( const tetrahedron_corners& t, const bounding_box& around ) const

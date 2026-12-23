@@ -24,6 +24,8 @@ add_executable(tetramesh_tests
     delaunay/test_delaunay.cpp
     delaunay/test_concurrent_queries.cpp
     delaunay/test_region_rounds.cpp
+    test_work_shares.cpp
+    delaunay/test_star.cpp
     constrained/test_segment_recovery.cpp
     constrained/test_facet_recovery.cpp
     test_generate.cpp
@@ -43,11 +45,13 @@ add_executable(tetramesh_tests
     test_edge_floor.cpp
     test_feature_size.cpp
     test_adapt.cpp
+    test_box_tree.cpp
     test_coarsen.cpp
     test_plc.cpp
     test_anisotropy.cpp
     test_refine_rounds.cpp
-    test_refine_parts.cpp
+    test_attempt_memory.cpp
+    test_editing.cpp
     test_api.cpp
     test_output.cpp
     test_imprint.cpp

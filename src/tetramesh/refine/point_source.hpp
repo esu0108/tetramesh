@@ -2,7 +2,7 @@
 
 #include "tetramesh/delaunay/point_editor.hpp"
 #include "tetramesh/refine/input_facets.hpp"
-#include "tetramesh/refine/round_region.hpp"
+#include "tetramesh/refine/refinement_region.hpp"
 
 namespace tetramesh::refine
 {
@@ -11,8 +11,8 @@ namespace tetramesh::refine
     {
     public:
         /// region: nullptr outside rounds.
-        point_source( delaunay::triangulation& tr, round_region* region )
-            : m_points( tr, region != nullptr ? region->access.region : nullptr ), m_region( region )
+        point_source( delaunay::triangulation& tr, refinement_region* region )
+            : m_points( tr, region != nullptr ? region->access.region.context : nullptr ), m_region( region )
         {
         }
 
@@ -34,11 +34,13 @@ namespace tetramesh::refine
     private:
         index_t claimed( index_t p )
         {
-            if ( m_region != nullptr && p != invalid_index ) ( *m_region->vertex_region )[ p ] = m_region->id;
+            if ( m_region == nullptr || p == invalid_index ) return p;
+            const rounds::round_region& region = m_region->access.region;
+            ( *region.vertex_region )[ p ] = region.id;
             return p;
         }
 
         delaunay::point_editor m_points;
-        round_region* m_region;
+        refinement_region* m_region;
     };
 } // namespace tetramesh::refine

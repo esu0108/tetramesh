@@ -1,6 +1,6 @@
 #include "tetramesh/adapt/remesh.hpp"
 #include "tetramesh/mesh_output.hpp"
-#include "tetramesh/refine/public_options.hpp"
+#include "tetramesh/internal_options.hpp"
 #include "tetramesh/refine/refiner.hpp"
 #include "tetramesh/sizing/size_evaluator.hpp"
 #include "tetramesh/support/guard.hpp"
@@ -31,7 +31,7 @@ namespace tetramesh
                 return remesh::invalid( who, r.error().message );
             if ( !( factor >= 0 ) || !std::isfinite( factor ) )
                 return remesh::invalid( who, "refinement.feature_size_factor must be finite and not negative" );
-            if ( !refine::is_dihedral_target( options.optimization.min_dihedral_deg ) )
+            if ( !detail::is_dihedral_target( options.optimization.min_dihedral_deg ) )
                 return remesh::invalid( who, "optimization.min_dihedral_deg must be in [0, 90]" );
             if ( !options.element_sizes.empty() && options.element_sizes.size() != tetrahedra )
                 return remesh::invalid( who, "element_sizes must have one entry per tetrahedron" );
@@ -49,11 +49,11 @@ namespace tetramesh
                 remesh::with_element_sizes( options.refinement.size, options.element_sizes, locator );
             const sizing::size_evaluator size( field, ds->mesh().region_borders() );
 
-            refine::refine_options ro = refine::refiner_options( options.refinement, &size, options.threads );
+            refine::refine_options ro = detail::refiner_options( options.refinement, &size, options.threads );
             ro.triangle_facets = ds->triangle_facets;
             ro.segments = ds->segment_list;
             ro.given_points = ds->tr->store().size();
-            refine::working_mesh working = ds->mesh();
+            editing::working_mesh working = ds->mesh();
             auto refined = refine::refine( working, ds->triangles, ro );
             if ( !refined )
             {
@@ -63,8 +63,8 @@ namespace tetramesh
             }
             const double max_ratio = options.refinement.max_radius_edge_ratio;
             const auto improved =
-                remesh::improve( *ds, options.optimization, max_ratio, refine::target_measure( &size ), options.threads,
-                                 options.repair_rounding );
+                remesh::improve( *ds, options.optimization, max_ratio, editing::target_measure( &size ),
+                                 options.threads, options.repair_rounding );
             if ( !improved ) return improved.error();
 
             auto done = remesh::finish( *ds, mesh, input, *locator, options.threads, who, *improved );

@@ -7,6 +7,7 @@
 #include "tetramesh/support/parallel.hpp"
 
 #include <cmath>
+#include <memory>
 #include <utility>
 
 namespace tetramesh

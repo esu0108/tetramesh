@@ -6,10 +6,10 @@
 #include "tetramesh/geometry/point_store.hpp"
 #include "tetramesh/geometry/predicates.hpp"
 #include "tetramesh/mesh_output.hpp"
-#include "tetramesh/refine/optimizer.hpp"
-#include "tetramesh/refine/public_options.hpp"
+#include "tetramesh/optimize/optimizer.hpp"
+#include "tetramesh/internal_options.hpp"
 #include "tetramesh/refine/refiner.hpp"
-#include "tetramesh/refine/working_mesh.hpp"
+#include "tetramesh/editing/working_mesh.hpp"
 #include "tetramesh/sizing/size_evaluator.hpp"
 #include "tetramesh/spaces.hpp"
 #include "tetramesh/support/guard.hpp"
@@ -98,11 +98,11 @@ namespace tetramesh
         {
             std::vector<constrained::segment> list = constrained::segments_of_triangles( triangles );
             std::unordered_set<std::uint64_t> edges_of_triangles;
-            for ( const auto& s : list ) edges_of_triangles.insert( refine::edge_key( s.a, s.b ) );
+            for ( const auto& s : list ) edges_of_triangles.insert( editing::edge_key( s.a, s.b ) );
             for ( std::size_t s = 0; 2 * s + 1 < input_segments.size(); ++s )
             {
                 const index_t a = input_segments[ 2 * s ], b = input_segments[ 2 * s + 1 ];
-                const auto key = refine::edge_key( a, b );
+                const auto key = editing::edge_key( a, b );
                 if ( !given.emplace( key, static_cast<index_t>( s ) ).second || edges_of_triangles.count( key ) )
                     continue;
                 list.push_back( { std::min( a, b ), std::max( a, b ) } );
@@ -113,7 +113,7 @@ namespace tetramesh
         // A merged group is one facet, named by its first triangle, and the edges inside
         // it are no constraints.
         std::vector<index_t> group_facets( const tetramesh::surface::coplanar_facets& merged,
-                                           std::span<const index_t> triangles, refine::face_map& faces,
+                                           std::span<const index_t> triangles, editing::face_map& faces,
                                            std::unordered_set<std::uint64_t>& flat_edges )
         {
             std::vector<index_t> first( merged.group_count, invalid_index );
@@ -129,17 +129,17 @@ namespace tetramesh
             return triangle_facets;
         }
 
-        refine::edge_map subsegment_edges( const std::vector<constrained::segment_chain>& chains,
-                                           const std::unordered_set<std::uint64_t>& flat_edges,
-                                           const std::unordered_map<std::uint64_t, index_t>& given )
+        editing::edge_map subsegment_edges( const std::vector<constrained::segment_chain>& chains,
+                                            const std::unordered_set<std::uint64_t>& flat_edges,
+                                            const std::unordered_map<std::uint64_t, index_t>& given )
         {
-            refine::edge_map edges;
+            editing::edge_map edges;
             for ( const auto& ch : chains )
             {
-                const auto key = refine::edge_key( ch.seg.a, ch.seg.b );
+                const auto key = editing::edge_key( ch.seg.a, ch.seg.b );
                 if ( flat_edges.count( key ) && !given.count( key ) ) continue;
                 for ( std::size_t k = 0; k + 1 < ch.vertices.size(); ++k )
-                    edges[ refine::edge_key( ch.vertices[ k ], ch.vertices[ k + 1 ] ) ] = { ch.seg.a, ch.seg.b };
+                    edges[ editing::edge_key( ch.vertices[ k ], ch.vertices[ k + 1 ] ) ] = { ch.seg.a, ch.seg.b };
             }
             return edges;
         }
@@ -151,7 +151,7 @@ namespace tetramesh
             std::sort( by_index.begin(), by_index.end() );
             std::vector<index_t> pairs;
             for ( const auto& [ s, key ] : by_index )
-                for ( const index_t v : refine::edge_vertices( key ) ) pairs.push_back( v );
+                for ( const index_t v : editing::edge_vertices( key ) ) pairs.push_back( v );
             return pairs;
         }
 
@@ -167,9 +167,9 @@ namespace tetramesh
         }
 
         // Takes the lists out of the result to free them.
-        refine::face_map take_faces( constrained::facet_recovery_result& facets )
+        editing::face_map take_faces( constrained::facet_recovery_result& facets )
         {
-            refine::face_map faces;
+            editing::face_map faces;
             for ( std::size_t i = 0; i < facets.faces.size(); ++i )
                 faces.emplace( facets.faces[ i ], facets.face_facet[ i ] );
             std::vector<support::triple>().swap( facets.faces );
@@ -187,7 +187,7 @@ namespace tetramesh
                      !std::isfinite( options.refinement.feature_size_factor ) )
                     return invalid_options( "refinement.feature_size_factor must be finite and not negative" );
             }
-            if ( !refine::is_dihedral_target( options.optimization.min_dihedral_deg ) )
+            if ( !detail::is_dihedral_target( options.optimization.min_dihedral_deg ) )
                 return invalid_options( "optimization.min_dihedral_deg must be in [0, 90]" );
             return {};
         }
@@ -195,7 +195,7 @@ namespace tetramesh
         struct improvement
         {
             refine::refine_statistics refinement;
-            refine::optimize_statistics optimization;
+            optimize::optimize_statistics optimization;
             std::size_t inverted_before_repair = 0;
             std::size_t repair_points = 0;
         };
@@ -223,10 +223,10 @@ namespace tetramesh
             result<void> check_segments_meshed() const;
             // Refinement, optimization and the repair of rounding.
             result<void> improve();
-            result<void> refine_and_optimize( refine::working_mesh mesh );
+            result<void> refine_and_optimize( editing::working_mesh mesh );
             result<generate_result> output();
 
-            [[nodiscard]] refine::tetrahedron_space space( index_t t ) const
+            [[nodiscard]] editing::tetrahedron_space space( index_t t ) const
             {
                 const std::uint32_t c = m_spaces.component[ t ];
                 return { m_spaces.meshed[ c ], m_spaces.region[ c ] };
@@ -249,8 +249,8 @@ namespace tetramesh
             std::span<const std::int32_t> m_facet_ids; // surface id per triangle (may be empty)
 
             std::optional<triangulation> m_tr;
-            refine::face_map m_faces;
-            refine::edge_map m_edges;
+            editing::face_map m_faces;
+            editing::edge_map m_edges;
             std::vector<index_t> m_triangle_facets;                      // empty: each triangle its own
             std::unordered_map<std::uint64_t, index_t> m_given_segments; // edge key -> first input segment
             detail::space_classification m_spaces;
@@ -341,7 +341,7 @@ namespace tetramesh
             return std::any_of( star.begin(), star.end(),
                                 [ & ]( index_t t )
                                 {
-                                    return refine::has_vertex( m_tr->tet( t ).v, v ) && space( t ).meshed;
+                                    return editing::has_vertex( m_tr->tet( t ).v, v ) && space( t ).meshed;
                                 } );
         }
 
@@ -349,8 +349,8 @@ namespace tetramesh
         {
             for ( const auto& [ k, segment ] : m_edges )
             {
-                const auto it = m_given_segments.find( refine::edge_key( segment[ 0 ], segment[ 1 ] ) );
-                const auto [ u, v ] = refine::edge_vertices( k );
+                const auto it = m_given_segments.find( editing::edge_key( segment[ 0 ], segment[ 1 ] ) );
+                const auto [ u, v ] = editing::edge_vertices( k );
                 if ( it == m_given_segments.end() || is_edge_meshed( u, v ) ) continue;
                 return error{ error_code::invalid_input,
                               "input segment " + std::to_string( it->second ) +
@@ -383,7 +383,7 @@ namespace tetramesh
             if ( auto r = check_improvement_options( m_options ); !r ) return r;
             std::vector<char> meshed;
             std::vector<std::int32_t> region;
-            refine::working_mesh mesh{ *m_tr, m_faces, m_edges, meshed, region };
+            editing::working_mesh mesh{ *m_tr, m_faces, m_edges, meshed, region };
             mesh.ensure_slots();
             for ( index_t t = 0; t < m_tr->slot_count(); ++t )
                 if ( m_tr->alive( t ) && !m_tr->is_ghost( t ) ) mesh.set_space( t, space( t ) );
@@ -394,17 +394,17 @@ namespace tetramesh
             return classify();
         }
 
-        result<void> generation::refine_and_optimize( refine::working_mesh mesh )
+        result<void> generation::refine_and_optimize( editing::working_mesh mesh )
         {
             const refinement_options& refinement = m_options.refinement;
             const sizing::size_evaluator size( refinement.size, mesh.region_borders() );
             const double kept_ratio = refinement.enabled ? refinement.max_radius_edge_ratio : 0.0;
-            const refine::target_measure kept_size =
-                refinement.enabled ? refine::target_measure( &size ) : refine::target_measure();
+            const editing::target_measure kept_size =
+                refinement.enabled ? editing::target_measure( &size ) : editing::target_measure();
             if ( refinement.enabled )
             {
                 const std::vector<index_t> segments = segment_pairs( m_given_segments );
-                refine::refine_options ro = refine::refiner_options( refinement, &size, m_options.threads );
+                refine::refine_options ro = detail::refiner_options( refinement, &size, m_options.threads );
                 ro.triangle_facets = m_triangle_facets;
                 ro.segments = segments;
                 auto r = refine::refine( mesh, m_triangles, ro );
@@ -414,16 +414,16 @@ namespace tetramesh
             }
             if ( m_options.optimization.enabled )
             {
-                const auto r = refine::optimize( mesh, refine::optimizer_options( m_options.optimization, kept_ratio,
-                                                                                  kept_size, m_options.threads ) );
+                const auto r = optimize::optimize( mesh, detail::optimizer_options( m_options.optimization, kept_ratio,
+                                                                                    kept_size, m_options.threads ) );
                 if ( !r ) return r.error();
                 m_improved.optimization = *r;
                 m_watch.lap( m_times.optimization );
             }
             if ( m_options.repair_rounding )
             {
-                const auto r = refine::optimize(
-                    mesh, refine::repair_options( m_options.optimization, kept_ratio, kept_size, m_options.threads ) );
+                const auto r = optimize::optimize(
+                    mesh, detail::repair_options( m_options.optimization, kept_ratio, kept_size, m_options.threads ) );
                 if ( !r ) return r.error();
                 m_improved.inverted_before_repair = r->inverted_before;
                 m_improved.repair_points = r->repair_insertions;

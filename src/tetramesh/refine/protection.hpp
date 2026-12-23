@@ -3,7 +3,7 @@
 // around acute vertices, and capsules around segments with a narrow wedge. Inside,
 // nothing is split for the shape alone.
 
-#include "tetramesh/refine/working_mesh.hpp"
+#include "tetramesh/editing/working_mesh.hpp"
 #include "tetramesh/refine/geometry.hpp"
 
 #include <cstdint>
@@ -13,6 +13,8 @@
 
 namespace tetramesh::refine
 {
+    using namespace editing;
+
     class protection_regions
     {
     public:
@@ -31,13 +33,14 @@ namespace tetramesh::refine
         /// facets: facet of each triangle (empty: each its own). segments: the constraint
         /// segments given with the input (vertex pairs).
         static protection_regions build( const working_mesh& mesh, std::span<const index_t> triangles,
-                                         std::span<const index_t> facets, std::span<const index_t> segments = {} );
+                                         std::span<const index_t> facets, std::span<const index_t> segments = {},
+                                         unsigned threads = 1 );
 
         [[nodiscard]] bool empty() const noexcept { return m_regions.empty(); }
 
         [[nodiscard]] bool contains( const vec& p ) const;
 
-        /// Of the regions containing p; 0: none.
+        /// The largest squared radius of the regions containing p; 0 if there are none.
         [[nodiscard]] double largest_r2( const vec& p ) const;
 
         // For tet_mesh::diagnostics.
@@ -48,7 +51,7 @@ namespace tetramesh::refine
         [[nodiscard]] const std::vector<double>& segment_radii() const noexcept { return m_segment_radii; }
 
     private:
-        // Until f returns false.
+        // Calls f for the regions near p until it returns false.
         template <typename F>
         void for_each_at( const vec& p, F&& f ) const
         {

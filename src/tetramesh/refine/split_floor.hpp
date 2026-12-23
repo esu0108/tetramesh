@@ -3,7 +3,7 @@
 #include "tetramesh/refine/edge_floor.hpp"
 #include "tetramesh/refine/feature_size.hpp"
 #include "tetramesh/refine/geometry.hpp"
-#include "tetramesh/refine/working_mesh.hpp"
+#include "tetramesh/editing/working_mesh.hpp"
 #include "tetramesh/sizing/size_evaluator.hpp"
 
 #include <initializer_list>
@@ -12,6 +12,8 @@
 
 namespace tetramesh::refine
 {
+    using namespace editing;
+
     /// The bounds for the edges that the refinement of a mesh makes.
     class split_floor
     {
@@ -39,13 +41,14 @@ namespace tetramesh::refine
         /// can be split again and again.
         [[nodiscard]] static purpose to_meet( double size ) { return { 0.25, size }; }
 
-        /// At x in tetrahedron t.
+        /// The bound for a new point at x in tetrahedron t.
         [[nodiscard]] edge_floor at( const vec& x, index_t t, const purpose& why ) const;
 
-        /// For splitting the constraint with these vertices.
+        /// The bound for splitting the constraint with these vertices.
         [[nodiscard]] double of_constraint( std::initializer_list<index_t> vertices, const purpose& why ) const;
 
-        /// Per vertex: that of the input, growing with the distance along the edges.
+        /// Computes the feature size of each vertex: that of the input, growing with the
+        /// distance along the edges.
         void init_feature_size( const feature_field& field, unsigned threads );
         [[nodiscard]] std::vector<double>& feature_size() noexcept { return m_feature_size; }
         /// v becomes new_id[ v ] (invalid_index: removed).

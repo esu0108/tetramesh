@@ -6,7 +6,7 @@
 #include "tetramesh/delaunay/validate.hpp"
 #include "tetramesh/geometry/point_store.hpp"
 #include "tetramesh/mesh_output.hpp"
-#include "tetramesh/refine/public_options.hpp"
+#include "tetramesh/internal_options.hpp"
 #include "tetramesh/support/mesh_keys.hpp"
 #include "tetramesh/surface/coplanar.hpp"
 
@@ -68,7 +68,7 @@ namespace tetramesh::remesh
             void find_constraint_edges();
             std::unordered_set<std::uint64_t> constraint_segments();
             // The input segment an edge of a boundary triangle lies on.
-            std::optional<refine::input_segment> segment_of( index_t u, index_t v ) const;
+            std::optional<editing::input_segment> segment_of( index_t u, index_t v ) const;
 
             const tet_mesh& m_mesh;
             const surface_mesh_view& m_input;
@@ -119,7 +119,7 @@ namespace tetramesh::remesh
         {
             auto store = points();
             if ( !store ) return store.error();
-            std::vector<refine::tetrahedron_vertices> tets( m_mesh.tetrahedra.size() / 4 );
+            std::vector<editing::tetrahedron_vertices> tets( m_mesh.tetrahedra.size() / 4 );
             for ( std::size_t t = 0; t < tets.size(); ++t )
                 std::copy_n( m_mesh.tetrahedra.begin() + static_cast<std::ptrdiff_t>( 4 * t ), 4, tets[ t ].begin() );
             auto built = triangulation::from_tetrahedra( std::move( *store ), tets );
@@ -176,13 +176,13 @@ namespace tetramesh::remesh
                 for ( std::size_t k = 0; k < 3; ++k )
                 {
                     const auto key =
-                        refine::edge_key( m_out.triangles[ 3 * t + k ], m_out.triangles[ 3 * t + ( k + 1 ) % 3 ] );
+                        editing::edge_key( m_out.triangles[ 3 * t + k ], m_out.triangles[ 3 * t + ( k + 1 ) % 3 ] );
                     if ( !inner.count( key ) ) segments.insert( key );
                 }
             for ( std::size_t s = 0; 2 * s + 1 < m_input.segments.size(); ++s )
             {
                 const index_t a = m_input.segments[ 2 * s ], b = m_input.segments[ 2 * s + 1 ];
-                const auto key = refine::edge_key( a, b );
+                const auto key = editing::edge_key( a, b );
                 segments.insert( key );
                 if ( m_out.given_segments.emplace( key, static_cast<index_t>( s ) ).second )
                     m_out.segment_list.insert( m_out.segment_list.end(), { a, b } );
@@ -190,11 +190,11 @@ namespace tetramesh::remesh
             return segments;
         }
 
-        std::optional<refine::input_segment> domain_builder::segment_of( index_t u, index_t v ) const
+        std::optional<editing::input_segment> domain_builder::segment_of( index_t u, index_t v ) const
         {
             const geometry::point_store& store = m_out.tr->store();
             // A point inside a segment tells which one it is.
-            refine::input_segment segment{ std::min( u, v ), std::max( u, v ) };
+            editing::input_segment segment{ std::min( u, v ), std::max( u, v ) };
             for ( const index_t x : { v, u } )
             {
                 if ( x < m_mesh.input_vertex_count ) continue;
@@ -203,7 +203,7 @@ namespace tetramesh::remesh
                 segment = { std::min( q.a, q.b ), std::max( q.a, q.b ) };
             }
             for ( const index_t x : { u, v } )
-                if ( std::isnan( refine::segment_parameter( store, x, segment ) ) ) return std::nullopt;
+                if ( std::isnan( editing::segment_parameter( store, x, segment ) ) ) return std::nullopt;
             return segment;
         }
 
@@ -216,16 +216,16 @@ namespace tetramesh::remesh
                     const index_t u = m_mesh.boundary_triangles[ 3 * b + k ],
                                   v = m_mesh.boundary_triangles[ 3 * b + ( k + 1 ) % 3 ];
                     const auto s = segment_of( u, v );
-                    if ( s && segments.count( refine::edge_key( ( *s )[ 0 ], ( *s )[ 1 ] ) ) )
-                        m_out.constraint_edges[ refine::edge_key( u, v ) ] = *s;
+                    if ( s && segments.count( editing::edge_key( ( *s )[ 0 ], ( *s )[ 1 ] ) ) )
+                        m_out.constraint_edges[ editing::edge_key( u, v ) ] = *s;
                 }
             for ( std::size_t e = 0; e < m_mesh.segment_edge_sources.size(); ++e )
             {
                 const index_t s = m_mesh.segment_edge_sources[ e ];
                 const index_t a = m_input.segments[ 2 * s ], b = m_input.segments[ 2 * s + 1 ];
-                m_out.constraint_edges[ refine::edge_key( m_mesh.segment_edges[ 2 * e ],
-                                                          m_mesh.segment_edges[ 2 * e + 1 ] ) ] = { std::min( a, b ),
-                                                                                                    std::max( a, b ) };
+                m_out.constraint_edges[ editing::edge_key( m_mesh.segment_edges[ 2 * e ],
+                                                           m_mesh.segment_edges[ 2 * e + 1 ] ) ] = { std::min( a, b ),
+                                                                                                     std::max( a, b ) };
             }
         }
 
@@ -276,20 +276,20 @@ namespace tetramesh::remesh
         return size;
     }
 
-    result<improvement> improve( domain_state& ds, const std::optional<refine::optimize_options>& optimize,
-                                 const std::optional<refine::optimize_options>& repair )
+    result<improvement> improve( domain_state& ds, const std::optional<optimize::optimize_options>& optimize,
+                                 const std::optional<optimize::optimize_options>& repair )
     {
-        refine::working_mesh mesh = ds.mesh();
+        editing::working_mesh mesh = ds.mesh();
         improvement out;
         if ( optimize )
         {
-            auto r = refine::optimize( mesh, *optimize );
+            auto r = optimize::optimize( mesh, *optimize );
             if ( !r ) return r.error();
             out.optimization = *r;
         }
         if ( repair )
         {
-            const auto r = refine::optimize( mesh, *repair );
+            const auto r = optimize::optimize( mesh, *repair );
             if ( !r ) return r.error();
             out.inverted_before_repair = r->inverted_before;
             out.repair_points = r->repair_insertions;
@@ -298,13 +298,13 @@ namespace tetramesh::remesh
     }
 
     result<improvement> improve( domain_state& ds, const optimization_options& optimization,
-                                 double max_radius_edge_ratio, const refine::target_measure& target, unsigned threads,
+                                 double max_radius_edge_ratio, const editing::target_measure& target, unsigned threads,
                                  bool repair_rounding )
     {
-        std::optional<refine::optimize_options> optimize, repair;
+        std::optional<optimize::optimize_options> optimize, repair;
         if ( optimization.enabled )
-            optimize = refine::optimizer_options( optimization, max_radius_edge_ratio, target, threads );
-        if ( repair_rounding ) repair = refine::repair_options( optimization, max_radius_edge_ratio, target, threads );
+            optimize = detail::optimizer_options( optimization, max_radius_edge_ratio, target, threads );
+        if ( repair_rounding ) repair = detail::repair_options( optimization, max_radius_edge_ratio, target, threads );
         return improve( ds, optimize, repair );
     }
 

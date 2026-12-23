@@ -6,7 +6,8 @@
 // constraint that keeps the circumcenter out.
 // It need not end near small input angles; a budget of points bounds it.
 
-#include "tetramesh/refine/working_mesh.hpp"
+#include "tetramesh/editing/working_mesh.hpp"
+#include "tetramesh/rounds/region_round.hpp"
 #include "tetramesh/sizing/size_evaluator.hpp"
 
 #include <tetramesh/index.hpp>
@@ -18,6 +19,8 @@
 
 namespace tetramesh::refine
 {
+    using namespace editing;
+
     struct refine_options
     {
         double max_radius_edge_ratio = 2.0;           ///< 0: no limit
@@ -25,11 +28,8 @@ namespace tetramesh::refine
         std::size_t max_points = 0;                   ///< 0: estimated
         /// 0: all hardware threads. The result does not depend on it.
         unsigned threads = 1;
-        /// Parallel regions (0: automatic, 1: sequential). The result depends on it.
-        std::size_t regions = 0;
-        std::size_t min_points_per_region = 512;    ///< for automatic regions
-        std::size_t min_vertices_per_region = 4096; ///< for automatic regions
-        std::size_t max_rounds = 4;                 ///< per batch
+        rounds::region_options regions{ .min_work = 512, .min_vertices = 4096 };
+        std::size_t max_rounds = 4; ///< per batch
         /// Candidates with a circumradius above this times the median go first, one at a
         /// time (0: none).
         double large_candidate_ratio = 4.0;

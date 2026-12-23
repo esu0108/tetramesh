@@ -1,15 +1,18 @@
 #pragma once
 // The points on each input segment, in order.
 
-#include "tetramesh/refine/constraints.hpp"
+#include "tetramesh/editing/constraints.hpp"
 
+#include <cstdint>
 #include <iterator>
 #include <map>
 #include <unordered_map>
 
 namespace tetramesh::refine
 {
-    /// segment[ 0 ] + t ( segment[ 1 ] - segment[ 0 ] )
+    using namespace editing;
+
+    /// The vertex at segment[ 0 ] + t ( segment[ 1 ] - segment[ 0 ] ).
     struct chain_point
     {
         input_segment segment;
@@ -41,7 +44,7 @@ namespace tetramesh::refine
             c.segment = p.segment;
             c.points[ p.t ] = p.v;
         }
-        /// nullptr if there is none.
+        /// The chain of the segment ab; nullptr if there is none.
         [[nodiscard]] const segment_chain* find( index_t a, index_t b ) const
         {
             const auto it = m_chains.find( edge_key( a, b ) );

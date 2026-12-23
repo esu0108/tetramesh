@@ -4,7 +4,7 @@
 #include "tetramesh/delaunay/point_editor.hpp"
 #include "tetramesh/delaunay/triangulation.hpp"
 #include "tetramesh/delaunay/validate.hpp"
-#include "tetramesh/refine/region_rounds.hpp"
+#include "tetramesh/rounds/region_round.hpp"
 
 #include <gtest/gtest.h>
 
@@ -74,7 +74,7 @@ namespace tetramesh::delaunay
             const auto cavity = tr.find_cavity( p, near, no_constraint, {}, {}, owned );
             EXPECT_TRUE( cavity ) << cavity.error().message;
             if ( !cavity || cavity->foreign ) return false;
-            const auto created = tr.commit_cavity( p, *cavity, nullptr, region );
+            const auto created = tr.commit_cavity( p, *cavity, region );
             EXPECT_TRUE( created ) << created.error().message;
             return static_cast<bool>( created );
         }
@@ -86,23 +86,15 @@ namespace tetramesh::delaunay
             std::size_t in_rounds = 0;
             for ( std::size_t round_no = 0; round_no < 3; ++round_no )
             {
-                refine::region_round round( tr, points, regions, round_no, threads );
+                rounds::region_round round( tr, points, regions, round_no, threads );
                 std::vector<std::vector<point3d>> work( regions ), left( regions );
                 for ( const point3d& q : points ) work[ round.region_of( q ) ].push_back( q );
-                auto& vertex_region = round.vertex_region();
                 // Chosen before anything changes.
-                const auto owner = [ & ]( index_t t )
-                {
-                    const auto& v = tr.tet( t ).v;
-                    const auto r = vertex_region[ v[ 0 ] ];
-                    return vertex_region[ v[ 1 ] ] == r && vertex_region[ v[ 2 ] ] == r && vertex_region[ v[ 3 ] ] == r
-                               ? r
-                               : refine::no_region;
-                };
                 std::vector<index_t> start( regions, invalid_index );
-                for ( index_t t = 0; t < tr.slot_count(); ++t )
-                    if ( tr.alive( t ) && !tr.is_ghost( t ) && owner( t ) != refine::no_region )
-                        start[ owner( t ) ] = t;
+                for ( std::size_t k = 0; k < regions; ++k )
+                    for ( index_t t = 0; t < tr.slot_count(); ++t )
+                        if ( tr.alive( t ) && !tr.is_ghost( t ) && round.region( k ).owns( tr.tet( t ).v ) )
+                            start[ k ] = t;
                 std::vector<std::size_t> tet_slots, point_slots;
                 for ( const auto& w : work )
                 {
@@ -113,14 +105,11 @@ namespace tetramesh::delaunay
                 round.for_each_region(
                     [ & ]( std::size_t k )
                     {
-                        const auto me = static_cast<refine::region_id>( k );
-                        auto& context = round.context( k );
+                        const rounds::round_region region = round.region( k );
+                        auto& context = *region.context;
                         const auto owned = [ & ]( index_t t )
                         {
-                            if ( !tr.alive( t ) ) return false;
-                            for ( const index_t v : tr.tet( t ).v )
-                                if ( v != infinite_vertex && vertex_region[ v ] != me ) return false;
-                            return true;
+                            return tr.alive( t ) && region.owns( tr.tet( t ).v );
                         };
                         for ( const point3d& q : work[ k ] )
                         {
@@ -129,9 +118,9 @@ namespace tetramesh::delaunay
                                 near == invalid_index ? near : point_editor( tr, &context ).add_interior( q );
                             if ( p != invalid_index )
                             {
-                                vertex_region[ p ] = me;
+                                ( *region.vertex_region )[ p ] = region.id;
                                 if ( insert_point( tr, p, near, owned, &context ) ) continue;
-                                vertex_region[ p ] = refine::no_region;
+                                ( *region.vertex_region )[ p ] = rounds::no_region;
                                 point_editor( tr, &context ).remove_last();
                             }
                             left[ k ].push_back( q );

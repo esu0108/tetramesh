@@ -1,11 +1,11 @@
 #include "tetramesh/adapt/remesh.hpp"
 #include "tetramesh/geometry/point.hpp"
 #include "tetramesh/mesh_output.hpp"
-#include "tetramesh/refine/coarsener.hpp"
-#include "tetramesh/refine/metric.hpp"
-#include "tetramesh/refine/optimizer.hpp"
-#include "tetramesh/refine/public_options.hpp"
-#include "tetramesh/refine/splitter.hpp"
+#include "tetramesh/adapt/coarsener.hpp"
+#include "tetramesh/editing/metric.hpp"
+#include "tetramesh/optimize/optimizer.hpp"
+#include "tetramesh/internal_options.hpp"
+#include "tetramesh/adapt/splitter.hpp"
 #include "tetramesh/refine/geometry.hpp"
 #include "tetramesh/support/guard.hpp"
 
@@ -43,9 +43,9 @@ namespace tetramesh
                 return remesh::invalid( who, "lengths must satisfy 0 < min_length < max_length < infinity" );
             if ( !( options.max_radius_edge_ratio >= 0 ) )
                 return remesh::invalid( who, "max_radius_edge_ratio must not be negative" );
-            if ( !refine::is_dihedral_target( options.min_dihedral_deg ) )
+            if ( !detail::is_dihedral_target( options.min_dihedral_deg ) )
                 return remesh::invalid( who, "min_dihedral_deg must be in [0, 90]" );
-            if ( !refine::is_dihedral_target( options.optimization.min_dihedral_deg ) )
+            if ( !detail::is_dihedral_target( options.optimization.min_dihedral_deg ) )
                 return remesh::invalid( who, "optimization.min_dihedral_deg must be in [0, 90]" );
             return {};
         }
@@ -78,16 +78,16 @@ namespace tetramesh
             double unit_tetrahedra = 0;
             for ( std::size_t t = 0; t < mesh.tetrahedra.size() / 4; ++t )
             {
-                std::array<refine::vec, 4> c{};
+                std::array<editing::vec, 4> c{};
                 for ( std::size_t i = 0; i < 4; ++i )
                     c[ i ] = geometry::point_at( mesh.coordinates, mesh.tetrahedra[ 4 * t + i ] );
-                const refine::vec centroid =
-                    refine::scale( refine::add( refine::add( refine::add( c[ 0 ], c[ 1 ] ), c[ 2 ] ), c[ 3 ] ), 0.25 );
-                refine::metric_factor r{};
-                if ( !refine::cholesky( field.function( centroid ), r ) ) continue;
-                const double volume = std::fabs( refine::dot( refine::sub( c[ 1 ], c[ 0 ] ),
-                                                              refine::cross( refine::sub( c[ 2 ], c[ 0 ] ),
-                                                                             refine::sub( c[ 3 ], c[ 0 ] ) ) ) ) /
+                const editing::vec centroid = editing::scale(
+                    editing::add( editing::add( editing::add( c[ 0 ], c[ 1 ] ), c[ 2 ] ), c[ 3 ] ), 0.25 );
+                editing::metric_factor r{};
+                if ( !editing::cholesky( field.function( centroid ), r ) ) continue;
+                const double volume = std::fabs( editing::dot( editing::sub( c[ 1 ], c[ 0 ] ),
+                                                               editing::cross( editing::sub( c[ 2 ], c[ 0 ] ),
+                                                                               editing::sub( c[ 3 ], c[ 0 ] ) ) ) ) /
                                       6.0;
                 // Divided by the volume of the regular tetrahedron with edge 1; det R =
                 // r00 r11 r22.
@@ -98,14 +98,14 @@ namespace tetramesh
             return static_cast<std::size_t>( std::fmin( limit, 4e9 ) );
         }
 
-        refine::optimize_options metric_optimizer( const anisotropic_options& options, const refine::metric_ref& metric,
-                                                   std::size_t passes )
+        optimize::optimize_options metric_optimizer( const anisotropic_options& options,
+                                                     const editing::metric_ref& metric, std::size_t passes )
         {
             optimization_options o = options.optimization;
             o.max_passes = passes;
             o.insertion = false; // a Delaunay cavity would undo the shapes
-            return refine::optimizer_options( o, options.max_radius_edge_ratio,
-                                              refine::target_measure( metric, options.max_length ), options.threads );
+            return detail::optimizer_options( o, options.max_radius_edge_ratio,
+                                              editing::target_measure( metric, options.max_length ), options.threads );
         }
 
         struct adaptation
@@ -114,31 +114,31 @@ namespace tetramesh
             coarsening_statistics contractions;
         };
 
-        result<adaptation> adapt( refine::working_mesh mesh, refine::split_options so,
-                                  const anisotropic_options& options, const refine::metric_ref& metric )
+        result<adaptation> adapt( editing::working_mesh mesh, remesh::split_options so,
+                                  const anisotropic_options& options, const editing::metric_ref& metric )
         {
-            so.target = refine::target_measure( metric, 1.0 );
+            so.target = editing::target_measure( metric, 1.0 );
             so.max_length = options.max_length;
-            refine::coarsen_options co;
-            co.target = refine::target_measure( metric, options.max_length );
+            remesh::coarsen_options co;
+            co.target = editing::target_measure( metric, options.max_length );
             co.min_edge_ratio = options.min_length;
             co.max_radius_edge_ratio = options.max_radius_edge_ratio;
             co.min_dihedral_deg = options.min_dihedral_deg;
             co.max_passes = 1;
             co.threads = options.threads;
-            const refine::optimize_options oo = metric_optimizer( options, metric, 1 );
+            const optimize::optimize_options oo = metric_optimizer( options, metric, 1 );
             adaptation done;
             for ( std::size_t pass = 0; pass < options.max_passes; ++pass )
             {
                 ++done.splits.passes;
-                const auto splits = refine::split_long_edges( mesh, so, done.splits );
+                const auto splits = remesh::split_long_edges( mesh, so, done.splits );
                 if ( !splits ) return splits.error();
                 co.first_pass = pass;
-                const auto c = refine::coarsen( mesh, co );
+                const auto c = remesh::coarsen( mesh, co );
                 if ( !c ) return c.error();
                 remesh::add( done.contractions, *c );
                 if ( options.optimization.enabled )
-                    if ( auto r = refine::optimize( mesh, oo ); !r ) return r.error();
+                    if ( auto r = optimize::optimize( mesh, oo ); !r ) return r.error();
                 // Later rounds change little.
                 const std::size_t changes = *splits + c->removed_interior + c->removed_facet + c->removed_segment;
                 if ( done.splits.point_limit || changes * 200 < mesh.tr.store().size() ) break;
@@ -156,21 +156,21 @@ namespace tetramesh
             const auto locator = std::make_shared<tet_locator>( mesh.coordinates, mesh.tetrahedra );
             const metric_field field = target_field( options, locator );
             if ( auto r = check_metric( field, mesh ); !r ) return r.error();
-            const refine::metric_ref metric( field );
+            const editing::metric_ref metric( field );
 
-            refine::split_options so;
+            remesh::split_options so;
             so.max_points = options.max_points != 0 ? options.max_points
                                                     : default_point_limit( field, mesh, ds->tr->store().size() );
             so.triangles = ds->triangles;
             so.triangle_facets = ds->triangle_facets;
             const auto adapted = adapt( ds->mesh(), so, options, metric );
             if ( !adapted ) return adapted.error();
-            std::optional<refine::optimize_options> optimization, repair;
+            std::optional<optimize::optimize_options> optimization, repair;
             if ( options.optimization.enabled )
                 optimization = metric_optimizer( options, metric, options.optimization.max_passes );
             // The Euclidean limits do not apply to this mesh.
             if ( options.repair_rounding )
-                repair = refine::repair_options( options.optimization, 0, refine::target_measure(), options.threads );
+                repair = detail::repair_options( options.optimization, 0, editing::target_measure(), options.threads );
             const auto improved = remesh::improve( *ds, optimization, repair );
             if ( !improved ) return improved.error();
 

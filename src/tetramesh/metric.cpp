@@ -2,7 +2,7 @@
 
 #include "tetramesh/quality_internal.hpp"
 #include "tetramesh/geometry/point.hpp"
-#include "tetramesh/refine/metric.hpp"
+#include "tetramesh/editing/metric.hpp"
 #include "tetramesh/support/mesh_keys.hpp"
 
 #include <algorithm>
@@ -15,7 +15,7 @@ namespace tetramesh
     result<metric_tensor> metric_from_directions( const std::array<std::array<double, 3>, 3>& directions,
                                                   const std::array<double, 3>& sizes )
     {
-        using refine::vec;
+        using editing::vec;
         for ( const double h : sizes )
             if ( !( h > 0 ) || !std::isfinite( h ) )
                 return error{ error_code::invalid_input, "metric_from_directions: sizes must be finite and positive" };
@@ -23,14 +23,14 @@ namespace tetramesh
         for ( std::size_t k = 0; k < 3; ++k )
         {
             vec d = directions[ k ];
-            const double n0 = std::sqrt( refine::dot( d, d ) );
+            const double n0 = std::sqrt( editing::dot( d, d ) );
             for ( std::size_t j = 0; j < k; ++j )
-                d = refine::sub( d, refine::scale( e[ j ], refine::dot( d, e[ j ] ) ) );
-            const double n = std::sqrt( refine::dot( d, d ) );
+                d = editing::sub( d, editing::scale( e[ j ], editing::dot( d, e[ j ] ) ) );
+            const double n = std::sqrt( editing::dot( d, d ) );
             if ( !( n > 1e-12 * n0 ) || !std::isfinite( n ) )
                 return error{ error_code::invalid_input,
                               "metric_from_directions: directions must be linearly independent" };
-            e[ k ] = refine::scale( d, 1.0 / n );
+            e[ k ] = editing::scale( d, 1.0 / n );
         }
         metric_tensor m{ 0, 0, 0, 0, 0, 0 };
         for ( std::size_t k = 0; k < 3; ++k )
@@ -57,8 +57,8 @@ namespace tetramesh
 
     bool is_metric( const metric_tensor& m ) noexcept
     {
-        refine::metric_factor r{};
-        return refine::cholesky( m, r );
+        editing::metric_factor r{};
+        return editing::cholesky( m, r );
     }
 
     double metric_length( const metric_tensor& m, const std::array<double, 3>& a,
@@ -73,10 +73,10 @@ namespace tetramesh
     metric_report analyze_metric( const tet_mesh& mesh, const metric_field& field, double min_length,
                                   double max_length )
     {
-        using refine::vec;
+        using editing::vec;
         metric_report r;
         if ( !field.function ) return r;
-        const refine::metric_ref metric( field );
+        const editing::metric_ref metric( field );
         const std::size_t nt = mesh.tetrahedra.size() / 4;
         const auto point = [ & ]( index_t v )
         {

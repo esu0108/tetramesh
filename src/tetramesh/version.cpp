@@ -1,6 +1,8 @@
 #include <tetramesh/error.hpp>
 #include <tetramesh/version.hpp>
 
+#include <string_view>
+
 namespace tetramesh
 {
     version_info version() noexcept

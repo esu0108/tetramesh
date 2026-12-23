@@ -66,30 +66,17 @@ namespace tetramesh::refine
         return std::acos( std::clamp( dot( u, v ) / ( nu * nv ), -1.0, 1.0 ) ) * 180.0 / std::numbers::pi;
     }
 
-    bool encroachment::edge_ring( index_t u, index_t v, std::vector<index_t>& out ) const
+    index_t encroachment::tetrahedron_at( index_t u, index_t v ) const
     {
         const delaunay::triangulation& tr = m_mesh.tr;
-        const auto it = m_edge_hint.find( edge_key( u, v ) );
-        if ( it == m_edge_hint.end() ) return false;
-        const index_t start = it->second;
-        if ( start >= tr.slot_count() || !tr.alive( start ) ) return false;
-        const auto& first = tr.tet( start ).v;
-        if ( !has_vertex( first, u ) || !has_vertex( first, v ) ) return false;
-        out.clear();
-        // Leave through the face opposite `behind`.
-        index_t behind = other_vertex( first, u, v, invalid_index );
-        index_t t = start;
-        constexpr int longest_ring = 4096;
-        for ( std::size_t steps = 0; steps < longest_ring; ++steps )
+        if ( const auto it = m_edge_hint.find( edge_key( u, v ) ); it != m_edge_hint.end() )
         {
-            if ( !tr.is_ghost( t ) ) out.push_back( t );
-            const auto& tet = tr.tet( t );
-            const index_t ahead = other_vertex( tet.v, u, v, behind );
-            t = tet.adj[ support::place_of( tet.v, behind ) ] >> 2;
-            behind = ahead;
-            if ( t == start ) return true;
+            const index_t t = it->second;
+            if ( t < tr.slot_count() && tr.alive( t ) && has_vertex( tr.tet( t ).v, u ) &&
+                 has_vertex( tr.tet( t ).v, v ) )
+                return t;
         }
-        return false;
+        return tr.tetrahedron_at_edge( u, v );
     }
 
     bool encroachment::face_pair( const triple& f, std::vector<index_t>& out ) const
@@ -113,13 +100,15 @@ namespace tetramesh::refine
     bool encroachment::edge_encroached( index_t u, index_t v )
     {
         if ( m_state.is_protected( u ) && m_state.is_protected( v ) ) return false;
-        if ( !edge_ring( u, v, m_around ) ) m_mesh.finite_edge_star( u, v, m_around );
-        for ( index_t t : m_around )
-        {
-            for ( index_t w : opposite_edge( m_mesh.tr.tet( t ).v, u, v ) )
-                if ( counts_for_edge( w ) && encroaches( m_mesh.position( w ), u, v ) ) return true;
-        }
-        return false;
+        const index_t start = tetrahedron_at( u, v );
+        if ( start == invalid_index ) return false;
+        // Stops at the first one.
+        return !m_mesh.walk_around_edge( start, u, v,
+                                         [ & ]( index_t, index_t w )
+                                         {
+                                             return w == delaunay::infinite_vertex || !counts_for_edge( w ) ||
+                                                    !encroaches( m_mesh.position( w ), u, v );
+                                         } );
     }
 
     bool encroachment::face_encroached( const triple& f )

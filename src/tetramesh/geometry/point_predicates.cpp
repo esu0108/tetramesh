@@ -3,6 +3,7 @@
 #include "tetramesh/geometry/projection.hpp"
 #include "tetramesh/numeric/interval.hpp"
 
+#include <algorithm>
 #include <array>
 #include <cassert>
 #include <cmath>
@@ -210,20 +211,53 @@ namespace tetramesh::geometry
                 if ( -det > bound ) return -1;
                 return 0;
             }
+
+            // The largest |xt| and e of all differences.
+            struct largest_difference
+            {
+                double v = 0;
+                double e = 0;
+
+                void include( const fdiff& x ) noexcept
+                {
+                    v = std::max( v, std::fabs( x.v ) );
+                    e = std::max( e, x.e );
+                }
+            };
+
+            // The same with a simpler bound. P is a sum of n products of k differences, so with
+            // the largest values v and e in place of all, P(|xt| + e) - P(|xt|) <=
+            // n k e (v + e)^(k-1) and P(|xt|) <= n (v + e)^k.
+            template <int K>
+            int certify_quickly( double det, const largest_difference& x, double n, double theta ) noexcept
+            {
+                const double w = x.v + x.e;
+                double power = n; // n w^(k-1)
+                for ( int i = 1; i < K; ++i ) power *= w;
+                const double bound = power * ( K * x.e + theta * w ) * ( 1.0 + 32.0 * unit_roundoff );
+                if ( !std::isfinite( det ) || !std::isfinite( bound ) || power * w < 0x1p-900 ) return 0;
+                if ( det > bound ) return 1;
+                if ( -det > bound ) return -1;
+                return 0;
+            }
         } // namespace
 
         int orient3d_rounded( const point_store& s, index_t a, index_t b, index_t c, index_t d ) noexcept
         {
             fdiff x[ 3 ][ 3 ];
             std::array<std::array<double, 3>, 3> rows{};
+            largest_difference largest;
             const index_t p[ 3 ] = { a, b, c };
             for ( std::size_t i = 0; i < 3; ++i )
                 for ( std::size_t k = 0; k < 3; ++k )
                 {
                     x[ i ][ k ] = rounded_difference( s, p[ i ], d, k );
                     rows[ i ][ k ] = x[ i ][ k ].v;
+                    largest.include( x[ i ][ k ] );
                 }
             const double det = orient3d_determinant( rows[ 0 ], rows[ 1 ], rows[ 2 ] );
+            constexpr double theta = 8.0 * unit_roundoff;
+            if ( const int quick = certify_quickly<3>( det, largest, 6, theta ); quick != 0 ) return -quick;
             auto perm = [ & ]( double grow )
             {
                 auto m = [ & ]( std::size_t i, std::size_t k )
@@ -234,15 +268,20 @@ namespace tetramesh::geometry
                        m( 1, 2 ) * ( m( 2, 0 ) * m( 0, 1 ) + m( 0, 0 ) * m( 2, 1 ) ) +
                        m( 2, 2 ) * ( m( 0, 0 ) * m( 1, 1 ) + m( 1, 0 ) * m( 0, 1 ) );
             };
-            return -certify_rounded( det, perm( 1.0 ), perm( 0.0 ), 8.0 * unit_roundoff );
+            return -certify_rounded( det, perm( 1.0 ), perm( 0.0 ), theta );
         }
 
         int insphere_rounded( const point_store& s, index_t a, index_t b, index_t c, index_t d, index_t e ) noexcept
         {
             fdiff x[ 4 ][ 3 ];
+            largest_difference largest;
             const index_t p[ 4 ] = { a, b, c, d };
             for ( std::size_t i = 0; i < 4; ++i )
-                for ( std::size_t k = 0; k < 3; ++k ) x[ i ][ k ] = rounded_difference( s, p[ i ], e, k );
+                for ( std::size_t k = 0; k < 3; ++k )
+                {
+                    x[ i ][ k ] = rounded_difference( s, p[ i ], e, k );
+                    largest.include( x[ i ][ k ] );
+                }
             // D, or P if `absolute`.
             auto eval = [ & ]( bool absolute, double grow )
             {
@@ -271,7 +310,10 @@ namespace tetramesh::geometry
                 const double dlift = dex * dex + dey * dey + dez * dez;
                 return ( dlift * abc + sg * ( clift * dab ) ) + ( blift * cda + sg * ( alift * bcd ) );
             };
-            return -certify_rounded( eval( false, 0.0 ), eval( true, 1.0 ), eval( true, 0.0 ), 16.0 * unit_roundoff );
+            const double det = eval( false, 0.0 );
+            constexpr double theta = 16.0 * unit_roundoff;
+            if ( const int quick = certify_quickly<5>( det, largest, 72, theta ); quick != 0 ) return -quick;
+            return -certify_rounded( det, eval( true, 1.0 ), eval( true, 0.0 ), theta );
         }
 
         int orient3d_interval( const point_store& s, index_t a, index_t b, index_t c, index_t d ) noexcept

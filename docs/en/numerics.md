@@ -58,6 +58,7 @@ Predicates on these points first try a filter on the rounded coordinates.
 - Let u = 2⁻⁵³, x̃ = fl(p̃ − q̃) the difference of the rounded coordinates and x the exact difference. Then |x − x̃| ≤ e = (δₚ + δ_q + 2u |x̃|)(1 + 4u).
 - Let D be the expression of the determinant, and P the same expression with absolute values and with additions in place of subtractions. By induction on the structure of the expression, |D(x) − D(x̃)| ≤ P(|x̃| + e) − P(|x̃|).
 - The error of the computation is |fl(D(x̃)) − D(x̃)| ≤ θ P(|x̃|). The depth of the expression is 5 for orient3d and 8 for insphere, so θ = 8u and 16u are sufficient.
+- A simpler and larger bound is tried first. P is a sum of n products of k differences (n = 6, k = 3 for orient3d; n = 72, k = 5 for insphere). With v the largest |x̃| and ε the largest e, P(|x̃| + e) − P(|x̃|) ≤ n k ε (v + ε)^(k−1) and P(|x̃|) ≤ n (v + ε)^k.
 - The computed value of P is within a factor of (1 ± 16u) of the exact one, and both bounds allow for this.
 
 If |fl(D)| is larger than the sum of the two bounds, the sign is correct. If P is below 2⁻⁹⁰⁰, the relative error estimate does not hold and the filter is not used.

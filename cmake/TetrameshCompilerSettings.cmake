@@ -13,7 +13,6 @@ function(tetramesh_apply_strict_fp target)
         target_compile_options(${target} PRIVATE
             -ffp-contract=off
             -fno-fast-math
-            -frounding-math
             # Inlines std::sqrt, which stays correctly rounded.
             -fno-math-errno)
         if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(i[3-6]86|x86)$")

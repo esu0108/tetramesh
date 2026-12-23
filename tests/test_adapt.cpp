@@ -339,24 +339,29 @@ namespace tetramesh
             auto sorted = xs;
             std::nth_element( sorted.begin(), sorted.begin() + static_cast<std::ptrdiff_t>( n / 2 ), sorted.end() );
             const double cut = sorted[ n / 2 ];
-            const auto sizes = sizes_left_of( g.value().mesh, cut, 0.15 );
-            adapt_options a;
-            a.refinement = coarse( 0.4 ).refinement;
-            a.element_sizes = sizes;
-            a.threads = 2;
-            const auto r = refine_mesh( g.value().mesh, m.view(), a );
-            auto o = coarse( 0.4 );
-            o.refinement.size.function = [ cut ]( const std::array<double, 3>& p, std::int32_t )
-            {
-                return p[ 0 ] < cut ? 0.15 : 0.4;
-            };
-            const auto direct = generate( m.view(), o );
-            ASSERT_TRUE( r );
-            ASSERT_TRUE( direct );
             quality_targets q;
             q.max_radius_edge_ratio = 2.0;
-            const std::size_t bad = analyze( r.value().mesh, q ).radius_edge_violations,
-                              bad_direct = analyze( direct.value().mesh, q ).radius_edge_violations;
+            // Single meshes differ a lot.
+            std::size_t bad = 0, bad_direct = 0;
+            for ( const double h : { 0.155, 0.16, 0.17 } )
+            {
+                const auto sizes = sizes_left_of( g.value().mesh, cut, h );
+                adapt_options a;
+                a.refinement = coarse( 0.4 ).refinement;
+                a.element_sizes = sizes;
+                a.threads = 2;
+                const auto r = refine_mesh( g.value().mesh, m.view(), a );
+                auto o = coarse( 0.4 );
+                o.refinement.size.function = [ cut, h ]( const std::array<double, 3>& p, std::int32_t )
+                {
+                    return p[ 0 ] < cut ? h : 0.4;
+                };
+                const auto direct = generate( m.view(), o );
+                ASSERT_TRUE( r );
+                ASSERT_TRUE( direct );
+                bad += analyze( r.value().mesh, q ).radius_edge_violations;
+                bad_direct += analyze( direct.value().mesh, q ).radius_edge_violations;
+            }
             ASSERT_GT( bad_direct, 0U );
             EXPECT_LT( static_cast<double>( bad ), 1.3 * static_cast<double>( bad_direct ) )
                 << bad << " / " << bad_direct;

@@ -2,7 +2,7 @@
 // Finds the vertices that encroach on a subsegment or subfacet, so that it has to be
 // split.
 
-#include "tetramesh/refine/constraint_table.hpp"
+#include "tetramesh/editing/constraint_table.hpp"
 #include "tetramesh/refine/refinement_state.hpp"
 #include "tetramesh/support/flat_hash_map.hpp"
 
@@ -11,6 +11,8 @@
 
 namespace tetramesh::refine
 {
+    using namespace editing;
+
     class encroachment
     {
     public:
@@ -38,8 +40,8 @@ namespace tetramesh::refine
         bool counts_for_face( index_t w, const triple& f ) const;
         // Angle at ab between the half-planes through c and w.
         double wedge_angle_deg( index_t a, index_t b, index_t c, index_t w ) const;
-        // The finite tetrahedra around uv; false if the hint is out of date.
-        bool edge_ring( index_t u, index_t v, std::vector<index_t>& out ) const;
+        // By the hint if possible.
+        index_t tetrahedron_at( index_t u, index_t v ) const;
         // The finite tetrahedra at face f.
         bool face_pair( const triple& f, std::vector<index_t>& out ) const;
 

@@ -96,9 +96,6 @@ namespace tetramesh::delaunay
         /// The input points, then the added ones.
         [[nodiscard]] const geometry::point_store& store() const noexcept { return m_store; }
 
-        /// Inserts a + t (b - a) for two input points; t is rounded to a valid parameter.
-        /// Returns the new vertex, or an existing one at the same position.
-        [[nodiscard]] result<index_t> insert_steiner( index_t a, index_t b, double t );
         [[nodiscard]] std::size_t slot_count() const noexcept { return m_tets.size(); }
         [[nodiscard]] bool alive( index_t t ) const noexcept { return m_tets[ t ].v[ 0 ] != invalid_index; }
         [[nodiscard]] bool is_ghost( index_t t ) const noexcept;
@@ -117,13 +114,36 @@ namespace tetramesh::delaunay
             return v < m_vertex_tet.size() ? m_vertex_tet[ v ] : invalid_index;
         }
 
-        [[nodiscard]] bool has_edge( index_t u, index_t v ) const;
-
-        /// The vertices around the last insertion. Only edges between two of them can
-        /// have been lost by it.
-        [[nodiscard]] std::span<const index_t> last_cavity_vertices();
+        /// A tetrahedron or ghost with the edge uv; invalid_index if it is none.
+        [[nodiscard]] index_t tetrahedron_at_edge( index_t u, index_t v ) const;
+        [[nodiscard]] bool has_edge( index_t u, index_t v ) const
+        {
+            return tetrahedron_at_edge( u, v ) != invalid_index;
+        }
 
         [[nodiscard]] bool has_face( index_t a, index_t b, index_t c ) const;
+
+        /// A tetrahedron near q, by a walk with rounded coordinates; invalid_index if it
+        /// leaves the hull.
+        [[nodiscard]] index_t nearby_tetrahedron( const point3d& q, index_t from ) const;
+
+        /// Finite vertices joined to u.
+        void neighbors( index_t u, std::vector<index_t>& out ) const;
+
+        /// Finite tetrahedra at u.
+        void star( index_t u, std::vector<index_t>& out ) const;
+        void star_with_ghosts( index_t u, std::vector<index_t>& out ) const;
+
+        /// p is inside the (perturbed) circumsphere of t; for a ghost, beyond its hull
+        /// face, or in its plane and inside the circumcircle.
+        [[nodiscard]] bool in_conflict( index_t t, index_t p ) const;
+
+        /// Inserts a + t (b - a) for two input points; t is rounded to a valid parameter.
+        /// Returns the new vertex, or an existing one at the same position.
+        [[nodiscard]] result<index_t> insert_steiner( index_t a, index_t b, double t );
+        /// The vertices around the last insertion by insert_steiner(). Only edges between two
+        /// of them can have been lost by it.
+        [[nodiscard]] std::span<const index_t> last_cavity_vertices();
 
         /// Replaces the finite tetrahedra `region` by `new_tets`. Checked exactly, and
         /// nothing changes on an error: the new tetrahedra must be positively oriented
@@ -146,6 +166,9 @@ namespace tetramesh::delaunay
         {
             std::array<index_t, 3> face; ///< oriented toward the cavity
             index_t owner;               ///< its tetrahedron in the cavity
+            /// Neither a constraint nor on the hull, and the tetrahedron beyond it is not in
+            /// conflict with the point.
+            bool settled = false;
         };
         /// Where a point can be inserted: the tetrahedra containing it and those in
         /// conflict with it, without crossing constraint faces (except those of its own
@@ -169,9 +192,8 @@ namespace tetramesh::delaunay
                                                   face_predicate can_cross = {}, edge_predicate is_constraint_edge = {},
                                                   tet_predicate may_visit = {} ) const;
         /// Connects p to the boundary of the cavity, checked exactly. Returns the new
-        /// tetrahedra; parents[ k ] is the old one at the boundary face of the k-th.
+        /// tetrahedra in the order of the boundary faces.
         [[nodiscard]] result<std::vector<index_t>> commit_cavity( index_t p, const cavity& c,
-                                                                  std::vector<index_t>* parents = nullptr,
                                                                   region_context* region = nullptr );
 
         // Parallel rounds: between begin_round() and end_round(), several threads may
@@ -187,25 +209,12 @@ namespace tetramesh::delaunay
         /// Removes unused point ids, keeping the order. Returns old id -> new id
         /// (invalid_index if removed).
         std::vector<index_t> compact_vertices();
-        /// A tetrahedron near q, by a walk with rounded coordinates; invalid_index if it
-        /// leaves the hull.
-        [[nodiscard]] index_t nearby_tetrahedron( const point3d& q, index_t from ) const;
-
-        /// Finite vertices joined to u.
-        void neighbors( index_t u, std::vector<index_t>& out ) const;
-
-        /// Finite tetrahedra at u.
-        void star( index_t u, std::vector<index_t>& out ) const;
-        void star_with_ghosts( index_t u, std::vector<index_t>& out ) const;
-
-        /// p is inside the (perturbed) circumsphere of t; for a ghost, beyond its hull
-        /// face, or in its plane and inside the circumcircle.
-        [[nodiscard]] bool in_conflict( index_t t, index_t p ) const;
 
     private:
         friend class point_editor;
         class cavity_search;
         class replacement;
+        class star_replacement;
 
         triangulation() = default;
 
@@ -215,6 +224,14 @@ namespace tetramesh::delaunay
         // One ghost per boundary face.
         result<void> add_ghosts( std::span<const index_t> boundary );
         void link( index_t a, index_t b ); // encoded faces
+        void set_vertices( index_t t, const std::array<index_t, 4>& v );
+
+        // replace_tetrahedra() for a cavity without ghosts: every new tetrahedron joins p to
+        // the boundary face with the same number.
+        result<void> replace_by_star( index_t p, const cavity& c, std::span<const std::array<index_t, 4>> new_tets,
+                                      std::vector<index_t>& created, region_context* in_round );
+        // Slots for n tetrahedra; false, with nothing changed, if there are not enough.
+        bool allocate( std::size_t n, std::vector<index_t>& slots, region_context* in_round );
 
         void insert( index_t p );
         // Collects the tetrahedra in conflict with p in m_cavity and the faces around
@@ -223,6 +240,7 @@ namespace tetramesh::delaunay
         // Joins p to every face of m_boundary.
         void fill_cavity( index_t p );
         index_t locate( index_t p );
+        void collect_star( index_t u, std::vector<index_t>& out, bool include_ghosts ) const;
         index_t allocate( region_context* in_round = nullptr );
         void release( index_t t, region_context* in_round = nullptr );
 
@@ -256,6 +274,5 @@ namespace tetramesh::delaunay
         std::vector<index_t> m_cavity_vertices;
         bool m_cavity_vertices_valid = true;
         index_t m_last_inserted = invalid_index;
-        void collect_star( index_t u, std::vector<index_t>& out, bool include_ghosts ) const;
     };
 } // namespace tetramesh::delaunay

@@ -1,20 +1,23 @@
 #pragma once
-// Inserts points and flips faces so that the constraints stay in place. Decides nothing
-// about where to insert; that is refinement_steps. All changes are checked exactly by the
-// triangulation.
+// Inserts points and flips faces so that the constraints stay in place. The
+// caller decides where to insert. All changes are checked exactly by the triangulation.
 
 #include "tetramesh/refine/edge_floor.hpp"
-#include "tetramesh/refine/constraint_table.hpp"
+#include "tetramesh/editing/constraint_table.hpp"
 #include "tetramesh/refine/feature_size.hpp"
-#include "tetramesh/refine/working_mesh.hpp"
+#include "tetramesh/editing/working_mesh.hpp"
+#include "tetramesh/rounds/region_round.hpp"
 #include "tetramesh/support/function_ref.hpp"
 
+#include <cstddef>
 #include <cstdint>
 #include <span>
 #include <vector>
 
 namespace tetramesh::refine
 {
+    using namespace editing;
+
     enum class insert_outcome
     {
         inserted,
@@ -24,14 +27,12 @@ namespace tetramesh::refine
         foreign,    ///< the cavity needs another region
     };
 
-    /// A region of a parallel round: only tetrahedra that `owned` accepts are changed.
-    /// Faces that could not be flipped for this reason are listed in `deferred`, by
-    /// tetrahedron.
+    /// In a parallel round, only the tetrahedra of the region are changed.
     struct round_access
     {
-        delaunay::triangulation::region_context* region = nullptr;
-        delaunay::triangulation::tet_predicate owned;
-        std::vector<index_t> deferred;
+        rounds::round_region region;
+        /// Tetrahedra with a face that could not be flipped for this reason.
+        std::vector<index_t> deferred_flips;
     };
 
     struct insert_request
@@ -84,6 +85,17 @@ namespace tetramesh::refine
         [[nodiscard]] std::size_t flips() const noexcept { return m_flips; }
 
     private:
+        // Always true outside rounds. A neighbor of an owned tetrahedron is never owned by
+        // another region.
+        [[nodiscard]] bool owns( index_t t ) const
+        {
+            return m_round == nullptr || ( m_mesh.tr.alive( t ) && m_round->region.owns( m_mesh.tr.tet( t ).v ) );
+        }
+        [[nodiscard]] delaunay::triangulation::region_context* context() const
+        {
+            return m_round != nullptr ? m_round->region.context : nullptr;
+        }
+
         using cavity = delaunay::triangulation::cavity;
 
         result<cavity> find_cavity( const insert_request& r ) const;
@@ -92,18 +104,19 @@ namespace tetramesh::refine
         // Every new edge joins p to the boundary of the cavity, so this bounds the
         // shortest one. Stores the feature size of p.
         bool keeps_distance( const insert_request& r, const cavity& c );
-        // Empty: refused.
+        // Returns the new tetrahedra, or nothing if the triangulation refused the change.
         std::vector<index_t> commit( const insert_request& r, const cavity& c );
         insert_outcome refuse( insert_outcome why );
 
-        // A tetrahedron as it was when pushed, and how many of its faces are still to be
-        // checked.
+        // A tetrahedron as it was when pushed, and which of its faces are still to be
+        // checked: one bit each.
         struct face_entry
         {
             index_t t;
             tetrahedron_vertices v;
-            std::uint32_t faces_left;
+            std::uint32_t faces;
         };
+        static constexpr std::uint32_t all_faces = 0b1111;
         // The face between `t` (with d opposite) and `neighbor` (with e opposite); d is
         // on its positive side.
         struct flip_face
@@ -119,13 +132,21 @@ namespace tetramesh::refine
             deferred, ///< needs another region
         };
         void push_faces( index_t t );
+        void flip_faces( created_callback on_created );
+        // The faces that can violate the Delaunay property after p was joined to the boundary
+        // of the cavity: those of the boundary unless settled, and those between two new
+        // tetrahedra, from the later one only.
+        void push_star( index_t p, const cavity& c, std::span<const index_t> created );
         bool flip( index_t t, std::size_t i, std::vector<index_t>& created );
-        // de crosses the face.
+        // For an edge de that crosses the face.
         flip_result flip_2_3( const flip_face& f, std::vector<index_t>& created );
         // d, e and the edge xy are coplanar and xy has four tetrahedra: de replaces xy. z
         // is the third vertex of the face.
         flip_result flip_4_4( const flip_face& f, index_t x, index_t y, index_t z, std::vector<index_t>& created );
-        // The edge xy has three tetrahedra.
+        // Fills m_around with the tetrahedra and ghosts around xy, from t; false unless there
+        // are `size` of them.
+        bool collect_ring( index_t t, index_t x, index_t y, std::size_t size );
+        // For an edge xy with three tetrahedra.
         flip_result flip_3_2( const flip_face& f, index_t x, index_t y, index_t z, std::vector<index_t>& created );
 
         // parents[ k ]: the old tetrahedron whose space the k-th new one takes (empty:

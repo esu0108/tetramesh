@@ -47,12 +47,19 @@ namespace tetramesh::spatial
             }
         }
 
-        /// The smallest distance2( item ), or limit2 if that is smaller. distance2 must not
-        /// be below the squared distance from p to the box of the item.
-        template <class Distance2>
-        [[nodiscard]] double nearest( const geometry::point3d& p, double limit2, Distance2&& distance2 ) const
+        struct nearest_item
         {
-            if ( m_nodes.empty() ) return limit2;
+            double distance2;
+            index_t item; ///< the smallest of several; invalid_index: none below the limit
+        };
+
+        /// The item with the smallest distance2( item ) below limit2. distance2 must not be
+        /// below the squared distance from p to the box of the item, up to rounding.
+        template <class Distance2>
+        [[nodiscard]] nearest_item nearest( const geometry::point3d& p, double limit2, Distance2&& distance2 ) const
+        {
+            nearest_item best{ limit2, invalid_index };
+            if ( m_nodes.empty() ) return best;
             struct entry
             {
                 std::size_t node;
@@ -62,13 +69,15 @@ namespace tetramesh::spatial
             std::size_t depth = 0;
             const auto push = [ & ]( std::size_t at )
             {
-                stack[ depth++ ] = { at, geometry::box_distance2( p, m_nodes[ at ].box ) };
+                // Less than the rounding of the distances: boxes at the same distance count.
+                constexpr double rounding = 1 - 1e-14;
+                stack[ depth++ ] = { at, rounding * geometry::box_distance2( p, m_nodes[ at ].box ) };
             };
             push( 0 );
             while ( depth > 0 )
             {
                 const entry e = stack[ --depth ];
-                if ( !( e.distance2 < limit2 ) ) continue;
+                if ( e.distance2 > best.distance2 ) continue;
                 const node& n = m_nodes[ e.node ];
                 if ( n.count == 0 )
                 {
@@ -79,9 +88,15 @@ namespace tetramesh::spatial
                     continue;
                 }
                 for ( std::size_t i = n.first; i < std::size_t{ n.first } + n.count; ++i )
-                    limit2 = std::min( limit2, distance2( m_items[ i ] ) );
+                {
+                    const index_t item = m_items[ i ];
+                    const double d = distance2( item );
+                    if ( d < best.distance2 ||
+                         ( d == best.distance2 && item < best.item && best.item != invalid_index ) )
+                        best = { d, item };
+                }
             }
-            return limit2;
+            return best;
         }
 
     private:

@@ -82,7 +82,7 @@ namespace tetramesh::delaunay
             bool boundary;
             index_t ref; // encoded: the outer neighbor (boundary) or the new face
         };
-        struct link
+        struct face_link
         {
             bool boundary;
             index_t first;  // encoded
@@ -95,7 +95,6 @@ namespace tetramesh::delaunay
         bool link_faces();
         bool check_ghosts();
         bool check_vertices();
-        bool allocate_slots( region_context* in_round );
         void rewire();
 
         bool fail( std::string message )
@@ -125,7 +124,7 @@ namespace tetramesh::delaunay
         std::vector<std::array<index_t, 3>> m_ghost_faces;
         std::vector<std::int32_t>& m_table;
         std::vector<std::int32_t> m_partner;
-        std::vector<link> m_links;
+        std::vector<face_link> m_links;
         std::vector<index_t> m_ids;
     };
 
@@ -283,16 +282,17 @@ namespace tetramesh::delaunay
         return true;
     }
 
-    bool triangulation::replacement::allocate_slots( region_context* in_round )
+    bool triangulation::allocate( std::size_t n, std::vector<index_t>& slots, region_context* in_round )
     {
-        m_ids.reserve( m_new_tets.size() );
+        slots.reserve( n );
         try
         {
-            for ( std::size_t j = 0; j < m_new_tets.size(); ++j ) m_ids.push_back( m_tr.allocate( in_round ) );
+            for ( std::size_t j = 0; j < n; ++j ) slots.push_back( allocate( in_round ) );
         }
         catch ( const capacity_exceeded& )
         {
-            for ( index_t id : m_ids ) m_tr.release( id, in_round );
+            for ( index_t t : slots ) release( t, in_round );
+            slots.clear();
             return false;
         }
         return true;
@@ -301,10 +301,7 @@ namespace tetramesh::delaunay
     result<void> triangulation::replacement::commit( std::vector<index_t>* created, region_context* in_round )
     {
         // May throw, so before any change.
-        if ( !allocate_slots( in_round ) )
-            return error{ error_code::unsupported_geometry, in_round != nullptr
-                                                                ? "replace_tetrahedra: the region's slots are used up"
-                                                                : "too many tetrahedra for 32-bit indices" };
+        if ( !m_tr.allocate( m_new_tets.size(), m_ids, in_round ) ) return out_of_slots( in_round != nullptr );
         for ( index_t t : m_region ) m_tr.release( t, in_round );
         rewire();
         const auto finite = std::find_if( m_new_tets.begin(), m_new_tets.end(),
@@ -321,28 +318,12 @@ namespace tetramesh::delaunay
 
     void triangulation::replacement::rewire()
     {
-        for ( std::size_t j = 0; j < m_new_tets.size(); ++j )
-        {
-            m_tr.m_tets[ m_ids[ j ] ].v = m_new_tets[ j ];
-            for ( index_t x : m_new_tets[ j ] )
-            {
-                if ( x == infinite_vertex ) continue;
-                if ( x >= m_tr.m_vertex_tet.size() )
-                    m_tr.m_vertex_tet.resize( static_cast<std::size_t>( x ) + 1, invalid_index );
-                m_tr.m_vertex_tet[ x ] = m_ids[ j ];
-            }
-        }
+        for ( std::size_t j = 0; j < m_new_tets.size(); ++j ) m_tr.set_vertices( m_ids[ j ], m_new_tets[ j ] );
         const auto global = [ & ]( index_t enc )
         {
             return 4 * m_ids[ enc >> 2 ] + ( enc & 3u );
         };
-        for ( const link& l : m_links )
-        {
-            const index_t a = global( l.second );
-            const index_t b = l.boundary ? l.first : global( l.first );
-            m_tr.m_tets[ a >> 2 ].adj[ a & 3u ] = b;
-            m_tr.m_tets[ b >> 2 ].adj[ b & 3u ] = a;
-        }
+        for ( const face_link& l : m_links ) m_tr.link( global( l.second ), l.boundary ? l.first : global( l.first ) );
         if ( m_removed_vertex != invalid_index )
         {
             // Input points can share a vertex; a removed vertex is never one of them.

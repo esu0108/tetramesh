@@ -289,9 +289,11 @@ namespace tetramesh::delaunay
             return std::nullopt;
         }
 
-        // Sorted, without duplicates. Empties the parts.
+        // The number of different edges or faces, each with its smallest vertex first. Empties
+        // the parts.
         template <typename T, typename Part>
-        std::vector<T> merge_unique( std::vector<Part>& parts, std::vector<T> Part::*list, unsigned threads )
+        std::size_t count_different( std::vector<Part>& parts, std::vector<T> Part::*list, std::size_t vertices,
+                                     unsigned threads )
         {
             std::size_t total = 0;
             for ( const Part& part : parts ) total += ( part.*list ).size();
@@ -302,9 +304,14 @@ namespace tetramesh::delaunay
                 all.insert( all.end(), ( part.*list ).begin(), ( part.*list ).end() );
                 std::vector<T>().swap( part.*list );
             }
-            support::parallel_sort( all, std::less<>{}, threads );
-            all.erase( std::unique( all.begin(), all.end() ), all.end() );
-            return all;
+            support::bucket_sort(
+                all, vertices,
+                []( const T& x )
+                {
+                    return std::size_t{ x[ 0 ] };
+                },
+                std::less<>{}, threads );
+            return static_cast<std::size_t>( std::unique( all.begin(), all.end() ) - all.begin() );
         }
     } // namespace
 
@@ -334,8 +341,8 @@ namespace tetramesh::delaunay
             if ( part.open_ring ) return fail( r, "the tetrahedra around an edge do not form a closed ring" );
 
         r.vertices = static_cast<std::size_t>( std::count( is_vertex.begin(), is_vertex.end(), std::uint8_t{ 1 } ) );
-        const std::size_t faces = merge_unique( parts, &tet_chunk::faces, threads ).size();
-        const std::size_t edges = merge_unique( edge_parts, &edge_chunk::edges, threads ).size();
+        const std::size_t faces = count_different( parts, &tet_chunk::faces, is_vertex.size(), threads );
+        const std::size_t edges = count_different( edge_parts, &edge_chunk::edges, is_vertex.size(), threads );
         const long long euler =
             static_cast<long long>( r.vertices + faces ) - static_cast<long long>( edges + r.finite_tetrahedra );
         if ( euler != 1 && level != check_level::domain )

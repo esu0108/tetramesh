@@ -134,6 +134,29 @@ namespace tetramesh
             }
         }
 
+        TEST( RefineRounds, ConstraintsAndTheProtectionPassOfACurvedSurface )
+        {
+            // The poles have small angles, and many points lie on the surface.
+            const auto m = test::uv_sphere_mesh( 20, 40 );
+            const auto seq = generate( m.view(), options( 0.3, 1, 2 ) );
+            const auto ref = generate( m.view(), options( 0.3, 4, 1 ) );
+            ASSERT_TRUE( seq );
+            ASSERT_TRUE( ref );
+            const auto& r = ref.value().statistics.refinement;
+            EXPECT_GT( r.protected_insertions, 0u );
+            EXPECT_GT( r.round_boundary_points, 0u );
+            const double ns = static_cast<double>( seq.value().statistics.tetrahedra );
+            const double nr = static_cast<double>( ref.value().statistics.tetrahedra );
+            EXPECT_LT( std::abs( nr - ns ), 0.15 * ns );
+            EXPECT_EQ( report_unmet( ref.value().mesh, options( 0.3, 4, 1 ), r ).size_violations, 0u );
+            for ( unsigned threads : { 2u, 3u } )
+            {
+                const auto other = generate( m.view(), options( 0.3, 4, threads ) );
+                ASSERT_TRUE( other );
+                expect_same_mesh( other.value(), ref.value() );
+            }
+        }
+
         TEST( RefineRounds, VertexIdsHaveNoGaps )
         {
             // Unused reserved points are removed.

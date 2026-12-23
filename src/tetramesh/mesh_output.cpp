@@ -54,7 +54,7 @@ namespace tetramesh::detail
 
             void add_vertices( std::span<const double> input_coordinates );
             void add_tetrahedra();
-            result<void> add_faces( const refine::face_map& constraint_faces, std::span<const std::int32_t> facet_ids,
+            result<void> add_faces( const editing::face_map& constraint_faces, std::span<const std::int32_t> facet_ids,
                                     bool interior_faces );
             generate_result finish();
 
@@ -87,7 +87,7 @@ namespace tetramesh::detail
             for ( index_t t = 0; t < m_tr.slot_count(); ++t )
             {
                 if ( !m_tr.alive( t ) || m_tr.is_ghost( t ) ) continue;
-                const refine::tetrahedron_space space = m_space( t );
+                const editing::tetrahedron_space space = m_space( t );
                 if ( !space.meshed ) continue;
                 m_output_id[ t ] = static_cast<index_t>( out.tetrahedron_regions.size() );
                 out.tetrahedron_regions.push_back( space.region );
@@ -99,7 +99,7 @@ namespace tetramesh::detail
             }
         }
 
-        result<void> mesh_builder::add_faces( const refine::face_map& constraint_faces,
+        result<void> mesh_builder::add_faces( const editing::face_map& constraint_faces,
                                               std::span<const std::int32_t> facet_ids, bool interior_faces )
         {
             tet_mesh& out = m_out.mesh;
@@ -149,7 +149,7 @@ namespace tetramesh::detail
 
     result<generate_result> build_tet_mesh( const delaunay::triangulation& tr,
                                             std::span<const double> input_coordinates, space_function space,
-                                            const refine::face_map& constraint_faces,
+                                            const editing::face_map& constraint_faces,
                                             std::span<const std::int32_t> facet_ids, bool interior_faces )
     {
         mesh_builder builder( tr, space );
@@ -184,7 +184,7 @@ namespace tetramesh::detail
         diagnostics.feature_size = std::move( from.feature_size );
     }
 
-    void store_optimization_results( generate_statistics& to, const refine::optimize_statistics& from,
+    void store_optimization_results( generate_statistics& to, const optimize::optimize_statistics& from,
                                      std::size_t inverted_before_repair, std::size_t rounding_repair_points )
     {
         to.optimization.passes = from.passes;
@@ -201,7 +201,7 @@ namespace tetramesh::detail
         to.rounding.repair_points = rounding_repair_points;
     }
 
-    void store_segment_edges( tet_mesh& out, const refine::edge_map& constraint_edges,
+    void store_segment_edges( tet_mesh& out, const editing::edge_map& constraint_edges,
                               const std::unordered_map<std::uint64_t, index_t>& given_segments,
                               support::function_ref<bool( index_t, index_t )> on_meshed )
     {
@@ -218,9 +218,9 @@ namespace tetramesh::detail
         std::vector<std::tuple<index_t, double, index_t, index_t>> edges; // Along the segment ab.
         for ( const auto& [ k, seg ] : constraint_edges )
         {
-            const auto it = given_segments.find( refine::edge_key( seg[ 0 ], seg[ 1 ] ) );
+            const auto it = given_segments.find( editing::edge_key( seg[ 0 ], seg[ 1 ] ) );
             if ( it == given_segments.end() ) continue;
-            auto [ u, v ] = refine::edge_vertices( k );
+            auto [ u, v ] = editing::edge_vertices( k );
             if ( !on_meshed( u, v ) ) continue;
             const index_t a = std::min( seg[ 0 ], seg[ 1 ] ), b = std::max( seg[ 0 ], seg[ 1 ] );
             double pu = position( u, a, b ), pv = position( v, a, b );

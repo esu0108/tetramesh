@@ -148,6 +148,7 @@ namespace tetramesh
             std::optional<point_store> m_store; ///< the exact points
             // All faces, oriented toward their tetrahedron, sorted by key.
             std::vector<face_entry> m_owner;
+            std::vector<std::size_t> m_owner_start; ///< per vertex: of the faces that start with it
             // Faces that need a boundary triangle, oriented outward -> their tetrahedron.
             std::unordered_map<triple, index_t, triple_hash> m_expected_boundary;
             // Boundary triangles: all, those inside a region, and those per source and
@@ -271,7 +272,13 @@ namespace tetramesh
             {
                 return a.key != b.key ? a.key < b.key : a.face < b.face;
             };
-            support::parallel_sort( m_owner, by_key, m_threads );
+            m_owner_start = support::bucket_sort(
+                m_owner, m_nv,
+                []( const face_entry& f )
+                {
+                    return std::size_t{ f.key[ 0 ] };
+                },
+                by_key, m_threads );
             // Of several, the later ones are reported.
             std::vector<index_t> overlapping;
             for ( std::size_t j = 1; j < m_owner.size(); ++j )
@@ -286,12 +293,9 @@ namespace tetramesh
         // 4 * tet + i, or invalid_index.
         index_t mesh_checker::find_owner( const triple& k ) const
         {
-            const auto it = std::lower_bound( m_owner.begin(), m_owner.end(), k,
-                                              []( const face_entry& a, const triple& key )
-                                              {
-                                                  return a.key < key;
-                                              } );
-            return it != m_owner.end() && it->key == k ? it->face : invalid_index;
+            for ( std::size_t j = m_owner_start[ k[ 0 ] ]; j < m_owner_start[ k[ 0 ] + 1 ]; ++j )
+                if ( m_owner[ j ].key == k ) return m_owner[ j ].face;
+            return invalid_index;
         }
 
         // Also collects the faces that need a boundary triangle.

@@ -32,7 +32,7 @@ namespace tetramesh::detail
         class space_classifier
         {
         public:
-            space_classifier( const triangulation& tr, const refine::face_map& faces,
+            space_classifier( const triangulation& tr, const editing::face_map& faces,
                               std::span<const region_seed> seeds, bool plc )
                 : m_tr( tr ), m_faces( faces ), m_seeds( seeds ), m_plc( plc )
             {
@@ -75,7 +75,7 @@ namespace tetramesh::detail
             [[nodiscard]] bool finite( index_t t ) const { return m_tr.alive( t ) && !m_tr.is_ghost( t ); }
 
             const triangulation& m_tr;
-            const refine::face_map& m_faces;
+            const editing::face_map& m_faces;
             std::span<const region_seed> m_seeds;
             bool m_plc;
             space_classification m_out;
@@ -250,7 +250,7 @@ namespace tetramesh::detail
         }
     } // namespace
 
-    result<space_classification> classify_spaces( const triangulation& tr, const refine::face_map& constraint_faces,
+    result<space_classification> classify_spaces( const triangulation& tr, const editing::face_map& constraint_faces,
                                                   std::span<const region_seed> seeds, bool plc )
     {
         return space_classifier( tr, constraint_faces, seeds, plc ).run();

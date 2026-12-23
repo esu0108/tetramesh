@@ -5,12 +5,11 @@
 
 #include "tetramesh/geometry/point_store.hpp"
 #include "tetramesh/refine/geometry.hpp"
+#include "tetramesh/spatial/box_tree.hpp"
 #include "tetramesh/support/function_ref.hpp"
 
 #include <tetramesh/index.hpp>
 
-#include <array>
-#include <cstdint>
 #include <span>
 #include <vector>
 
@@ -28,7 +27,7 @@ namespace tetramesh::refine
         [[nodiscard]] std::vector<double> at_input_vertices( unsigned threads ) const;
 
         /// The distance to the nearest triangle that shares no vertex with the one
-        /// nearest to p. May be infinity above `limit`. Safe for concurrent use.
+        /// nearest to p; infinity from `limit` on. Safe for concurrent use.
         [[nodiscard]] double at( const vec& p, double limit ) const;
 
         /// Nearest among the accepted triangles; invalid_index if there are none.
@@ -36,18 +35,10 @@ namespace tetramesh::refine
 
     private:
         const vec& point( index_t v ) const { return m_store->approx( v ); }
-        std::size_t cell_of( double x, std::size_t k ) const;
-        // Smallest distance2( triangle ), in growing shells of cells around p; the
-        // smallest index of several.
-        template <typename Distance2>
-        std::pair<double, std::uint32_t> nearest( const vec& p, double limit, Distance2&& distance2 ) const;
+        double distance2( const vec& p, index_t triangle ) const;
 
         const geometry::point_store* m_store = nullptr;
         std::span<const index_t> m_triangles;
-        vec m_lo{};
-        double m_cell = 1;
-        std::array<std::size_t, 3> m_dim{ 1, 1, 1 };
-        std::vector<std::uint32_t> m_first; // per cell: start in m_items
-        std::vector<std::uint32_t> m_items; // triangles
+        spatial::box_tree m_tree;
     };
 } // namespace tetramesh::refine

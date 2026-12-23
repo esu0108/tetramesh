@@ -3,6 +3,7 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <cstdint>
 #include <functional>
@@ -92,6 +93,53 @@ namespace tetramesh
                 support::parallel_sort( w, std::less<>{}, threads, 1000 );
                 EXPECT_EQ( w, ref ) << threads;
             }
+        }
+
+        TEST( Parallel, BucketSortMatchesStdSort )
+        {
+            // Buckets of very different sizes, and empty ones.
+            constexpr std::size_t buckets = 5000;
+            using value = std::array<std::uint32_t, 2>;
+            std::vector<value> v( 100000 );
+            std::uint64_t x = 88172645463325252ull;
+            for ( auto& y : v )
+            {
+                x ^= x << 13;
+                x ^= x >> 7;
+                x ^= x << 17;
+                const auto r = static_cast<std::uint32_t>( x % 70 );
+                y = { r * r, static_cast<std::uint32_t>( x >> 40 ) };
+            }
+            auto ref = v;
+            std::sort( ref.begin(), ref.end() );
+            for ( unsigned threads : { 1u, 2u, 4u } )
+            {
+                auto w = v;
+                const auto start = support::bucket_sort(
+                    w, buckets,
+                    []( const value& y )
+                    {
+                        return std::size_t{ y[ 0 ] };
+                    },
+                    std::less<>{}, threads );
+                EXPECT_EQ( w, ref ) << threads;
+                ASSERT_EQ( start.size(), buckets + 1 );
+                for ( std::size_t k = 0; k <= buckets; ++k )
+                {
+                    const auto first =
+                        std::lower_bound( ref.begin(), ref.end(), value{ static_cast<std::uint32_t>( k ), 0 } );
+                    EXPECT_EQ( start[ k ], static_cast<std::size_t>( first - ref.begin() ) );
+                }
+            }
+            std::vector<value> none;
+            const auto start = support::bucket_sort(
+                none, 3,
+                []( const value& )
+                {
+                    return std::size_t{ 0 };
+                },
+                std::less<>{}, 2 );
+            EXPECT_EQ( start, std::vector<std::size_t>( 4, 0 ) );
         }
 
         TEST( Parallel, TheLowestChunkExceptionIsRethrown )

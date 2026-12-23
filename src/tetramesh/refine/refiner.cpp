@@ -1,17 +1,15 @@
 #include "tetramesh/refine/refiner.hpp"
 
+#include "tetramesh/refine/constraint_splitter.hpp"
 #include "tetramesh/refine/point_budget.hpp"
-#include "tetramesh/refine/refinement_rounds.hpp"
+#include "tetramesh/refine/protection_pass.hpp"
 #include "tetramesh/refine/refinement_state.hpp"
 #include "tetramesh/refine/refinement_steps.hpp"
+#include "tetramesh/refine/region_runner.hpp"
+#include "tetramesh/refine/tetrahedron_refiner.hpp"
 
-#include <algorithm>
-#include <cstddef>
-#include <deque>
 #include <limits>
-#include <optional>
 #include <span>
-#include <unordered_map>
 #include <utility>
 #include <vector>
 
@@ -24,7 +22,8 @@ namespace tetramesh::refine
         {
         public:
             refinement( working_mesh& mesh, std::span<const index_t> triangles, const refine_options& options )
-                : m_mesh( mesh ), m_state( mesh, triangles, options ), m_steps( m_state ), m_rounds( m_state, m_steps ),
+                : m_mesh( mesh ), m_state( mesh, triangles, options ), m_steps( m_state ), m_runner( m_state, m_steps ),
+                  m_constraints( m_state, m_steps, m_runner ), m_tetrahedra( m_state, m_steps, m_runner ),
                   m_triangles( triangles )
             {
             }
@@ -37,15 +36,6 @@ namespace tetramesh::refine
             // Encroached subsegments, then subfacets, then bad tetrahedra, until nothing
             // is left or the budget is used.
             result<void> drain();
-            // Empty if there is none, or a round is worthwhile.
-            std::optional<queued_tetrahedron> next_sequential();
-
-            // After the main loop: circumcenters for bad tetrahedra near small input
-            // angles, if they lie outside the protection regions, are not too close to
-            // other points and split no constraint. As no constraint is split, this ends.
-            // Returns the number of points.
-            static constexpr double guard_radius_ratio = 0.5;
-            std::size_t refine_near_protection();
 
             // In the order of the slots.
             template <typename F>
@@ -60,7 +50,9 @@ namespace tetramesh::refine
             working_mesh& m_mesh;
             refinement_state m_state;
             refinement_steps m_steps;
-            refinement_rounds m_rounds;
+            region_runner m_runner;
+            constraint_splitter m_constraints;
+            tetrahedron_refiner m_tetrahedra;
             std::span<const index_t> m_triangles;
             refine_statistics m_stats;
         };
@@ -68,14 +60,19 @@ namespace tetramesh::refine
         result<refine_statistics> refinement::run()
         {
             if ( auto r = prepare(); !r ) return r.error();
-            m_steps.queue_constraints();
+            m_steps.queue().push_all_constraints();
             for_each_tetrahedron(
                 [ & ]( index_t t )
                 {
-                    m_steps.tetrahedra().push_back( { t, m_mesh.tr.tet( t ).v } );
+                    m_steps.queue().push( queued_tetrahedron{ t, m_mesh.tr.tet( t ).v } );
                 } );
             if ( auto r = drain(); !r ) return r.error();
-            if ( !m_stats.budget_exhausted ) m_stats.protected_insertions = refine_near_protection();
+            if ( !m_stats.budget_exhausted )
+            {
+                const auto inserted = protection_pass( m_state, m_steps, m_runner ).run();
+                if ( !inserted ) return inserted.error();
+                m_stats.protected_insertions = *inserted;
+            }
             if ( m_stats.protected_insertions > 0 )
             {
                 // The points can leave tetrahedra above the size.
@@ -83,9 +80,10 @@ namespace tetramesh::refine
                 for_each_tetrahedron(
                     [ & ]( index_t t )
                     {
-                        if ( m_state.too_large( t ) ) m_steps.tetrahedra().push_back( { t, m_mesh.tr.tet( t ).v } );
+                        if ( m_state.too_large( t ) )
+                            m_steps.queue().push( queued_tetrahedron{ t, m_mesh.tr.tet( t ).v } );
                     } );
-                m_stats.size_after_protection_pass = m_steps.tetrahedra().size();
+                m_stats.size_after_protection_pass = m_steps.queue().tetrahedron_count();
                 if ( auto r = drain(); !r ) return r.error();
             }
             return finish();
@@ -99,7 +97,7 @@ namespace tetramesh::refine
             for ( index_t t = 0; t < m_mesh.tr.slot_count(); ++t )
                 if ( m_mesh.tr.alive( t ) && !m_mesh.tr.is_ghost( t ) ) all.push_back( t );
             m_steps.restore_delaunay( all );
-            m_steps.clear_queues();
+            m_steps.queue().clear();
             m_state.init_limits( m_triangles );
             m_stats.point_budget =
                 m_state.options.max_points != 0 ? m_state.options.max_points : default_point_budget( m_state );
@@ -109,88 +107,17 @@ namespace tetramesh::refine
 
         result<void> refinement::drain()
         {
-            while ( true )
+            while ( !m_constraints.empty() || !m_tetrahedra.empty() )
             {
-                const bool tetrahedra_left =
-                    !m_steps.tetrahedra().empty() || !m_rounds.sequential().empty() || m_rounds.holding();
                 if ( m_steps.budget_left() == 0 )
                 {
-                    m_stats.budget_exhausted = m_steps.constraints_queued() || tetrahedra_left;
-                    return {};
+                    m_stats.budget_exhausted = true;
+                    break;
                 }
-                result<void> done;
-                if ( m_steps.constraints_queued() )
-                {
-                    done = m_steps.split_next_constraint();
-                }
-                else if ( !tetrahedra_left )
-                {
-                    return {};
-                }
-                else if ( const auto q = next_sequential() )
-                {
-                    if ( m_state.is_current( *q ) && !m_steps.skipped( q->v ) && m_state.is_bad( q->id ) )
-                        done = m_steps.refine_tetrahedron( q->id );
-                }
-                else
-                {
-                    done = m_rounds.run();
-                }
-                if ( !done ) return done;
+                auto r = m_constraints.empty() ? m_tetrahedra.advance() : m_constraints.advance();
+                if ( !r ) return r;
             }
-        }
-
-        std::optional<queued_tetrahedron> refinement::next_sequential()
-        {
-            const bool round_worthwhile = m_rounds.worthwhile();
-            if ( !round_worthwhile ) m_rounds.release_held();
-            auto& queue = m_rounds.sequential().empty() ? m_steps.tetrahedra() : m_rounds.sequential();
-            if ( &queue == &m_steps.tetrahedra() && round_worthwhile ) return std::nullopt;
-            const queued_tetrahedron q = queue.front();
-            queue.pop_front();
-            return q;
-        }
-
-        std::size_t refinement::refine_near_protection()
-        {
-            const protection_regions& protection = m_state.protection;
-            if ( protection.empty() ) return 0;
-            std::size_t inserted = 0;
-            std::unordered_map<index_t, double> inherited_r2;
-            std::deque<queued_tetrahedron>& created = m_steps.tetrahedra();
-            std::deque<queued_tetrahedron> work;
-            created.clear();
-            for_each_tetrahedron(
-                [ & ]( index_t t )
-                {
-                    work.push_back( { t, m_mesh.tr.tet( t ).v } );
-                } );
-            while ( !work.empty() && m_steps.budget_left() > 0 )
-            {
-                const queued_tetrahedron q = work.front();
-                work.pop_front();
-                if ( !m_state.is_current( q ) || m_state.too_large( q.id ) || !m_state.is_bad( q.id ) ) continue;
-                double r2 = 0;
-                for ( const index_t v : q.v )
-                {
-                    r2 = std::max( r2, protection.largest_r2( m_mesh.position( v ) ) );
-                    if ( const auto it = inherited_r2.find( v ); it != inherited_r2.end() )
-                        r2 = std::max( r2, it->second );
-                }
-                if ( !( r2 > 0 ) ) continue; // not near a region
-                const vec center = m_state.circumcenter( q.v );
-                if ( protection.contains( center ) ) continue;
-                const vec d = sub( center, m_mesh.position( q.v[ 0 ] ) );
-                if ( dot( d, d ) < guard_radius_ratio * guard_radius_ratio * r2 ) continue;
-                const index_t p = m_steps.insert_unhindered( center, q.id );
-                if ( p == invalid_index ) continue;
-                ++inserted;
-                inherited_r2.emplace( p, r2 );
-                work.insert( work.end(), created.begin(), created.end() );
-                created.clear();
-            }
-            m_steps.clear_queues();
-            return inserted;
+            return {};
         }
 
         refine_statistics refinement::finish()
@@ -205,11 +132,11 @@ namespace tetramesh::refine
             m_stats.protected_skips = steps.protected_skips;
             m_stats.longest_edge_splits = steps.longest_edge_splits;
 
-            const refinement_rounds::statistics& rounds = m_rounds.counts();
+            const region_runner::statistics& rounds = m_runner.counts();
             m_stats.parallel_rounds = rounds.rounds;
             m_stats.round_insertions = rounds.insertions;
             m_stats.round_boundary_points = rounds.boundary_points;
-            m_stats.round_deferred = rounds.deferred;
+            m_stats.round_deferred = m_tetrahedra.deferred();
 
             const protection_regions& protection = m_state.protection;
             m_stats.feature_floor = m_state.floor.global();

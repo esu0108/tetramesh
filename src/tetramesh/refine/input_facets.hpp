@@ -3,19 +3,22 @@
 // is stored relative to one of its triangles.
 
 #include "tetramesh/geometry/point_store.hpp"
-#include "tetramesh/refine/constraints.hpp"
+#include "tetramesh/editing/constraints.hpp"
 #include "tetramesh/refine/feature_size.hpp"
-#include "tetramesh/refine/triangle_chart.hpp"
+#include "tetramesh/editing/triangle_chart.hpp"
 #include "tetramesh/refine/geometry.hpp"
 
 #include <array>
+#include <cstdint>
 #include <span>
 #include <unordered_map>
 #include <vector>
 
 namespace tetramesh::refine
 {
-    /// A + t (B - A) + s (C - A) in the input triangle ABC.
+    using namespace editing;
+
+    /// The point A + t (B - A) + s (C - A) in the input triangle ABC.
     struct facet_position
     {
         std::array<index_t, 3> triangle;
@@ -31,10 +34,10 @@ namespace tetramesh::refine
         input_facets( const geometry::point_store& store, std::span<const index_t> triangles,
                       std::span<const index_t> triangle_facets, const feature_field& field );
 
-        /// Some facet has several triangles.
+        /// Whether some facet has several triangles.
         [[nodiscard]] bool grouped() const noexcept { return m_grouped; }
 
-        /// The segment is a side of the facet.
+        /// Whether the segment is a side of the facet.
         [[nodiscard]] bool borders( index_t facet, const input_segment& segment ) const;
 
         /// The projection of x, in the triangle of the facet that contains it or is

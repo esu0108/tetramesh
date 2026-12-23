@@ -29,6 +29,7 @@ add_library(tetramesh STATIC
     src/tetramesh/delaunay/sos.cpp
     src/tetramesh/delaunay/triangulation.cpp
     src/tetramesh/delaunay/triangulation_replace.cpp
+    src/tetramesh/delaunay/triangulation_star.cpp
     src/tetramesh/delaunay/triangulation_cavity.cpp
     src/tetramesh/delaunay/triangulation_build.cpp
     src/tetramesh/delaunay/validate.cpp
@@ -73,28 +74,37 @@ add_library(tetramesh STATIC
     src/tetramesh/surface/mark_volume.cpp
     src/tetramesh/surface/split_surface.cpp
     src/tetramesh/surface/triangle_conflict.cpp
-    src/tetramesh/refine/refiner.cpp
+    src/tetramesh/editing/constraint_table.cpp
+    src/tetramesh/editing/working_mesh.cpp
+    src/tetramesh/refine/candidate_rounds.cpp
+    src/tetramesh/refine/constrained_editor.cpp
+    src/tetramesh/refine/constraint_splitter.cpp
+    src/tetramesh/refine/constraint_steps.cpp
+    src/tetramesh/refine/encroachment.cpp
+    src/tetramesh/refine/feature_size.cpp
+    src/tetramesh/refine/given_up.cpp
+    src/tetramesh/refine/input_facets.cpp
+    src/tetramesh/refine/point_budget.cpp
+    src/tetramesh/refine/point_inserter.cpp
+    src/tetramesh/refine/protection.cpp
+    src/tetramesh/refine/protection_pass.cpp
     src/tetramesh/refine/refinement_state.cpp
     src/tetramesh/refine/refinement_steps.cpp
-    src/tetramesh/refine/refinement_rounds.cpp
-    src/tetramesh/refine/encroachment.cpp
-    src/tetramesh/refine/input_facets.cpp
+    src/tetramesh/refine/refiner.cpp
+    src/tetramesh/refine/region_runner.cpp
     src/tetramesh/refine/split_floor.cpp
-    src/tetramesh/refine/point_budget.cpp
-    src/tetramesh/refine/feature_size.cpp
-    src/tetramesh/refine/protection.cpp
-    src/tetramesh/refine/working_mesh.cpp
-    src/tetramesh/refine/constraint_table.cpp
-    src/tetramesh/refine/constrained_editor.cpp
-    src/tetramesh/refine/coarsener.cpp
-    src/tetramesh/refine/splitter.cpp
+    src/tetramesh/refine/tetrahedron_refiner.cpp
+    src/tetramesh/refine/tetrahedron_steps.cpp
+    src/tetramesh/refine/work_queue.cpp
+    src/tetramesh/optimize/flipper.cpp
+    src/tetramesh/optimize/improvement_context.cpp
+    src/tetramesh/optimize/inserter.cpp
+    src/tetramesh/optimize/optimizer.cpp
+    src/tetramesh/optimize/quality_limits.cpp
+    src/tetramesh/optimize/smoother.cpp
+    src/tetramesh/adapt/coarsener.cpp
+    src/tetramesh/adapt/splitter.cpp
     src/tetramesh/metric.cpp
-    src/tetramesh/refine/quality_limits.cpp
-    src/tetramesh/refine/optimizer.cpp
-    src/tetramesh/refine/optimizer_rounds.cpp
-    src/tetramesh/refine/optimizer_flips.cpp
-    src/tetramesh/refine/optimizer_insert.cpp
-    src/tetramesh/refine/optimizer_smooth.cpp
     src/tetramesh/validation/mesh_validation.cpp
     src/tetramesh/support/parallel.cpp
 )

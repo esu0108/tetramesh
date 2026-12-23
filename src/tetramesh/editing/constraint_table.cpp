@@ -1,0 +1,72 @@
+#include "tetramesh/editing/constraint_table.hpp"
+
+#include <cstdint>
+
+namespace tetramesh::editing
+{
+    void constraint_changes::apply_to( working_mesh& mesh ) const
+    {
+        constraint_table shared( mesh );
+        for ( const auto& [ f, facet ] : faces )
+        {
+            if ( facet == invalid_index )
+                shared.erase_face( f );
+            else
+                shared.set_face( f, facet );
+        }
+        for ( const auto& [ k, segment ] : edges )
+        {
+            if ( segment == removed_segment )
+                shared.erase_edge( k );
+            else
+                shared.set_edge( k, segment );
+        }
+    }
+
+    const index_t* constraint_table::find_face( const triple& f ) const
+    {
+        if ( is_interior( f[ 0 ] ) || is_interior( f[ 1 ] ) || is_interior( f[ 2 ] ) ) return nullptr;
+        if ( m_changes != nullptr )
+            if ( const auto it = m_changes->faces.find( f ); it != m_changes->faces.end() )
+                return it->second == invalid_index ? nullptr : &it->second;
+        const auto it = m_mesh.faces.find( f );
+        return it == m_mesh.faces.end() ? nullptr : &it->second;
+    }
+
+    const input_segment* constraint_table::find_edge( std::uint64_t k ) const
+    {
+        const auto [ u, v ] = edge_vertices( k );
+        if ( is_interior( u ) || is_interior( v ) ) return nullptr;
+        if ( m_changes != nullptr )
+            if ( const auto it = m_changes->edges.find( k ); it != m_changes->edges.end() )
+                return it->second == constraint_changes::removed_segment ? nullptr : &it->second;
+        const auto it = m_mesh.edges.find( k );
+        return it == m_mesh.edges.end() ? nullptr : &it->second;
+    }
+
+    void constraint_table::set_face( const triple& f, index_t facet )
+    {
+        ( m_changes != nullptr ? m_changes->faces : m_mesh.faces )[ f ] = facet;
+    }
+
+    void constraint_table::erase_face( const triple& f )
+    {
+        if ( m_changes != nullptr )
+            m_changes->faces[ f ] = invalid_index;
+        else
+            m_mesh.faces.erase( f );
+    }
+
+    void constraint_table::set_edge( std::uint64_t k, const input_segment& segment )
+    {
+        ( m_changes != nullptr ? m_changes->edges : m_mesh.edges )[ k ] = segment;
+    }
+
+    void constraint_table::erase_edge( std::uint64_t k )
+    {
+        if ( m_changes != nullptr )
+            m_changes->edges[ k ] = constraint_changes::removed_segment;
+        else
+            m_mesh.edges.erase( k );
+    }
+} // namespace tetramesh::editing

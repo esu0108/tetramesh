@@ -1,5 +1,6 @@
 #include "tetramesh/refine/protection.hpp"
 
+#include "tetramesh/support/parallel.hpp"
 #include "tetramesh/support/union_find.hpp"
 #include "tetramesh/surface/coplanar.hpp"
 
@@ -236,23 +237,41 @@ namespace tetramesh::refine
         }
 
         // Per input segment. Ordered, because it gives the order of the output.
-        std::map<std::uint64_t, double> meshed_wedges( const working_mesh& mesh )
+        std::map<std::uint64_t, double> meshed_wedges( const working_mesh& mesh, unsigned threads )
         {
-            std::map<std::uint64_t, double> wedges;
-            for ( const auto& [ k, segment ] : mesh.edges )
+            struct wedge
             {
-                const auto [ u, v ] = edge_vertices( k );
-                const double angle = smallest_meshed_wedge( mesh, u, v );
-                if ( angle <= 0 ) continue;
-                const auto [ it, fresh ] = wedges.emplace( edge_key( segment[ 0 ], segment[ 1 ] ), angle );
-                if ( !fresh ) it->second = std::min( it->second, angle );
+                std::uint64_t edge;
+                std::uint64_t segment;
+                double angle;
+            };
+            std::vector<wedge> parts;
+            parts.reserve( mesh.edges.size() );
+            for ( const auto& [ k, segment ] : mesh.edges )
+                parts.push_back( { k, edge_key( segment[ 0 ], segment[ 1 ] ), 0 } );
+            support::parallel_for( parts.size(), 1024, threads,
+                                   [ & ]( std::size_t begin, std::size_t end )
+                                   {
+                                       for ( wedge& w : std::span( parts ).subspan( begin, end - begin ) )
+                                       {
+                                           const auto [ u, v ] = edge_vertices( w.edge );
+                                           w.angle = smallest_meshed_wedge( mesh, u, v );
+                                       }
+                                   } );
+            std::map<std::uint64_t, double> wedges;
+            for ( const wedge& w : parts )
+            {
+                if ( w.angle <= 0 ) continue;
+                const auto [ it, fresh ] = wedges.emplace( w.segment, w.angle );
+                if ( !fresh ) it->second = std::min( it->second, w.angle );
             }
             return wedges;
         }
     } // namespace
 
     protection_regions protection_regions::build( const working_mesh& mesh, std::span<const index_t> triangles,
-                                                  std::span<const index_t> facets, std::span<const index_t> segments )
+                                                  std::span<const index_t> facets, std::span<const index_t> segments,
+                                                  unsigned threads )
     {
         std::unordered_set<std::uint64_t> inner_edges;
         if ( !facets.empty() ) inner_edges = tetramesh::surface::inner_edges( triangles, facets );
@@ -270,7 +289,7 @@ namespace tetramesh::refine
             if ( acute && std::isfinite( shortest_edge ) ) out.add_ball( v, mesh.position( v ), shortest_edge );
         }
         const std::unordered_map<std::uint64_t, double> widths = input.widths();
-        for ( const auto& [ key, angle ] : meshed_wedges( mesh ) )
+        for ( const auto& [ key, angle ] : meshed_wedges( mesh, threads ) )
         {
             if ( !( angle * 180.0 / std::numbers::pi < acute_dihedral_deg ) ) continue;
             const auto width = widths.find( key );

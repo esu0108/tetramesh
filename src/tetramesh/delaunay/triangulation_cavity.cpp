@@ -60,8 +60,9 @@ namespace tetramesh::delaunay
         neighbor_state classify( index_t x, std::size_t i, index_t nb );
         bool retry_waiting( bool& progress );
         bool shrink();
-        void find_enclosed( const std::vector<index_t>& live, std::vector<index_t>& drop );
-        bool find_unseen( const std::vector<index_t>& live, std::vector<index_t>& drop );
+        void collect_members();
+        void find_enclosed( std::vector<index_t>& drop );
+        bool find_unseen( std::vector<index_t>& drop );
         void collect_boundary();
 
         [[nodiscard]] index_t neighbor( index_t t, std::size_t i ) const { return m_tr.m_tets[ t ].neighbor( i ); }
@@ -128,6 +129,13 @@ namespace tetramesh::delaunay
             return false;
         }
 
+        // A tetrahedron of the cavity, and which of its neighbors are in it too.
+        struct member
+        {
+            index_t t;
+            std::array<bool, 4> joined;
+        };
+
         const triangulation& m_tr;
         const geometry::point_store& m_store;
         index_t m_p;
@@ -143,6 +151,8 @@ namespace tetramesh::delaunay
         mark_set& m_on_boundary;
         index_t m_containing = invalid_index; ///< where the walk ended
         std::vector<index_t> m_stack;
+        std::vector<member> m_members;
+        std::vector<std::uint64_t> m_boundary_edges;
         std::vector<tet_face> m_waiting;
         std::vector<std::uint64_t> m_removed_edges;
         std::vector<triple> m_removed_faces;
@@ -314,79 +324,104 @@ namespace tetramesh::delaunay
     // 4. Removes tetrahedra until p sees every boundary face and no vertex is enclosed.
     bool triangulation::cavity_search::shrink()
     {
+        std::vector<index_t> drop;
         for ( bool changed = true; changed; )
         {
             changed = false;
-            const std::vector<index_t> live = m_in.live();
-            std::vector<index_t> drop;
-            find_enclosed( live, drop );
-            if ( !find_unseen( live, drop ) ) return false;
-            for ( index_t x : drop ) changed = m_in.erase( x ) != 0 || changed;
+            collect_members();
+            drop.clear();
+            find_enclosed( drop );
+            if ( !find_unseen( drop ) ) return false;
+            for ( index_t x : drop ) changed = m_in.erase( x ) || changed;
         }
         return true;
     }
 
+    void triangulation::cavity_search::collect_members()
+    {
+        m_members.clear();
+        for ( index_t x : m_in.items )
+        {
+            if ( !m_in.count( x ) ) continue;
+            member m{ x, {} };
+            for ( std::size_t i = 0; i < 4; ++i ) m.joined[ i ] = m_in.count( neighbor( x, i ) );
+            m_members.push_back( m );
+        }
+    }
+
     // Tetrahedra with a vertex, constraint edge or constraint face inside the cavity.
-    void triangulation::cavity_search::find_enclosed( const std::vector<index_t>& live, std::vector<index_t>& drop )
+    void triangulation::cavity_search::find_enclosed( std::vector<index_t>& drop )
     {
         m_on_boundary.reset();
-        std::vector<std::uint64_t> boundary_edges;
-        for ( index_t x : live )
-        {
+        for ( const auto& [ x, joined ] : m_members )
             for ( std::size_t i = 0; i < 4; ++i )
-            {
-                if ( m_in.count( neighbor( x, i ) ) ) continue;
-                const triple f = face( x, i );
-                for ( index_t w : f ) m_on_boundary.insert( w );
-                if ( !m_is_constraint_edge ) continue;
-                for ( std::size_t e = 0; e < 3; ++e )
-                    boundary_edges.push_back( edge_key( f[ e ], f[ ( e + 1 ) % 3 ] ) );
-            }
-        }
-        std::sort( boundary_edges.begin(), boundary_edges.end() );
+                if ( !joined[ i ] )
+                    for ( index_t w : face( x, i ) ) m_on_boundary.add( w );
 
-        // A constraint face with the cavity on both sides.
-        const auto encloses_face = [ & ]( index_t x )
+        // Sorted once needed.
+        m_boundary_edges.clear();
+        const auto on_boundary = [ & ]( std::uint64_t edge )
         {
-            for ( std::size_t i = 0; i < 4 && !m_tr.is_ghost( x ); ++i )
+            if ( m_boundary_edges.empty() )
             {
-                if ( !m_in.count( neighbor( x, i ) ) ) continue;
-                const triple f = face( x, i );
+                for ( const auto& [ x, joined ] : m_members )
+                    for ( std::size_t i = 0; i < 4; ++i )
+                    {
+                        if ( joined[ i ] ) continue;
+                        const triple f = face( x, i );
+                        for ( std::size_t e = 0; e < 3; ++e )
+                            if ( f[ e ] < f[ ( e + 1 ) % 3 ] )
+                                m_boundary_edges.push_back( edge_key( f[ e ], f[ ( e + 1 ) % 3 ] ) );
+                    }
+                std::sort( m_boundary_edges.begin(), m_boundary_edges.end() );
+            }
+            return std::binary_search( m_boundary_edges.begin(), m_boundary_edges.end(), edge );
+        };
+        // A constraint face with the cavity on both sides.
+        const auto encloses_face = [ & ]( const member& m )
+        {
+            for ( std::size_t i = 0; i < 4 && !m_tr.is_ghost( m.t ); ++i )
+            {
+                if ( !m.joined[ i ] ) continue;
+                const triple f = face( m.t, i );
                 if ( !is_infinite( f ) && m_is_constraint( f ) && !is_removed( f ) ) return true;
             }
             return false;
         };
-        const auto encloses_edge = [ & ]( const std::array<index_t, 4>& v )
+        const auto encloses_edge = [ & ]( const member& m )
         {
+            const auto& v = m_tr.m_tets[ m.t ].v;
             for ( std::size_t i = 0; i < 4; ++i )
                 for ( std::size_t j = i + 1; j < 4; ++j )
-                    // The cheap test first.
+                {
+                    // The faces at the edge are opposite the other two vertices.
+                    const std::size_t k = first_other( i, j );
+                    if ( !m.joined[ k ] || !m.joined[ 6 - i - j - k ] ) continue;
                     if ( v[ i ] != infinite_vertex && v[ j ] != infinite_vertex &&
-                         m_is_constraint_edge( v[ i ], v[ j ] ) &&
-                         !std::binary_search( boundary_edges.begin(), boundary_edges.end(),
-                                              edge_key( v[ i ], v[ j ] ) ) )
+                         m_is_constraint_edge( v[ i ], v[ j ] ) && !on_boundary( edge_key( v[ i ], v[ j ] ) ) )
                         return true;
+                }
             return false;
         };
-        for ( index_t x : live )
+        for ( const member& m : m_members )
         {
-            if ( m_must.count( x ) ) continue;
-            const auto& v = m_tr.m_tets[ x ].v;
+            if ( m_must.count( m.t ) ) continue;
+            const auto& v = m_tr.m_tets[ m.t ].v;
             const bool encloses_vertex = !m_on_boundary.count( v[ 0 ] ) || !m_on_boundary.count( v[ 1 ] ) ||
                                          !m_on_boundary.count( v[ 2 ] ) || !m_on_boundary.count( v[ 3 ] );
-            if ( encloses_vertex || encloses_face( x ) || ( m_is_constraint_edge && encloses_edge( v ) ) )
-                drop.push_back( x );
+            if ( encloses_vertex || encloses_face( m ) || ( m_is_constraint_edge && encloses_edge( m ) ) )
+                drop.push_back( m.t );
         }
     }
 
     // Tetrahedra with a boundary face that p does not see.
-    bool triangulation::cavity_search::find_unseen( const std::vector<index_t>& live, std::vector<index_t>& drop )
+    bool triangulation::cavity_search::find_unseen( std::vector<index_t>& drop )
     {
-        for ( index_t x : live )
+        for ( const auto& [ x, joined ] : m_members )
         {
             for ( std::size_t i = 0; i < 4; ++i )
             {
-                if ( m_in.count( neighbor( x, i ) ) ) continue;
+                if ( joined[ i ] ) continue;
                 const triple f = face( x, i );
                 // The new ghost is checked by replace_tetrahedra().
                 if ( is_infinite( f ) || side( f ) == sign::positive ) continue;
@@ -402,15 +437,28 @@ namespace tetramesh::delaunay
 
     void triangulation::cavity_search::collect_boundary()
     {
-        m_out.tets = m_in.live();
-        std::sort( m_out.tets.begin(), m_out.tets.end() );
-        for ( index_t x : m_out.tets )
+        std::sort( m_members.begin(), m_members.end(),
+                   []( const member& a, const member& b )
+                   {
+                       return a.t < b.t;
+                   } );
+        m_out.tets.reserve( m_members.size() );
+        m_out.boundary.reserve( 2 * m_members.size() + 2 );
+        for ( const auto& [ x, joined ] : m_members )
+        {
+            m_out.tets.push_back( x );
             for ( std::size_t i = 0; i < 4; ++i )
-                if ( !m_in.count( neighbor( x, i ) ) ) m_out.boundary.push_back( { face( x, i ), x } );
+            {
+                if ( joined[ i ] ) continue;
+                const index_t nb = neighbor( x, i );
+                const triple f = face( x, i );
+                const bool settled = !m_in.was_erased( nb ) && !m_tr.is_ghost( nb ) && !m_is_constraint( f );
+                m_out.boundary.push_back( { f, x, settled } );
+            }
+        }
     }
 
-    result<std::vector<index_t>> triangulation::commit_cavity( index_t p, const cavity& c,
-                                                               std::vector<index_t>* parents, region_context* region )
+    result<std::vector<index_t>> triangulation::commit_cavity( index_t p, const cavity& c, region_context* region )
     {
         if ( c.blocked || c.foreign ) return error{ error_code::invalid_input, "commit_cavity: blocked cavity" };
         std::vector<std::array<index_t, 4>> new_tets;
@@ -429,31 +477,18 @@ namespace tetramesh::delaunay
             new_tets.push_back( v );
         }
         std::vector<index_t> created;
-        auto r = replace_tetrahedra( c.tets, new_tets, &created, region );
+        const bool has_ghosts = std::any_of( c.tets.begin(), c.tets.end(),
+                                             [ & ]( index_t t )
+                                             {
+                                                 return is_ghost( t );
+                                             } );
+        auto r = has_ghosts ? replace_tetrahedra( c.tets, new_tets, &created, region )
+                            : replace_by_star( p, c, new_tets, created, region );
         if ( !r ) return r.error();
-        if ( parents != nullptr )
-        {
-            parents->clear();
-            for ( const auto& b : c.boundary ) parents->push_back( b.owner );
-        }
         if ( m_vertex_of_point.size() <= p )
             m_vertex_of_point.resize( static_cast<std::size_t>( p ) + 1, invalid_index );
         m_vertex_of_point[ p ] = p;
-        if ( region != nullptr )
-        {
-            ++region->inserted;
-            return created;
-        }
-        m_cavity_vertices.clear();
-        for ( const auto& b : c.boundary )
-            for ( index_t v : b.face )
-                if ( v != infinite_vertex ) m_cavity_vertices.push_back( v );
-        std::sort( m_cavity_vertices.begin(), m_cavity_vertices.end() );
-        m_cavity_vertices.erase( std::unique( m_cavity_vertices.begin(), m_cavity_vertices.end() ),
-                                 m_cavity_vertices.end() );
-        m_cavity_vertices_valid = true;
-        m_last_inserted = p;
-        ++m_stats.inserted_points;
+        ++( region != nullptr ? region->inserted : m_stats.inserted_points );
         return created;
     }
 

@@ -5,7 +5,7 @@
 #include <tetramesh/generate.hpp>
 
 #include "tetramesh/delaunay/triangulation.hpp"
-#include "tetramesh/refine/constraints.hpp"
+#include "tetramesh/editing/constraints.hpp"
 
 #include <cstdint>
 #include <limits>
@@ -29,6 +29,6 @@ namespace tetramesh::detail
     /// invalid_input (bad seeds; an input triangle that borders no meshed space),
     /// internal_error.
     [[nodiscard]] result<space_classification> classify_spaces( const delaunay::triangulation& tr,
-                                                                const refine::face_map& constraint_faces,
+                                                                const editing::face_map& constraint_faces,
                                                                 std::span<const region_seed> seeds, bool plc );
 } // namespace tetramesh::detail

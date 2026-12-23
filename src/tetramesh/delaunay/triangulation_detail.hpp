@@ -66,6 +66,11 @@ namespace tetramesh::delaunay
                 ++used;
                 return true;
             }
+            [[nodiscard]] bool was_erased( index_t x ) const
+            {
+                const std::size_t h = slot_of( x );
+                return live( h ) && ( table[ h ].tag & erased_bit ) != 0;
+            }
             bool insert( index_t x )
             {
                 if ( 2 * ( used + 1 ) > table.size() ) grow();
@@ -97,20 +102,14 @@ namespace tetramesh::delaunay
                 for ( std::size_t k = 0; k < old.size(); ++k )
                     if ( ( old[ k ].tag & ~erased_bit ) == epoch ) table[ slot_of( old[ k ].key ) ] = old[ k ];
             }
-            [[nodiscard]] std::vector<index_t> live() const
-            {
-                std::vector<index_t> out;
-                for ( index_t x : items )
-                    if ( count( x ) ) out.push_back( x );
-                return out;
-            }
         };
 
         struct query_scratch
         {
             mark_set must, in, vertices, star;
             std::vector<index_t> edge_walk;
-            std::vector<std::int32_t> replace_table;
+            std::vector<std::int32_t> replace_table, star_partner;
+            std::vector<index_t> star_outer;
         };
 
         inline query_scratch& scratch()
@@ -143,6 +142,12 @@ namespace tetramesh::delaunay
             std::size_t i = 0;
             while ( i == a || i == b ) ++i;
             return i;
+        }
+
+        inline error out_of_slots( bool in_round )
+        {
+            return { error_code::unsupported_geometry, in_round ? "replace_tetrahedra: the region's slots are used up"
+                                                                : "too many tetrahedra for 32-bit indices" };
         }
 
         struct capacity_exceeded

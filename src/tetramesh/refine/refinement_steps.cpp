@@ -17,7 +17,10 @@ namespace tetramesh::refine
     result<void> refinement_steps::split_constraints()
     {
         while ( queue().constraint_count() > 0 )
+        {
+            m_context.state.options.progress.check();
             if ( auto r = split_next_constraint(); !r ) return r;
+        }
         return {};
     }
 

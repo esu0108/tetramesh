@@ -6,7 +6,6 @@
 #include "tetramesh/delaunay/validate.hpp"
 #include "tetramesh/geometry/point_store.hpp"
 #include "tetramesh/mesh_output.hpp"
-#include "tetramesh/internal_options.hpp"
 #include "tetramesh/support/mesh_keys.hpp"
 #include "tetramesh/surface/coplanar.hpp"
 
@@ -276,36 +275,12 @@ namespace tetramesh::remesh
         return size;
     }
 
-    result<improvement> improve( domain_state& ds, const std::optional<optimize::optimize_options>& optimize,
-                                 const std::optional<optimize::optimize_options>& repair )
+    support::run_monitor::stages stages( progress_stage stage, const optimization_options& optimization )
     {
-        editing::working_mesh mesh = ds.mesh();
-        improvement out;
-        if ( optimize )
-        {
-            auto r = optimize::optimize( mesh, *optimize );
-            if ( !r ) return r.error();
-            out.optimization = *r;
-        }
-        if ( repair )
-        {
-            const auto r = optimize::optimize( mesh, *repair );
-            if ( !r ) return r.error();
-            out.inverted_before_repair = r->inverted_before;
-            out.repair_points = r->repair_insertions;
-        }
-        return out;
-    }
-
-    result<improvement> improve( domain_state& ds, const optimization_options& optimization,
-                                 double max_radius_edge_ratio, const editing::target_measure& target, unsigned threads,
-                                 bool repair_rounding )
-    {
-        std::optional<optimize::optimize_options> optimize, repair;
-        if ( optimization.enabled )
-            optimize = detail::optimizer_options( optimization, max_radius_edge_ratio, target, threads );
-        if ( repair_rounding ) repair = detail::repair_options( optimization, max_radius_edge_ratio, target, threads );
-        return improve( ds, optimize, repair );
+        return { { progress_stage::input_validation, 0.1 },
+                 { stage, 0.6 },
+                 { progress_stage::optimization, optimization.enabled ? 0.15 : 0.0 },
+                 { progress_stage::output, 0.15 } };
     }
 
     void add( coarsening_statistics& total, const coarsening_statistics& pass )
@@ -324,7 +299,7 @@ namespace tetramesh::remesh
     result<adapt_result<generate_statistics>> finish( domain_state& ds, const tet_mesh& mesh,
                                                       const surface_mesh_view& input, const tet_locator& locator,
                                                       unsigned threads, const std::string& who,
-                                                      const improvement& improved )
+                                                      const detail::improvement& improved )
     {
         const auto output_error = [ & ]( const std::string& what )
         {
@@ -353,8 +328,7 @@ namespace tetramesh::remesh
             out.surface_triangle_groups = mesh.surface_triangle_groups;
             out.input_triangle_groups = mesh.input_triangle_groups;
         }
-        detail::store_optimization_results( built->statistics, improved.optimization, improved.inverted_before_repair,
-                                            improved.repair_points );
+        detail::store_optimization_results( built->statistics, improved );
         std::vector<index_t> parents = parents_of( out, locator );
         // Free the memory before the check of the output.
         const bool uncovered = ds.uncovered;

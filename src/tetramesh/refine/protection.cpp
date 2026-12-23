@@ -12,6 +12,7 @@
 #include <limits>
 #include <map>
 #include <numbers>
+#include <optional>
 #include <span>
 #include <unordered_map>
 #include <unordered_set>
@@ -24,6 +25,7 @@ namespace tetramesh::refine
     {
         constexpr double infinity = std::numeric_limits<double>::infinity();
         constexpr double acute_angle = protection_regions::acute_angle_deg * std::numbers::pi / 180.0;
+        constexpr double narrow_angle = protection_regions::narrow_angle_deg * std::numbers::pi / 180.0;
 
         double angle_between( const vec& a, const vec& b )
         {
@@ -72,13 +74,23 @@ namespace tetramesh::refine
             return std::isfinite( smallest ) ? smallest : 0;
         }
 
-        // Finds the acute input vertices.
-        class input_angles
+        // Finds what makes the input hard to refine: acute vertices, and triangles and edges
+        // with little room beside them.
+        class input_shape
         {
         public:
-            input_angles( const working_mesh& mesh, std::span<const index_t> triangles )
-                : m_mesh( mesh ), m_triangles( triangles ), m_vertices( mesh.tr.store().input_count() )
+            // inner_edges: the edges inside of a facet of several triangles. segments: the
+            // given ones.
+            input_shape( const working_mesh& mesh, std::span<const index_t> triangles,
+                         std::unordered_set<std::uint64_t> inner_edges, std::span<const index_t> segments )
+                : m_mesh( mesh ), m_triangles( triangles ), m_inner_edges( std::move( inner_edges ) ),
+                  m_vertices( mesh.tr.store().input_count() )
             {
+                if ( m_inner_edges.empty() )
+                    measure_triangles();
+                else
+                    measure_facets();
+                measure_segments( segments );
             }
 
             struct vertex
@@ -88,23 +100,14 @@ namespace tetramesh::refine
             };
             [[nodiscard]] const std::vector<vertex>& vertices() const { return m_vertices; }
 
-            // Each triangle is a facet.
-            void measure_triangles();
-            // Facets of several triangles: the angle of a facet at a vertex is the sum of
-            // those of its triangles.
-            void measure_facets( const std::unordered_set<std::uint64_t>& inner_edges );
-            // The angles of the given segments with each other, with edges and with
-            // triangles.
-            void measure_segments( std::span<const index_t> segments );
             // Per input edge: the distance of the farthest opposite vertex of its
             // triangles.
             [[nodiscard]] std::unordered_map<std::uint64_t, double> widths() const;
             // The radii for the long edges of narrow triangles. New points on two of these
             // edges are as close as the triangle is narrow, and the mesh around them would
-            // become as fine as that. A triangle in a larger facet is not narrow.
+            // become as fine as that.
             [[nodiscard]] std::map<std::uint64_t, double>
-            narrow_triangles( const std::unordered_set<std::uint64_t>& inner_edges,
-                              const sizing::size_evaluator* size ) const;
+            narrow_triangle_radii( const sizing::size_evaluator* size ) const;
 
         private:
             // Triangle t at its vertex k, with the edges ab and ac.
@@ -137,6 +140,21 @@ namespace tetramesh::refine
             {
                 m_vertices[ a ].shortest_edge = std::min( m_vertices[ a ].shortest_edge, edge_length );
             }
+            [[nodiscard]] bool is_inner( index_t a, index_t b ) const
+            {
+                return m_inner_edges.count( edge_key( a, b ) ) != 0;
+            }
+            // The width of the triangle if it is narrow and has a small angle at this corner.
+            [[nodiscard]] std::optional<double> narrow_width( const corner& c,
+                                                              const sizing::size_evaluator* size ) const;
+
+            // Each triangle is a facet.
+            void measure_triangles();
+            // The angle of a facet at a vertex is the sum of those of its triangles.
+            void measure_facets();
+            // The angles of the given segments with each other, with edges and with
+            // triangles.
+            void measure_segments( std::span<const index_t> segments );
             // What meets at an end of given segments.
             struct segment_end
             {
@@ -147,10 +165,11 @@ namespace tetramesh::refine
 
             const working_mesh& m_mesh;
             std::span<const index_t> m_triangles;
+            std::unordered_set<std::uint64_t> m_inner_edges;
             std::vector<vertex> m_vertices;
         };
 
-        void input_angles::measure_triangles()
+        void input_shape::measure_triangles()
         {
             for_each_corner(
                 [ & ]( std::size_t, const corner& c )
@@ -161,7 +180,7 @@ namespace tetramesh::refine
                 } );
         }
 
-        void input_angles::measure_facets( const std::unordered_set<std::uint64_t>& inner_edges )
+        void input_shape::measure_facets()
         {
             // Joins the corners in one facet.
             support::union_find fans( m_triangles.size() );
@@ -171,7 +190,7 @@ namespace tetramesh::refine
                 {
                     for ( const index_t x : { c.b, c.c } )
                     {
-                        if ( !inner_edges.count( edge_key( c.a, x ) ) ) continue;
+                        if ( !is_inner( c.a, x ) ) continue;
                         const auto [ it, fresh ] = corner_at.emplace( std::array<index_t, 2>{ c.a, x }, k );
                         if ( !fresh ) fans.unite( k, it->second );
                     }
@@ -182,15 +201,15 @@ namespace tetramesh::refine
                 {
                     const double lb = length( c.ab ), lc = length( c.ac );
                     if ( lb > 0 && lc > 0 ) angle[ fans.find( k ) ] += angle_between( c.ab, c.ac );
-                    if ( !inner_edges.count( edge_key( c.a, c.b ) ) ) add_edge( c.a, lb );
-                    if ( !inner_edges.count( edge_key( c.a, c.c ) ) ) add_edge( c.a, lc );
+                    if ( !is_inner( c.a, c.b ) ) add_edge( c.a, lb );
+                    if ( !is_inner( c.a, c.c ) ) add_edge( c.a, lc );
                 } );
             // A fan all around its vertex has 360 degrees.
             for ( std::size_t k = 0; k < fans.size(); ++k )
                 if ( fans.find( k ) == k && angle[ k ] < acute_angle ) m_vertices[ m_triangles[ k ] ].acute = true;
         }
 
-        void input_angles::measure_segments( std::span<const index_t> segments )
+        void input_shape::measure_segments( std::span<const index_t> segments )
         {
             std::map<index_t, segment_end> ends;
             for ( std::size_t s = 0; s + 1 < segments.size(); s += 2 )
@@ -204,7 +223,7 @@ namespace tetramesh::refine
             for ( const auto& [ a, at ] : ends ) measure_segment_end( a, at );
         }
 
-        void input_angles::measure_segment_end( index_t a, const segment_end& at )
+        void input_shape::measure_segment_end( index_t a, const segment_end& at )
         {
             std::vector<index_t> neighbors = at.segment_ends; // along every edge at a
             for ( const std::size_t t : at.triangles )
@@ -230,7 +249,7 @@ namespace tetramesh::refine
                 for ( const index_t c : neighbors ) add_edge( a, length( edge( a, c ) ) );
         }
 
-        std::unordered_map<std::uint64_t, double> input_angles::widths() const
+        std::unordered_map<std::uint64_t, double> input_shape::widths() const
         {
             std::unordered_map<std::uint64_t, double> width;
             for_each_corner(
@@ -243,34 +262,34 @@ namespace tetramesh::refine
             return width;
         }
 
-        std::map<std::uint64_t, double>
-        input_angles::narrow_triangles( const std::unordered_set<std::uint64_t>& inner_edges,
-                                        const sizing::size_evaluator* size ) const
+        std::optional<double> input_shape::narrow_width( const corner& c, const sizing::size_evaluator* size ) const
         {
-            constexpr double narrow_angle = protection_regions::narrow_angle_deg * std::numbers::pi / 180.0;
+            if ( !( angle_between( c.ab, c.ac ) < narrow_angle ) ) return std::nullopt;
+            // Inside of a larger facet there is more room.
+            if ( is_inner( c.a, c.b ) || is_inner( c.a, c.c ) || is_inner( c.b, c.c ) ) return std::nullopt;
+            const double longest = std::max( { length( c.ab ), length( c.ac ), length( edge( c.b, c.c ) ) } );
+            const double width = length( cross( c.ab, c.ac ) ) / longest;
+            if ( size == nullptr ) return width;
+            const vec centroid = add( m_mesh.position( c.a ), scale( add( c.ab, c.ac ), 1.0 / 3 ) );
+            const std::int32_t region = m_mesh.region[ m_mesh.tr.incident_tetrahedron( c.a ) ];
+            if ( width > protection_regions::narrow_width_ratio * size->graded( centroid, region ) )
+                return std::nullopt;
+            return width;
+        }
+
+        std::map<std::uint64_t, double> input_shape::narrow_triangle_radii( const sizing::size_evaluator* size ) const
+        {
             std::map<std::uint64_t, double> radii;
             for_each_corner(
                 [ & ]( std::size_t, const corner& c )
                 {
-                    if ( !( angle_between( c.ab, c.ac ) < narrow_angle ) ) return;
-                    const std::array<std::uint64_t, 3> edges{ edge_key( c.a, c.b ), edge_key( c.a, c.c ),
-                                                              edge_key( c.b, c.c ) };
-                    if ( std::any_of( edges.begin(), edges.end(),
-                                      [ & ]( std::uint64_t k )
-                                      {
-                                          return inner_edges.count( k ) != 0;
-                                      } ) )
-                        return;
-                    const double longest = std::max( { length( c.ab ), length( c.ac ), length( edge( c.b, c.c ) ) } );
-                    const double width = length( cross( c.ab, c.ac ) ) / longest;
-                    if ( size != nullptr )
+                    const std::optional<double> width = narrow_width( c, size );
+                    if ( !width ) return;
+                    for ( const index_t end : { c.b, c.c } )
                     {
-                        const vec centroid = add( m_mesh.position( c.a ), scale( add( c.ab, c.ac ), 1.0 / 3 ) );
-                        const std::int32_t region = m_mesh.region[ m_mesh.tr.incident_tetrahedron( c.a ) ];
-                        if ( width > protection_regions::narrow_width_ratio * size->graded( centroid, region ) ) return;
+                        double& radius = radii[ edge_key( c.a, end ) ];
+                        radius = std::max( radius, protection_regions::narrow_radius_ratio * *width );
                     }
-                    for ( const std::uint64_t k : { edges[ 0 ], edges[ 1 ] } )
-                        radii[ k ] = std::max( radii[ k ], 0.5 * width );
                 } );
             return radii;
         }
@@ -314,12 +333,7 @@ namespace tetramesh::refine
     {
         std::unordered_set<std::uint64_t> inner_edges;
         if ( !facets.empty() ) inner_edges = tetramesh::surface::inner_edges( triangles, facets );
-        input_angles input( mesh, triangles );
-        if ( inner_edges.empty() )
-            input.measure_triangles();
-        else
-            input.measure_facets( inner_edges );
-        input.measure_segments( segments );
+        const input_shape input( mesh, triangles, std::move( inner_edges ), segments );
 
         protection_regions out;
         std::vector<capsule_set::capsule> regions;
@@ -333,7 +347,7 @@ namespace tetramesh::refine
         }
 
         // Ordered, because it gives the order of the output.
-        std::map<std::uint64_t, double> radii = input.narrow_triangles( inner_edges, size );
+        std::map<std::uint64_t, double> radii = input.narrow_triangle_radii( size );
         const std::unordered_map<std::uint64_t, double> widths = input.widths();
         for ( const auto& [ key, angle ] : meshed_wedges( mesh, threads ) )
         {

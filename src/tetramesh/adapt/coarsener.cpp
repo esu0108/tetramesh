@@ -164,6 +164,7 @@ namespace tetramesh::remesh
             // The regions change every round, so that edges at their borders get inside;
             // what is left is done sequentially.
             constexpr std::size_t max_rounds = 3;
+            m_options.progress.expect( edges.size() );
             std::size_t done = 0;
             std::vector<std::size_t> rest( edges.size() );
             std::iota( rest.begin(), rest.end(), std::size_t{ 0 } );
@@ -260,6 +261,7 @@ namespace tetramesh::remesh
 
         bool coarsener::contract_edge( const short_edge& e )
         {
+            m_options.progress.advance();
             if ( m_removed[ e.a ] || m_removed[ e.b ] ) return false;
             const boundary_rank a = rank( e.a ), b = rank( e.b );
             if ( a < b ) return contract( e.a, e.b );

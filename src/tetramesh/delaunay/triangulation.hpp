@@ -8,6 +8,7 @@
 #include "tetramesh/geometry/point_store.hpp"
 #include "tetramesh/support/function_ref.hpp"
 #include "tetramesh/support/mesh_keys.hpp"
+#include "tetramesh/support/run_monitor.hpp"
 
 #include <tetramesh/index.hpp>
 #include <tetramesh/result.hpp>
@@ -48,6 +49,7 @@ namespace tetramesh::delaunay
         std::uint64_t seed = 0x7E55E7A0ull;
         /// For the default order only; the insertion is sequential.
         unsigned threads = 1;
+        support::progress_scope progress;
     };
 
     struct delaunay_statistics

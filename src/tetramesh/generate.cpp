@@ -5,14 +5,16 @@
 #include "tetramesh/delaunay/validate.hpp"
 #include "tetramesh/geometry/point_store.hpp"
 #include "tetramesh/geometry/predicates.hpp"
+#include "tetramesh/improvement.hpp"
 #include "tetramesh/mesh_output.hpp"
-#include "tetramesh/optimize/optimizer.hpp"
 #include "tetramesh/internal_options.hpp"
 #include "tetramesh/refine/refiner.hpp"
 #include "tetramesh/editing/working_mesh.hpp"
 #include "tetramesh/sizing/size_evaluator.hpp"
 #include "tetramesh/spaces.hpp"
 #include "tetramesh/support/guard.hpp"
+#include "tetramesh/support/run_monitor.hpp"
+#include "tetramesh/support/stopwatch.hpp"
 #include "tetramesh/surface/coplanar.hpp"
 
 #include <tetramesh/generate.hpp>
@@ -21,7 +23,6 @@
 #include <tetramesh/validation.hpp>
 
 #include <algorithm>
-#include <chrono>
 #include <cmath>
 #include <optional>
 #include <string>
@@ -55,29 +56,6 @@ namespace tetramesh
                           failure_stage::output_validation,
                           {} };
         }
-
-        // lap() returns the time since the last call.
-        class stopwatch
-        {
-        public:
-            using clock = std::chrono::steady_clock;
-
-            void lap( double& slot )
-            {
-                const auto now = clock::now();
-                slot += std::chrono::duration<double>( now - m_mark ).count();
-                m_mark = now;
-            }
-
-            [[nodiscard]] double total() const
-            {
-                return std::chrono::duration<double>( clock::now() - m_start ).count();
-            }
-
-        private:
-            clock::time_point m_start = clock::now();
-            clock::time_point m_mark = m_start;
-        };
 
         error input_error( const validation_report& report )
         {
@@ -192,26 +170,19 @@ namespace tetramesh
             return {};
         }
 
-        struct improvement
-        {
-            refine::refine_statistics refinement;
-            optimize::optimize_statistics optimization;
-            std::size_t inverted_before_repair = 0;
-            std::size_t repair_points = 0;
-        };
-
         // The stages of generate().
         class generation
         {
         public:
             generation( const surface_mesh_view& surface, const generate_options& options )
-                : m_surface( surface ), m_options( options )
+                : m_surface( surface ), m_options( options ), m_monitor( options.on_progress, stages( options ) )
             {
             }
 
             result<generate_result> run();
 
         private:
+            static support::run_monitor::stages stages( const generate_options& options );
             result<void> validate_input();
             // Replaces m_triangles and m_facet_ids by the merged groups.
             void merge_coplanar();
@@ -235,11 +206,12 @@ namespace tetramesh
             [[nodiscard]] bool has_rounding_inversions() const;
             // The output is a subset of this triangulation, so if it is valid, no
             // tetrahedra overlap.
-            [[nodiscard]] result<void> check_structure( const char* after ) const;
+            [[nodiscard]] result<void> check_structure( const char* after );
 
             const surface_mesh_view& m_surface;
             const generate_options& m_options;
-            stopwatch m_watch;
+            support::run_monitor m_monitor;
+            support::stopwatch m_watch;
             generate_timings m_times;
 
             std::vector<point3d> m_points;
@@ -256,11 +228,23 @@ namespace tetramesh
             detail::space_classification m_spaces;
 
             generate_statistics m_recovered;
-            improvement m_improved;
+            refine::refine_statistics m_refined;
+            detail::improvement m_improved;
         };
+
+        support::run_monitor::stages generation::stages( const generate_options& options )
+        {
+            return { { progress_stage::input_validation, 0.04 },
+                     { progress_stage::tetrahedralization, 0.03 },
+                     { progress_stage::boundary_recovery, 0.08 },
+                     { progress_stage::refinement, options.refinement.enabled ? 0.55 : 0.0 },
+                     { progress_stage::optimization, options.optimization.enabled ? 0.2 : 0.0 },
+                     { progress_stage::output, 0.1 } };
+        }
 
         result<void> generation::validate_input()
         {
+            m_monitor.begin( progress_stage::input_validation );
             validation_options vo;
             vo.plc = m_options.plc;
             const auto report = validate_surface( m_surface, vo );
@@ -287,6 +271,7 @@ namespace tetramesh
         {
             delaunay::delaunay_options dopt;
             dopt.threads = m_options.threads;
+            dopt.progress = m_monitor.begin( progress_stage::tetrahedralization );
             auto built = triangulation::build( m_points, dopt );
             if ( !built ) return with_stage( built.error(), failure_stage::delaunay );
             m_tr.emplace( std::move( *built ) );
@@ -295,14 +280,19 @@ namespace tetramesh
 
         result<void> generation::recover_boundary()
         {
+            const support::progress_scope progress = m_monitor.begin( progress_stage::boundary_recovery );
             // Take the diagonals the tetrahedralization already has.
             if ( m_options.merge_coplanar_facets ) tetramesh::surface::match_inner_edges( *m_tr, m_merged );
             const std::vector<constrained::segment> list =
                 constraint_segments( m_triangles, m_surface.segments, m_given_segments );
-            const auto segments = constrained::recover_segments( *m_tr, list );
+            constrained::segment_recovery_options segment_options;
+            segment_options.progress = progress.part( 0, 0.5 );
+            const auto segments = constrained::recover_segments( *m_tr, list, segment_options );
             if ( !segments ) return with_stage( segments.error(), failure_stage::segment_recovery );
             m_watch.lap( m_times.segment_recovery );
-            auto facets = constrained::recover_facets( *m_tr, m_triangles, *segments );
+            constrained::facet_recovery_options facet_options;
+            facet_options.progress = progress.part( 0.5, 1 );
+            auto facets = constrained::recover_facets( *m_tr, m_triangles, *segments, facet_options );
             if ( !facets ) return with_stage( facets.error(), failure_stage::facet_recovery );
             m_watch.lap( m_times.facet_recovery );
             if ( auto r = check_structure( "boundary recovery" ); !r ) return r;
@@ -318,8 +308,9 @@ namespace tetramesh
             return {};
         }
 
-        result<void> generation::check_structure( const char* after ) const
+        result<void> generation::check_structure( const char* after )
         {
+            m_monitor.check();
             const auto check =
                 delaunay::check_triangulation( *m_tr, delaunay::check_level::structure, m_options.threads );
             if ( !check.ok ) return invalid_after( after, check.message );
@@ -328,6 +319,7 @@ namespace tetramesh
 
         result<void> generation::classify()
         {
+            m_monitor.check();
             auto spaces = detail::classify_spaces( *m_tr, m_faces, m_options.region_seeds, m_options.plc );
             if ( !spaces ) return spaces.error();
             m_spaces = std::move( *spaces );
@@ -387,6 +379,7 @@ namespace tetramesh
             mesh.ensure_slots();
             for ( index_t t = 0; t < m_tr->slot_count(); ++t )
                 if ( m_tr->alive( t ) && !m_tr->is_ghost( t ) ) mesh.set_space( t, space( t ) );
+            m_monitor.check();
             m_watch.lap( m_times.regions );
             if ( auto r = refine_and_optimize( mesh ); !r )
                 return with_stage( r.error(), failure_stage::output_validation );
@@ -407,33 +400,28 @@ namespace tetramesh
                 refine::refine_options ro = detail::refiner_options( refinement, &size, m_options.threads );
                 ro.triangle_facets = m_triangle_facets;
                 ro.segments = segments;
+                ro.progress = m_monitor.begin( progress_stage::refinement );
                 auto r = refine::refine( mesh, m_triangles, ro );
                 if ( !r ) return r.error();
-                m_improved.refinement = std::move( *r );
+                m_refined = std::move( *r );
                 m_watch.lap( m_times.refinement );
             }
-            if ( m_options.optimization.enabled )
-            {
-                const auto r = optimize::optimize( mesh, detail::optimizer_options( m_options.optimization, kept_ratio,
-                                                                                    kept_size, m_options.threads ) );
-                if ( !r ) return r.error();
-                m_improved.optimization = *r;
-                m_watch.lap( m_times.optimization );
-            }
-            if ( m_options.repair_rounding )
-            {
-                const auto r = optimize::optimize(
-                    mesh, detail::repair_options( m_options.optimization, kept_ratio, kept_size, m_options.threads ) );
-                if ( !r ) return r.error();
-                m_improved.inverted_before_repair = r->inverted_before;
-                m_improved.repair_points = r->repair_insertions;
-                m_watch.lap( m_times.rounding_repair );
-            }
+            const auto improved =
+                detail::improve( mesh,
+                                 detail::make_improvement_options( m_options.optimization, m_options.repair_rounding,
+                                                                   kept_ratio, kept_size, m_options.threads ),
+                                 m_monitor.begin( progress_stage::optimization ) );
+            if ( !improved ) return improved.error();
+            m_improved = *improved;
+            m_times.optimization = improved->optimization_seconds;
+            m_times.rounding_repair = improved->repair_seconds;
+            m_watch.skip();
             return {};
         }
 
         result<generate_result> generation::output()
         {
+            m_monitor.begin( progress_stage::output );
             auto built = detail::build_tet_mesh(
                 *m_tr, m_surface.coordinates,
                 [ & ]( index_t t )
@@ -461,14 +449,14 @@ namespace tetramesh
             out.statistics.recovery = m_recovered.recovery;
             for ( std::uint32_t c = 1; c < m_spaces.count; ++c )
                 out.statistics.hole_spaces += m_spaces.meshed[ c ] ? 0u : 1u;
-            detail::store_refinement_results( out.statistics.refinement, out.mesh.diagnostics, m_improved.refinement );
-            detail::store_optimization_results( out.statistics, m_improved.optimization,
-                                                m_improved.inverted_before_repair, m_improved.repair_points );
+            detail::store_refinement_results( out.statistics.refinement, out.mesh.diagnostics, m_refined );
+            detail::store_optimization_results( out.statistics, m_improved );
             // Free the memory before the check of the output.
             m_tr.reset();
             m_faces = {};
             m_spaces = {};
             m_watch.lap( m_times.output );
+            m_monitor.check();
             auto checked = detail::check_output( out.mesh, m_surface, m_options.threads,
                                                  !m_options.region_seeds.empty(), "generate" );
             m_watch.lap( m_times.output_validation );
@@ -497,10 +485,10 @@ namespace tetramesh
 
     result<generate_result> generate( const surface_mesh_view& surface, const generate_options& options )
     {
-        return support::guard_memory( "generate",
-                                      [ & ]
-                                      {
-                                          return generation( surface, options ).run();
-                                      } );
+        return support::guard( "generate",
+                               [ & ]
+                               {
+                                   return generation( surface, options ).run();
+                               } );
     }
 } // namespace tetramesh

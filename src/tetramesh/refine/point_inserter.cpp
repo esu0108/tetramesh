@@ -77,6 +77,7 @@ namespace tetramesh::refine
 
     point_inserter::attempt point_inserter::insert( index_t p, index_t start, const checks& how, std::size_t& counter )
     {
+        m_state.options.progress.check();
         const bool interior = m_mesh.tr.store().kind( p ) == point_kind::interior;
         insert_request r;
         r.point = p;
@@ -95,6 +96,7 @@ namespace tetramesh::refine
             m_region.defer( interior ? deferral::next_round : deferral::sequential );
         if ( outcome != insert_outcome::inserted ) return { outcome };
         ++counter;
+        m_state.options.progress.advance();
         spend( 1 );
         return { outcome, p };
     }

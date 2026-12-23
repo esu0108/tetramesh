@@ -8,6 +8,7 @@
 #include "tetramesh/support/mesh_keys.hpp"
 #include "tetramesh/constrained/segment_recovery.hpp"
 #include "tetramesh/delaunay/triangulation.hpp"
+#include "tetramesh/support/run_monitor.hpp"
 
 #include <tetramesh/index.hpp>
 #include <tetramesh/result.hpp>
@@ -20,6 +21,7 @@ namespace tetramesh::constrained
     struct facet_recovery_options
     {
         std::size_t max_expansions_per_facet = 256;
+        support::progress_scope progress;
     };
 
     struct facet_recovery_statistics

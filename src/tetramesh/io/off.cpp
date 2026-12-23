@@ -67,10 +67,10 @@ namespace tetramesh::io
 
     result<surface_mesh> read_off( std::istream& in )
     {
-        return support::guard_memory( "read_off",
-                                      [ & ]
-                                      {
-                                          return parse_off( read_all( in ) );
-                                      } );
+        return support::guard( "read_off",
+                               [ & ]
+                               {
+                                   return parse_off( read_all( in ) );
+                               } );
     }
 } // namespace tetramesh::io

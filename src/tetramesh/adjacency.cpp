@@ -129,10 +129,10 @@ namespace tetramesh
 
     result<mesh_adjacency> build_adjacency( const tet_mesh& mesh )
     {
-        return support::guard_memory( "build_adjacency",
-                                      [ & ]
-                                      {
-                                          return build( mesh );
-                                      } );
+        return support::guard( "build_adjacency",
+                               [ & ]
+                               {
+                                   return build( mesh );
+                               } );
     }
 } // namespace tetramesh

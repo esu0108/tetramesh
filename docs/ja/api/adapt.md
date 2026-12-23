@@ -13,6 +13,7 @@
 - `mesh` には、`generate()` またはこのページの関数で作ったメッシュを渡す。`input` には、そのメッシュの生成に使った入力を渡す。
 - 境界、領域、入力の頂点は保たれる。返されるメッシュは検証済み。
 - `threads` はスレッド数で、0 ですべて使う。結果には影響しない。
+- `on_progress` は進み具合を受け取る関数で、`false` を返すと中断する。[`progress`](basics.md#progress) を参照。
 - `repair_rounding` は [`generate_options`](generate.md#generate_options) と同じで、既定は `true`。
 
 | エラー | 条件 |
@@ -20,6 +21,7 @@
 | `invalid_input` | オプションの値が範囲外。要素ごとの配列の大きさが四面体の数と異なる。`mesh` が `input` と対応していない |
 | `unsupported_geometry` | 要素の数が `index_t` の範囲を超える |
 | `out_of_memory` | メモリ不足 |
+| `cancelled` | `on_progress` が `false` を返した |
 | `internal_error` | tetramesh の不具合 |
 
 ## `adapt_result`
@@ -56,7 +58,7 @@ result<refine_mesh_result> refine_mesh( const tet_mesh& mesh, const surface_mesh
 | `refinement` | [`refinement_options`](generate.md#refinement_options) | | サイズと形の目標。`enabled` は無視し、常に細分化を行う |
 | `element_sizes` | `std::span<const double>` | 空 | 元の四面体ごとの目標サイズ。`refinement.size` も指定した場合は、小さい方を使う。0 以下、無限大、NaN の要素では制限しない |
 | `optimization` | [`optimization_options`](generate.md#optimization_options) | 無効 | 有効にすると、細分化の対象にならなかった部分も変化する |
-| `repair_rounding`、`threads` | `bool`、`unsigned` | `true`、`0` | [共通の約束](#共通の約束) を参照 |
+| `repair_rounding`、`threads`、`on_progress` | `bool`、`unsigned`、`progress_callback` | `true`、`0`、なし | [共通の約束](#共通の約束) を参照 |
 
 ## `coarsen_mesh`
 
@@ -78,7 +80,7 @@ result<coarsen_mesh_result> coarsen_mesh( const tet_mesh& mesh, const surface_me
 | `min_dihedral_deg` | `double` | `5.0` | 縮約後の四面体の、最小の二面角の下限（度） |
 | `max_passes` | `std::size_t` | `8` | 繰り返しの上限。1 回ごとに最適化を行う |
 | `optimization` | [`optimization_options`](generate.md#optimization_options) | 有効 | 最適化 |
-| `repair_rounding`、`threads` | `bool`、`unsigned` | `true`、`0` | [共通の約束](#共通の約束) を参照 |
+| `repair_rounding`、`threads`、`on_progress` | `bool`、`unsigned`、`progress_callback` | `true`、`0`、なし | [共通の約束](#共通の約束) を参照 |
 
 `max_radius_edge_ratio` と `min_dihedral_deg` は、縮約前の四面体がすでに満たしていない場合には、縮約後も満たさないことがある。`default_optimization()` は、`optimization` の既定値を返す静的メンバー関数（`anisotropic_options` にもある）。
 
@@ -104,7 +106,7 @@ result<adapt_anisotropic_result> adapt_anisotropic( const tet_mesh& mesh, const 
 | `max_passes` | `std::size_t` | `10` | 繰り返しの上限。変化が少なくなった時点で終了する |
 | `max_points` | `std::size_t` | `0` | 頂点の数の上限。0 の場合、計量から自動で決める。上限に達すると `statistics.anisotropy.point_limit` が `true` になる |
 | `optimization` | [`optimization_options`](generate.md#optimization_options) | 有効 | 最適化。品質は計量で測る。`insertion` は無視する |
-| `repair_rounding`、`threads` | `bool`、`unsigned` | `true`、`0` | [共通の約束](#共通の約束) を参照 |
+| `repair_rounding`、`threads`、`on_progress` | `bool`、`unsigned`、`progress_callback` | `true`、`0`、なし | [共通の約束](#共通の約束) を参照 |
 
 ## 計量
 

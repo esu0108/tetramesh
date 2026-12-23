@@ -35,6 +35,7 @@ Main features:
 - Repairing input surfaces with gaps, holes, duplicates, inconsistent orientation or self-intersections, and joining bodies that overlap
 - Marking parts of a surface inside cylinders, boxes and other volumes, for boundary conditions
 - Parallel processing on the CPU, with results that do not depend on the number of threads
+- Progress reports, and stopping a run
 
 > **The latest version is 0.4.0.** The public API may change while the version is 0.x. See [CHANGELOG.md](CHANGELOG.md) for changes and [docs/en/usage.md](docs/en/usage.md#8-known-limitations) for known limitations.
 

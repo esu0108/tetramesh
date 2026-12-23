@@ -4,6 +4,7 @@
 
 - [`result<T>`](#resultt), [`bad_result_access`](#bad_result_access)
 - [`error`](#error), [`error_code`](#error_code), [`failure_stage`](#failure_stage)
+- [`progress`](#progress)
 - [`index_t`](#index_t), [version](#version)
 
 ## `result<T>`
@@ -57,7 +58,8 @@ The exception thrown by `value()` of a `result` that holds an error. It derives 
 | `boundary_recovery_failure` | An edge or face of the input could not be recovered |
 | `out_of_memory` | Out of memory |
 | `internal_error` | A bug in tetramesh |
-| `refinement_failure`, `cancelled` | Reserved; not used at present |
+| `cancelled` | Stopped because [`on_progress`](#progress) returned `false` |
+| `refinement_failure` | Reserved; not used at present |
 
 `std::string_view to_string( error_code code )` returns the name of the value. The numbers of the enumerators do not change between versions.
 
@@ -74,6 +76,36 @@ The exception thrown by `value()` of a `result` that holds an error. It derives 
 | `output_validation` | Output tetrahedra |
 
 `std::string_view to_string( failure_stage stage )` returns the name of the value.
+
+## `progress`
+
+`#include <tetramesh/progress.hpp>`
+
+```cpp
+using progress_callback = std::function<bool( const progress& )>;
+```
+
+The function for the option `on_progress`. If it returns `false`, the function that was called stops and returns `error_code::cancelled`. It is called at the start of each stage, and at most about 20 times a second in between, by the thread that called `generate()` or one of the other functions. See the [user guide](../usage.md#progress-and-stopping) for an example.
+
+| Member | Type | Meaning |
+|---|---|---|
+| `stage` | `progress_stage` | The current stage |
+| `fraction` | `double` | Estimated part of the whole call that is done (0 to 1). It never decreases |
+
+Values of `progress_stage`, in the order of the stages:
+
+| Value | Meaning |
+|---|---|
+| `input_validation` | Checking the input |
+| `tetrahedralization` | Connecting the input vertices to tetrahedra (`generate()` only) |
+| `boundary_recovery` | Recovering the edges and faces of the input (`generate()` only) |
+| `refinement` | Refinement (`generate()`, `refine_mesh()`) |
+| `coarsening` | Coarsening (`coarsen_mesh()`) |
+| `anisotropic_adaptation` | Anisotropic adaptation (`adapt_anisotropic()`) |
+| `optimization` | Optimization, and the repair of tetrahedra inverted by rounding |
+| `output` | Writing and checking the result |
+
+`std::string_view to_string( progress_stage stage )` returns the name of the value as a string.
 
 ## `index_t`
 

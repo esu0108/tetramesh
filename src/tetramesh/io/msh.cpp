@@ -174,12 +174,12 @@ namespace tetramesh::io
     {
         std::ofstream f( path, std::ios::binary );
         if ( !f ) return error{ error_code::invalid_input, "cannot open " + path.string() + " for writing" };
-        if ( auto r = support::guard_memory( "write_msh",
-                                             [ & ]() -> result<void>
-                                             {
-                                                 write_msh( mesh, f );
-                                                 return {};
-                                             } );
+        if ( auto r = support::guard( "write_msh",
+                                      [ & ]() -> result<void>
+                                      {
+                                          write_msh( mesh, f );
+                                          return {};
+                                      } );
              !r )
             return r;
         f.flush();

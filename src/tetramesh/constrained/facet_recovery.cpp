@@ -309,8 +309,12 @@ namespace tetramesh::constrained
         result<facet_recovery_result> facet_recovery::run()
         {
             m_out.statistics.facets = m_triangles.size() / 3;
-            for ( std::size_t fi = 0; fi < m_triangles.size() / 3; ++fi )
+            m_options.progress.expect( m_out.statistics.facets );
+            for ( std::size_t fi = 0; fi < m_out.statistics.facets; ++fi )
+            {
+                m_options.progress.advance();
                 if ( auto r = recover( fi ); !r ) return r.error();
+            }
             if ( !m_failures.empty() ) return failure_report();
             return std::move( m_out );
         }

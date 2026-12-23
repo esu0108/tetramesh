@@ -1,6 +1,7 @@
 #pragma once
 
 #include <tetramesh/index.hpp>
+#include <tetramesh/progress.hpp>
 #include <tetramesh/result.hpp>
 #include <tetramesh/size_field.hpp>
 #include <tetramesh/surface_mesh.hpp>
@@ -80,6 +81,8 @@ namespace tetramesh
         bool plc = false;
         /// CPU threads (0: all hardware threads). The output does not depend on it.
         unsigned threads = 0;
+        /// Reports the progress, and can stop the run.
+        progress_callback on_progress;
     };
 
     enum class steiner_kind : std::uint8_t
@@ -278,7 +281,7 @@ namespace tetramesh
     /// Errors: invalid_input (see validate_surface(); invalid options or seeds),
     /// numerical_failure (coordinate range), unsupported_geometry (nesting depth of 3 or
     /// more without seeds, capacity), boundary_recovery_failure, out_of_memory,
-    /// internal_error.
+    /// cancelled, internal_error.
     [[nodiscard]] result<generate_result> generate( const surface_mesh_view& surface,
                                                     const generate_options& options = {} );
 } // namespace tetramesh

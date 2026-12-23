@@ -16,7 +16,7 @@ The namespace is `tetramesh` (`tetramesh::io` for file input and output). Includ
 | [Changing a mesh](adapt.md) | `adapt.hpp`, `metric.hpp` | `refine_mesh()`, `coarsen_mesh()`, `adapt_anisotropic()`, metrics |
 | [Quality and targets](quality.md) | `quality.hpp`, `sizing.hpp`, `report.hpp` | `analyze()`, `analyze_size()`, `report_unmet()` |
 | [Input and output](io.md) | `io.hpp` | `read_surface()`, `write_vtu()`, `write_msh()` |
-| [Results, errors and basic types](basics.md) | `result.hpp`, `error.hpp`, `index.hpp`, `version.hpp` | `result<T>`, `error`, `index_t`, version |
+| [Results, errors and basic types](basics.md) | `result.hpp`, `error.hpp`, `progress.hpp`, `index.hpp`, `version.hpp` | `result<T>`, `error`, `progress`, `index_t`, version |
 
 ## Functions
 
@@ -58,7 +58,7 @@ The namespace is `tetramesh` (`tetramesh::io` for file input and output). Includ
 - **Arrays**: one-dimensional, with x y z per vertex, 3 vertex indices per triangle and 4 per tetrahedron. Indices start at 0.
 - **Lifetime of arrays**: arrays passed as `std::span` (`surface_mesh_view`, `region_seeds`, `element_sizes` and so on) must stay alive until the function returns. The input is not modified.
 - **Errors**: functions that return `result<T>` report failures through it and do not throw. Running out of memory is reported as `out_of_memory`. Exceptions are thrown only in these cases:
-  - A user function (`size_field::function`, `metric_field::function`) throws. `std::bad_alloc` and `std::length_error` become `out_of_memory`, however
+  - A user function (`size_field::function`, `metric_field::function`, `on_progress`) throws. `std::bad_alloc` and `std::length_error` become `out_of_memory`, however
   - `value()` is called on a `result` that holds an error (`bad_result_access`)
   - A function that does not return `result` runs out of memory (`std::bad_alloc`)
 - **Threads**: `threads` set to 0 uses all threads, and 1 runs sequentially. Results do not depend on the number of threads.

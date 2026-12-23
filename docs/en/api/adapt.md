@@ -13,6 +13,7 @@
 - `mesh` is a mesh made by `generate()` or by one of the functions on this page. `input` is the input it was generated from.
 - The boundary, the regions and the input vertices are kept. The returned mesh has been validated.
 - `threads` is the number of threads; 0 uses all. It does not affect the result.
+- `on_progress` receives the progress, and returns `false` to stop. See [`progress`](basics.md#progress).
 - `repair_rounding` is the same as in [`generate_options`](generate.md#generate_options). The default is `true`.
 
 | Error | Condition |
@@ -20,6 +21,7 @@
 | `invalid_input` | An option is out of range. An array of element values does not have one entry per tetrahedron. `mesh` does not match `input` |
 | `unsupported_geometry` | More elements than `index_t` can number |
 | `out_of_memory` | Out of memory |
+| `cancelled` | `on_progress` returned `false` |
 | `internal_error` | A bug in tetramesh |
 
 ## `adapt_result`
@@ -56,7 +58,7 @@ Refines only around tetrahedra that miss a target. The original points are kept.
 | `refinement` | [`refinement_options`](generate.md#refinement_options) | | Size and shape targets. `enabled` is ignored; refinement always runs |
 | `element_sizes` | `std::span<const double>` | empty | Target size of each original tetrahedron. If `refinement.size` is also given, the smaller one is used. Entries that are 0 or less, infinite or NaN set no limit |
 | `optimization` | [`optimization_options`](generate.md#optimization_options) | disabled | If enabled, parts not affected by the refinement change as well |
-| `repair_rounding`, `threads` | `bool`, `unsigned` | `true`, `0` | See [Conventions](#conventions) |
+| `repair_rounding`, `threads`, `on_progress` | `bool`, `unsigned`, `progress_callback` | `true`, `0`, none | See [Conventions](#conventions) |
 
 ## `coarsen_mesh`
 
@@ -78,7 +80,7 @@ Contracts short edges to reduce the number of points. Only added points are remo
 | `min_dihedral_deg` | `double` | `5.0` | Lower bound of the smallest dihedral angle (degrees) after a contraction |
 | `max_passes` | `std::size_t` | `8` | Upper bound on the number of passes. Each pass is followed by optimization |
 | `optimization` | [`optimization_options`](generate.md#optimization_options) | enabled | Optimization |
-| `repair_rounding`, `threads` | `bool`, `unsigned` | `true`, `0` | See [Conventions](#conventions) |
+| `repair_rounding`, `threads`, `on_progress` | `bool`, `unsigned`, `progress_callback` | `true`, `0`, none | See [Conventions](#conventions) |
 
 If the tetrahedra before a contraction already miss `max_radius_edge_ratio` or `min_dihedral_deg`, those after it may miss them as well. `default_optimization()` is a static member function that returns the default value of `optimization` (also in `anisotropic_options`).
 
@@ -104,7 +106,7 @@ Fits the mesh to target lengths that differ by direction, by splitting and contr
 | `max_passes` | `std::size_t` | `10` | Upper bound on the number of passes. Stops once little changes |
 | `max_points` | `std::size_t` | `0` | Upper bound on the number of vertices; 0 chooses it from the metric. If it is reached, `statistics.anisotropy.point_limit` is `true` |
 | `optimization` | [`optimization_options`](generate.md#optimization_options) | enabled | Optimization, with the quality measured in the metric. `insertion` is ignored |
-| `repair_rounding`, `threads` | `bool`, `unsigned` | `true`, `0` | See [Conventions](#conventions) |
+| `repair_rounding`, `threads`, `on_progress` | `bool`, `unsigned`, `progress_callback` | `true`, `0`, none | See [Conventions](#conventions) |
 
 ## Metrics
 

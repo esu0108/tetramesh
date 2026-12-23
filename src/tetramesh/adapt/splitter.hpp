@@ -7,6 +7,7 @@
 
 #include "tetramesh/editing/measure.hpp"
 #include "tetramesh/editing/working_mesh.hpp"
+#include "tetramesh/support/run_monitor.hpp"
 
 #include <cstddef>
 #include <span>
@@ -25,6 +26,7 @@ namespace tetramesh::remesh
         /// The input triangles and the facet of each (empty: each its own).
         std::span<const index_t> triangles;
         std::span<const index_t> triangle_facets;
+        support::progress_scope progress;
     };
 
     /// One pass over the edges longer than max_length, longest first. Returns the number

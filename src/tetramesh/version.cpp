@@ -1,4 +1,5 @@
 #include <tetramesh/error.hpp>
+#include <tetramesh/progress.hpp>
 #include <tetramesh/version.hpp>
 
 #include <string_view>
@@ -35,6 +36,30 @@ namespace tetramesh
             return "cancelled";
         case error_code::internal_error:
             return "internal_error";
+        }
+        return "unknown";
+    }
+
+    std::string_view to_string( progress_stage stage ) noexcept
+    {
+        switch ( stage )
+        {
+        case progress_stage::input_validation:
+            return "input_validation";
+        case progress_stage::tetrahedralization:
+            return "tetrahedralization";
+        case progress_stage::boundary_recovery:
+            return "boundary_recovery";
+        case progress_stage::refinement:
+            return "refinement";
+        case progress_stage::coarsening:
+            return "coarsening";
+        case progress_stage::anisotropic_adaptation:
+            return "anisotropic_adaptation";
+        case progress_stage::optimization:
+            return "optimization";
+        case progress_stage::output:
+            return "output";
         }
         return "unknown";
     }

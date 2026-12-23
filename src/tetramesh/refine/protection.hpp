@@ -25,6 +25,9 @@ namespace tetramesh::refine
         // this part of the size: a small size makes the pieces of the triangle less narrow.
         static constexpr double narrow_angle_deg = 40.0;
         static constexpr double narrow_width_ratio = 0.25;
+        // The radius around its long edges, as a part of its width: reaches the middle of
+        // the triangle.
+        static constexpr double narrow_radius_ratio = 0.5;
 
         protection_regions() = default;
 

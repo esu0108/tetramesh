@@ -203,18 +203,18 @@ namespace tetramesh
 
     result<repair_result> repair_surface( const surface_mesh_view& input, const repair_options& options )
     {
-        return support::guard_memory( "repair_surface",
-                                      [ & ]() -> result<repair_result>
-                                      {
-                                          try
-                                          {
-                                              return run_repair( input, options );
-                                          }
-                                          catch ( const std::length_error& )
-                                          {
-                                              return error{ error_code::unsupported_geometry,
-                                                            "repair_surface: too many elements for 32-bit indices" };
-                                          }
-                                      } );
+        return support::guard( "repair_surface",
+                               [ & ]() -> result<repair_result>
+                               {
+                                   try
+                                   {
+                                       return run_repair( input, options );
+                                   }
+                                   catch ( const std::length_error& )
+                                   {
+                                       return error{ error_code::unsupported_geometry,
+                                                     "repair_surface: too many elements for 32-bit indices" };
+                                   }
+                               } );
     }
 } // namespace tetramesh

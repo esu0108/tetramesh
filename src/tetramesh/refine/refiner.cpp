@@ -8,6 +8,7 @@
 #include "tetramesh/refine/region_runner.hpp"
 #include "tetramesh/refine/tetrahedron_refiner.hpp"
 
+#include <algorithm>
 #include <limits>
 #include <span>
 #include <utility>
@@ -98,9 +99,16 @@ namespace tetramesh::refine
                 if ( m_mesh.tr.alive( t ) && !m_mesh.tr.is_ghost( t ) ) all.push_back( t );
             m_steps.restore_delaunay( all );
             m_steps.queue().clear();
+            m_state.options.progress.check();
             m_state.init_limits( m_triangles );
-            m_stats.point_budget =
-                m_state.options.max_points != 0 ? m_state.options.max_points : default_point_budget( m_state );
+            m_stats.point_budget = m_state.options.max_points;
+            const support::progress_scope& progress = m_state.options.progress;
+            if ( m_stats.point_budget == 0 || progress.active() )
+            {
+                const point_forecast forecast = forecast_points( m_state );
+                if ( m_stats.point_budget == 0 ) m_stats.point_budget = forecast.limit;
+                progress.estimate( std::min( forecast.expected, static_cast<double>( m_stats.point_budget ) ) );
+            }
             m_steps.set_budget( m_stats.point_budget );
             return {};
         }
@@ -109,6 +117,7 @@ namespace tetramesh::refine
         {
             while ( !m_constraints.empty() || !m_tetrahedra.empty() )
             {
+                m_state.options.progress.check();
                 if ( m_steps.budget_left() == 0 )
                 {
                     m_stats.budget_exhausted = true;

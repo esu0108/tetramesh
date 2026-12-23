@@ -70,7 +70,7 @@ namespace tetramesh
 
     result<point_locator> build_point_locator( const tet_mesh& mesh )
     {
-        return support::guard_memory(
+        return support::guard(
             "build_point_locator",
             [ & ]() -> result<point_locator>
             {

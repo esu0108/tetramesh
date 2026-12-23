@@ -20,7 +20,7 @@ namespace tetramesh
         /// Reserved. Unmet targets are no errors; see report_unmet().
         refinement_failure = 5,
         out_of_memory = 6,
-        cancelled = 7,      ///< Reserved.
+        cancelled = 7,      ///< Stopped by on_progress.
         internal_error = 8, ///< A bug in tetramesh.
     };
 

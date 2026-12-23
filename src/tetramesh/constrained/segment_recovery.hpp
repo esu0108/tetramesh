@@ -5,6 +5,7 @@
 // point: the vertex in its diametral ball with the largest circumradius with it.
 
 #include "tetramesh/delaunay/triangulation.hpp"
+#include "tetramesh/support/run_monitor.hpp"
 
 #include <tetramesh/index.hpp>
 #include <tetramesh/result.hpp>
@@ -32,6 +33,7 @@ namespace tetramesh::constrained
     {
         /// 0: 32 * segments + 1024
         std::size_t max_steiner_points = 0;
+        support::progress_scope progress;
     };
 
     struct segment_recovery_statistics

@@ -26,6 +26,7 @@ Generates a tetrahedral mesh from a triangle surface. The returned mesh has pass
 | `unsupported_geometry` | Without seeds, surfaces nested three or more levels deep. More elements than `index_t` can number |
 | `boundary_recovery_failure` | An edge or face of the input could not be recovered |
 | `out_of_memory` | Out of memory |
+| `cancelled` | `on_progress` returned `false` |
 | `internal_error` | A bug in tetramesh |
 
 ## `generate_options`
@@ -39,6 +40,7 @@ Generates a tetrahedral mesh from a triangle surface. The returned mesh has pass
 | `repair_rounding` | `bool` | `true` | Repairs tetrahedra inverted by the rounding of coordinates |
 | `plc` | `bool` | `false` | Allows open surfaces and edges shared by three or more triangles, with any orientation of the triangles |
 | `threads` | `unsigned` | `0` | Number of threads; 0 uses all. Does not affect the output |
+| `on_progress` | [`progress_callback`](basics.md#progress) | none | Receives the progress; returns `false` to stop |
 
 ## `region_seed`
 

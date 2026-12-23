@@ -218,6 +218,25 @@ const auto adapted = tetramesh::adapt_anisotropic( mesh, surface, options );
 - Changing `regions` (the number of areas processed in parallel) gives a different mesh of similar quality. 0 chooses it automatically and 1 processes sequentially.
 - `generate()` and the other functions can be called from several threads at once.
 
+### Progress and stopping
+
+`generate()`, `refine_mesh()`, `coarsen_mesh()` and `adapt_anisotropic()` call the function given as the option `on_progress`, and tell it the current stage and the part of the whole call that is done (0 to 1). If it returns `false`, they stop and return `error_code::cancelled`.
+
+```cpp
+std::atomic<bool> stop = false; // set to true by a stop button, for example
+options.on_progress = [ & ]( const tetramesh::progress& p )
+{
+    std::cout << tetramesh::to_string( p.stage ) << ' ' << static_cast<int>( 100 * p.fraction ) << "%\n";
+    return !stop;
+};
+const auto result = tetramesh::generate( surface, options );
+if ( !result && result.error().code == tetramesh::error_code::cancelled ) return 0;
+```
+
+- The function is called at most about 20 times a second, by the thread that called `generate()`. To keep a user interface responsive, run `generate()` in another thread.
+- The part that is done is an estimate, and never decreases. It does not grow evenly, and can be far off for shapes with many narrow triangles.
+- Stopping usually takes about 0.1 seconds. For a large mesh, it can take a few seconds until the check of the input or output ends.
+
 ## 8. Known limitations
 
 - **Self-intersecting input** is not accepted as it is. Repair it with `repair_surface()` first. This is not guaranteed to repair everything, so check `remaining` for the problems that are left. It is slow for surfaces with very noisy vertices, where many triangles intersect.
@@ -227,4 +246,4 @@ const auto adapted = tetramesh::adapt_anisotropic( mesh, surface, options );
 - **Failure to recover the surface**: `boundary_recovery_failure` is possible if a face of the input cannot be recovered. It has not occurred with the inputs used in testing.
 - **Coarsening and anisotropic adaptation are slow.** Neither removes input vertices, so parts where the input surface is fine do not become coarse.
 - **Mesh size**: the whole mesh is kept in memory. As a guide, 16 million tetrahedra take about 4 GB. Vertex and tetrahedron indices are 32 bits wide.
-- **Progress reports and cancellation** are not supported.
+- **Progress reports and stopping** are available only for `generate()` and the three functions that change a mesh.

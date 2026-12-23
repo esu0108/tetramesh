@@ -184,9 +184,9 @@ namespace tetramesh::detail
         diagnostics.feature_size = std::move( from.feature_size );
     }
 
-    void store_optimization_results( generate_statistics& to, const optimize::optimize_statistics& from,
-                                     std::size_t inverted_before_repair, std::size_t rounding_repair_points )
+    void store_optimization_results( generate_statistics& to, const improvement& improved )
     {
+        const optimize::optimize_statistics& from = improved.optimization;
         to.optimization.passes = from.passes;
         to.optimization.face_removals = from.face_removals;
         to.optimization.edge_removals = from.edge_removals;
@@ -197,8 +197,8 @@ namespace tetramesh::detail
         to.optimization.round_changes = from.round_changes;
         to.optimization.min_dihedral_before = from.min_dihedral_before;
         to.optimization.min_dihedral_after = from.min_dihedral_after;
-        to.rounding.inverted_before_repair = inverted_before_repair;
-        to.rounding.repair_points = rounding_repair_points;
+        to.rounding.inverted_before_repair = improved.inverted_before_repair;
+        to.rounding.repair_points = improved.repair_points;
     }
 
     void store_segment_edges( tet_mesh& out, const editing::edge_map& constraint_edges,

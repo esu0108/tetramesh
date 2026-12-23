@@ -54,6 +54,7 @@ add_executable(tetramesh_tests
     test_attempt_memory.cpp
     test_editing.cpp
     test_api.cpp
+    test_progress.cpp
     test_output.cpp
     test_imprint.cpp
     test_locate.cpp

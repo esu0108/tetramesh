@@ -3,6 +3,7 @@
 
 #include <tetramesh/generate.hpp>
 #include <tetramesh/metric.hpp>
+#include <tetramesh/progress.hpp>
 #include <tetramesh/result.hpp>
 #include <tetramesh/surface_mesh.hpp>
 
@@ -26,6 +27,8 @@ namespace tetramesh
         bool repair_rounding = true;
         /// CPU threads (0: all hardware threads). The result does not depend on it.
         unsigned threads = 0;
+        /// Reports the progress, and can stop the run.
+        progress_callback on_progress;
     };
 
     struct coarsen_options
@@ -49,6 +52,8 @@ namespace tetramesh
         bool repair_rounding = true;
         /// CPU threads (0: all hardware threads). The result does not depend on it.
         unsigned threads = 0;
+        /// Reports the progress, and can stop the run.
+        progress_callback on_progress;
 
         static optimization_options default_optimization()
         {
@@ -82,6 +87,8 @@ namespace tetramesh
         bool repair_rounding = true;
         /// CPU threads (0: all hardware threads). The result does not depend on it.
         unsigned threads = 0;
+        /// Reports the progress, and can stop the run.
+        progress_callback on_progress;
 
         static optimization_options default_optimization()
         {
@@ -152,7 +159,7 @@ namespace tetramesh
     /// Refines a mesh made by generate() from `input` where it does not meet the targets.
     /// The boundary, the regions and the existing points are kept.
     /// Errors: invalid_input (options, or a mesh that does not match `input`),
-    /// unsupported_geometry (capacity), out_of_memory, internal_error.
+    /// unsupported_geometry (capacity), out_of_memory, cancelled, internal_error.
     [[nodiscard]] result<refine_mesh_result> refine_mesh( const tet_mesh& mesh, const surface_mesh_view& input,
                                                           const adapt_options& options );
 } // namespace tetramesh

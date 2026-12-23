@@ -26,6 +26,7 @@ result<generate_result> generate( const surface_mesh_view& surface, const genera
 | `unsupported_geometry` | シードを指定せず、面が 3 重以上の入れ子になっている。要素の数が `index_t` の範囲を超える |
 | `boundary_recovery_failure` | 入力の辺または面を復元できない |
 | `out_of_memory` | メモリ不足 |
+| `cancelled` | `on_progress` が `false` を返した |
 | `internal_error` | tetramesh の不具合 |
 
 ## `generate_options`
@@ -39,6 +40,7 @@ result<generate_result> generate( const surface_mesh_view& surface, const genera
 | `repair_rounding` | `bool` | `true` | 座標の丸めで反転した四面体を修復する |
 | `plc` | `bool` | `false` | 開いた面と、3 枚以上の三角形が共有する辺を許可する。三角形の向きは問わない |
 | `threads` | `unsigned` | `0` | スレッド数。0 ですべて使う。出力には影響しない |
+| `on_progress` | [`progress_callback`](basics.md#progress) | なし | 進み具合を受け取る関数。`false` を返すと中断する |
 
 ## `region_seed`
 

@@ -4,6 +4,7 @@
 
 - [`result<T>`](#resultt)、[`bad_result_access`](#bad_result_access)
 - [`error`](#error)、[`error_code`](#error_code)、[`failure_stage`](#failure_stage)
+- [`progress`](#progress)
 - [`index_t`](#index_t)、[バージョン](#バージョン)
 
 ## `result<T>`
@@ -57,7 +58,8 @@ use( result->mesh );
 | `boundary_recovery_failure` | 入力の辺または面を復元できない |
 | `out_of_memory` | メモリ不足 |
 | `internal_error` | tetramesh の不具合 |
-| `refinement_failure`、`cancelled` | 予約済み。現在は使われない |
+| `cancelled` | [`on_progress`](#progress) が `false` を返したため中断した |
+| `refinement_failure` | 予約済み。現在は使われない |
 
 `std::string_view to_string( error_code code )` は、値の名前を文字列で返す。列挙子の数値は、バージョンが変わっても変更しない。
 
@@ -74,6 +76,36 @@ use( result->mesh );
 | `output_validation` | 出力の四面体 |
 
 `std::string_view to_string( failure_stage stage )` は、値の名前を文字列で返す。
+
+## `progress`
+
+`#include <tetramesh/progress.hpp>`
+
+```cpp
+using progress_callback = std::function<bool( const progress& )>;
+```
+
+オプションの `on_progress` に渡す関数。`false` を返すと、呼び出した関数は処理を中断し、`error_code::cancelled` を返す。各段階の始めと、処理中に多くても 1 秒に約 20 回、`generate()` などを呼び出したスレッドから呼ばれる。例は[使い方](../usage.md#進み具合の表示と中断)を参照。
+
+| メンバー | 型 | 意味 |
+|---|---|---|
+| `stage` | `progress_stage` | 処理中の段階 |
+| `fraction` | `double` | 呼び出し全体のうち、終わった割合の推定値（0〜1）。減ることはない |
+
+`progress_stage` の値（処理の順）：
+
+| 値 | 意味 |
+|---|---|
+| `input_validation` | 入力の検証 |
+| `tetrahedralization` | 入力の頂点からの四面体分割（`generate()` だけ） |
+| `boundary_recovery` | 入力の辺と面の復元（`generate()` だけ） |
+| `refinement` | 細分化（`generate()`、`refine_mesh()`） |
+| `coarsening` | 粗大化（`coarsen_mesh()`） |
+| `anisotropic_adaptation` | 異方性の適応（`adapt_anisotropic()`） |
+| `optimization` | 最適化と、丸めで反転した四面体の修復 |
+| `output` | 出力の作成と検証 |
+
+`std::string_view to_string( progress_stage stage )` は、値の名前を文字列で返す。
 
 ## `index_t`
 

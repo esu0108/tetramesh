@@ -16,7 +16,7 @@
 | [メッシュの変更](adapt.md) | `adapt.hpp`、`metric.hpp` | `refine_mesh()`、`coarsen_mesh()`、`adapt_anisotropic()`、計量 |
 | [品質と目標](quality.md) | `quality.hpp`、`sizing.hpp`、`report.hpp` | `analyze()`、`analyze_size()`、`report_unmet()` |
 | [入出力](io.md) | `io.hpp` | `read_surface()`、`write_vtu()`、`write_msh()` |
-| [結果・エラー・基本の型](basics.md) | `result.hpp`、`error.hpp`、`index.hpp`、`version.hpp` | `result<T>`、`error`、`index_t`、バージョン |
+| [結果・エラー・基本の型](basics.md) | `result.hpp`、`error.hpp`、`progress.hpp`、`index.hpp`、`version.hpp` | `result<T>`、`error`、`progress`、`index_t`、バージョン |
 
 ## 関数一覧
 
@@ -58,7 +58,7 @@
 - **配列**：座標は頂点ごとに x y z、三角形は頂点番号 3 つ、四面体は頂点番号 4 つを順に並べた 1 次元の配列。番号は 0 から始まる。
 - **配列の寿命**：`std::span` で渡す配列（`surface_mesh_view`、`region_seeds`、`element_sizes` など）は、関数の呼び出しが終わるまで保持する必要がある。入力は変更されない。
 - **エラー**：`result<T>` を返す関数は、失敗を戻り値で返し、例外を投げない。メモリ不足も `out_of_memory` として返す。例外を投げるのは次の場合だけ。
-  - 利用者の関数（`size_field::function`、`metric_field::function`）が例外を投げた場合。ただし `std::bad_alloc` と `std::length_error` は `out_of_memory` になる
+  - 利用者の関数（`size_field::function`、`metric_field::function`、`on_progress`）が例外を投げた場合。ただし `std::bad_alloc` と `std::length_error` は `out_of_memory` になる
   - エラーを持つ `result` の `value()` を呼んだ場合（`bad_result_access`）
   - `result` を返さない関数でメモリが不足した場合（`std::bad_alloc`）
 - **スレッド**：`threads` が 0 ならすべてのスレッドを使い、1 なら逐次処理になる。結果はスレッド数によらない。

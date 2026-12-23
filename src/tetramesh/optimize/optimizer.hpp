@@ -7,6 +7,7 @@
 #include "tetramesh/editing/measure.hpp"
 #include "tetramesh/editing/working_mesh.hpp"
 #include "tetramesh/rounds/region_round.hpp"
+#include "tetramesh/support/run_monitor.hpp"
 
 #include <cstddef>
 
@@ -36,6 +37,7 @@ namespace tetramesh::optimize
         unsigned threads = 1;
         rounds::region_options regions{ .min_work = 512, .min_vertices = 4096 };
         std::size_t max_rounds = 4; ///< per pass
+        support::progress_scope progress;
     };
 
     struct optimize_statistics

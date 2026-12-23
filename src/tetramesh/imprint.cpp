@@ -77,18 +77,18 @@ namespace tetramesh
     result<imprint_result> imprint( const surface_mesh_view& input, std::span<const imprint_area> areas,
                                     const imprint_options& options )
     {
-        return support::guard_memory( "imprint",
-                                      [ & ]() -> result<imprint_result>
-                                      {
-                                          try
-                                          {
-                                              return run_imprint( input, areas, options );
-                                          }
-                                          catch ( const std::length_error& )
-                                          {
-                                              return error{ error_code::unsupported_geometry,
-                                                            "imprint: too many elements for 32-bit indices" };
-                                          }
-                                      } );
+        return support::guard( "imprint",
+                               [ & ]() -> result<imprint_result>
+                               {
+                                   try
+                                   {
+                                       return run_imprint( input, areas, options );
+                                   }
+                                   catch ( const std::length_error& )
+                                   {
+                                       return error{ error_code::unsupported_geometry,
+                                                     "imprint: too many elements for 32-bit indices" };
+                                   }
+                               } );
     }
 } // namespace tetramesh

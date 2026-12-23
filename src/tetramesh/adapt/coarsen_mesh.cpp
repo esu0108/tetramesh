@@ -39,7 +39,8 @@ namespace tetramesh
         }
 
         result<coarsening_statistics> contract( editing::working_mesh mesh, const coarsen_options& options,
-                                                const editing::target_measure& target )
+                                                const editing::target_measure& target,
+                                                const support::progress_scope& progress )
         {
             remesh::coarsen_options co;
             co.target = target;
@@ -50,12 +51,14 @@ namespace tetramesh
             co.threads = options.threads;
             optimization_options between = options.optimization;
             between.max_passes = 1;
-            const auto oo =
-                detail::optimizer_options( between, options.max_radius_edge_ratio, target, options.threads );
+            auto oo = detail::optimizer_options( between, options.max_radius_edge_ratio, target, options.threads );
             coarsening_statistics total;
             for ( std::size_t pass = 0; pass < options.max_passes; ++pass )
             {
                 co.first_pass = pass;
+                // The usual shares of the time.
+                co.progress = progress.pass( pass ).part( 0, 0.6 );
+                oo.progress = progress.pass( pass ).part( 0.6, 1 );
                 const auto s = remesh::coarsen( mesh, co );
                 if ( !s ) return s.error();
                 remesh::add( total, *s );
@@ -70,6 +73,9 @@ namespace tetramesh
                                                             const coarsen_options& options )
         {
             if ( auto r = check_options( options, mesh.tetrahedra.size() / 4 ); !r ) return r.error();
+            support::run_monitor monitor( options.on_progress,
+                                          remesh::stages( progress_stage::coarsening, options.optimization ) );
+            monitor.begin( progress_stage::input_validation );
             result<domain_state> ds = remesh::rebuild( mesh, input, options.threads, who );
             if ( !ds ) return ds.error();
             const auto locator = std::make_shared<tet_locator>( mesh.coordinates, mesh.tetrahedra );
@@ -77,13 +83,17 @@ namespace tetramesh
             const sizing::size_evaluator size( field, ds->mesh().region_borders() );
             const editing::target_measure target( &size );
 
-            const auto coarsened = contract( ds->mesh(), options, target );
+            const auto coarsened = contract( ds->mesh(), options, target, monitor.begin( progress_stage::coarsening ) );
             if ( !coarsened ) return coarsened.error();
-            const auto improved = remesh::improve( *ds, options.optimization, options.max_radius_edge_ratio, target,
-                                                   options.threads, options.repair_rounding );
+            const auto improved = detail::improve(
+                ds->mesh(),
+                detail::make_improvement_options( options.optimization, options.repair_rounding,
+                                                  options.max_radius_edge_ratio, target, options.threads ),
+                monitor.begin( progress_stage::optimization ) );
             if ( !improved ) return improved.error();
 
             ds->mesh().compact();
+            monitor.begin( progress_stage::output );
             auto done = remesh::finish( *ds, mesh, input, *locator, options.threads, who, *improved );
             if ( !done ) return done.error();
             coarsen_mesh_result out{ std::move( done->mesh ), std::move( done->parent_tetrahedra ), {} };
@@ -96,10 +106,10 @@ namespace tetramesh
     result<coarsen_mesh_result> coarsen_mesh( const tet_mesh& mesh, const surface_mesh_view& input,
                                               const coarsen_options& options )
     {
-        return support::guard_memory( who,
-                                      [ & ]
-                                      {
-                                          return coarsen_mesh_unguarded( mesh, input, options );
-                                      } );
+        return support::guard( who,
+                               [ & ]
+                               {
+                                   return coarsen_mesh_unguarded( mesh, input, options );
+                               } );
     }
 } // namespace tetramesh

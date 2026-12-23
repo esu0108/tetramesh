@@ -262,8 +262,12 @@ namespace tetramesh::delaunay
             tr.initialize( first[ 0 ], first[ 1 ], first[ 2 ], first[ 3 ] );
             for ( index_t v : first ) tr.m_vertex_of_point[ v ] = v;
             tr.m_stats.inserted_points = 4;
+            options.progress.expect( n );
             for ( index_t i : order )
+            {
+                options.progress.advance();
                 if ( std::find( first.begin(), first.end(), i ) == first.end() ) tr.insert( i );
+            }
             return tr;
         }
         catch ( const std::bad_alloc& )

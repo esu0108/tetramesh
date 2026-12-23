@@ -367,10 +367,10 @@ namespace tetramesh::io
 
     result<surface_mesh> read_ply( std::istream& in )
     {
-        return support::guard_memory( "read_ply",
-                                      [ & ]
-                                      {
-                                          return parse_ply( read_all( in ) );
-                                      } );
+        return support::guard( "read_ply",
+                               [ & ]
+                               {
+                                   return parse_ply( read_all( in ) );
+                               } );
     }
 } // namespace tetramesh::io

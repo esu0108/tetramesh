@@ -115,7 +115,8 @@ namespace tetramesh
         };
 
         result<adaptation> adapt( editing::working_mesh mesh, remesh::split_options so,
-                                  const anisotropic_options& options, const editing::metric_ref& metric )
+                                  const anisotropic_options& options, const editing::metric_ref& metric,
+                                  const support::progress_scope& progress )
         {
             so.target = editing::target_measure( metric, 1.0 );
             so.max_length = options.max_length;
@@ -126,11 +127,16 @@ namespace tetramesh
             co.min_dihedral_deg = options.min_dihedral_deg;
             co.max_passes = 1;
             co.threads = options.threads;
-            const optimize::optimize_options oo = metric_optimizer( options, metric, 1 );
+            optimize::optimize_options oo = metric_optimizer( options, metric, 1 );
             adaptation done;
             for ( std::size_t pass = 0; pass < options.max_passes; ++pass )
             {
                 ++done.splits.passes;
+                const support::progress_scope own = progress.pass( pass );
+                // The usual shares of the time.
+                so.progress = own.part( 0, 0.3 );
+                co.progress = own.part( 0.3, 0.6 );
+                oo.progress = own.part( 0.6, 1 );
                 const auto splits = remesh::split_long_edges( mesh, so, done.splits );
                 if ( !splits ) return splits.error();
                 co.first_pass = pass;
@@ -151,6 +157,9 @@ namespace tetramesh
                                                                       const anisotropic_options& options )
         {
             if ( auto r = check_options( options, mesh.tetrahedra.size() / 4 ); !r ) return r.error();
+            support::run_monitor monitor(
+                options.on_progress, remesh::stages( progress_stage::anisotropic_adaptation, options.optimization ) );
+            monitor.begin( progress_stage::input_validation );
             result<domain_state> ds = remesh::rebuild( mesh, input, options.threads, who );
             if ( !ds ) return ds.error();
             const auto locator = std::make_shared<tet_locator>( mesh.coordinates, mesh.tetrahedra );
@@ -163,18 +172,22 @@ namespace tetramesh
                                                     : default_point_limit( field, mesh, ds->tr->store().size() );
             so.triangles = ds->triangles;
             so.triangle_facets = ds->triangle_facets;
-            const auto adapted = adapt( ds->mesh(), so, options, metric );
+            const auto adapted =
+                adapt( ds->mesh(), so, options, metric, monitor.begin( progress_stage::anisotropic_adaptation ) );
             if ( !adapted ) return adapted.error();
-            std::optional<optimize::optimize_options> optimization, repair;
+            detail::improvement_options improvement;
             if ( options.optimization.enabled )
-                optimization = metric_optimizer( options, metric, options.optimization.max_passes );
+                improvement.optimization = metric_optimizer( options, metric, options.optimization.max_passes );
             // The Euclidean limits do not apply to this mesh.
             if ( options.repair_rounding )
-                repair = detail::repair_options( options.optimization, 0, editing::target_measure(), options.threads );
-            const auto improved = remesh::improve( *ds, optimization, repair );
+                improvement.repair =
+                    detail::repair_options( options.optimization, 0, editing::target_measure(), options.threads );
+            const auto improved =
+                detail::improve( ds->mesh(), improvement, monitor.begin( progress_stage::optimization ) );
             if ( !improved ) return improved.error();
 
             ds->mesh().compact();
+            monitor.begin( progress_stage::output );
             auto done = remesh::finish( *ds, mesh, input, *locator, options.threads, who, *improved );
             if ( !done ) return done.error();
             adapt_anisotropic_result out{ std::move( done->mesh ), std::move( done->parent_tetrahedra ), {} };
@@ -188,10 +201,10 @@ namespace tetramesh
     result<adapt_anisotropic_result> adapt_anisotropic( const tet_mesh& mesh, const surface_mesh_view& input,
                                                         const anisotropic_options& options )
     {
-        return support::guard_memory( who,
-                                      [ & ]
-                                      {
-                                          return adapt_anisotropic_unguarded( mesh, input, options );
-                                      } );
+        return support::guard( who,
+                               [ & ]
+                               {
+                                   return adapt_anisotropic_unguarded( mesh, input, options );
+                               } );
     }
 } // namespace tetramesh

@@ -4,6 +4,12 @@
 
 Version numbers have the form `major.minor.patch`. While the version is 0.x, a new minor version may change the public API. In that case, this file describes how to migrate.
 
+## Unreleased
+
+**New**
+
+- **Progress and stopping** with `on_progress`: receives the current stage and an estimate of the part that is done, for `generate()`, `refine_mesh()`, `coarsen_mesh()` and `adapt_anisotropic()`. If the function returns `false`, they stop and return `error_code::cancelled`.
+
 ## 0.4.0 (2026-12-23)
 
 Makes meshing faster, and avoids meshes that are much too fine near narrow triangles. Code written for the public API of 0.3.0 still works.

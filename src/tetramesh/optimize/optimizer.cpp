@@ -36,6 +36,7 @@ namespace tetramesh::optimize
 
             bool improve( index_t t )
             {
+                m_context.options.progress.advance();
                 m_context.foreign = false;
                 if ( !m_context.is_poor( t ) ) return false;
                 if ( m_context.options.flips && m_flipper.flip( t ) ) return true;
@@ -116,6 +117,7 @@ namespace tetramesh::optimize
             ++m_stats.passes;
             m_context.attempts.forget_stale();
             const std::vector<rated_tetrahedron> work = poor_tetrahedra();
+            m_options.progress.pass( m_stats.passes - 1 ).expect( work.size() );
             std::vector<std::size_t> pending( work.size() );
             std::iota( pending.begin(), pending.end(), std::size_t{ 0 } );
             const std::size_t before = m_stats.round_changes;
@@ -247,7 +249,10 @@ namespace tetramesh::optimize
             inserter insertion( m_context );
             std::size_t inserted = 0;
             for ( const rated_tetrahedron& w : work )
+            {
+                m_options.progress.check();
                 if ( m_context.is_poor( w.t ) && insertion.insert_improving( w.t ) ) ++inserted;
+            }
             return inserted;
         }
 

@@ -159,7 +159,9 @@ namespace tetramesh::constrained
             segment_recovery( delaunay::triangulation& tr, std::span<const segment> segments,
                               const segment_recovery_options& options )
                 : m_tr( tr ), m_store( tr.store() ), m_segments( segments ),
-                  m_budget( options.max_steiner_points != 0 ? options.max_steiner_points : 32 * segments.size() + 1024 )
+                  m_budget( options.max_steiner_points != 0 ? options.max_steiner_points
+                                                            : 32 * segments.size() + 1024 ),
+                  m_progress( options.progress )
             {
             }
 
@@ -177,6 +179,7 @@ namespace tetramesh::constrained
             const geometry::point_store& m_store;
             std::span<const segment> m_segments;
             std::size_t m_budget;
+            support::progress_scope m_progress;
             segment_recovery_result m_out;
             std::vector<std::vector<std::uint32_t>> m_vertex_chains; ///< per vertex
             std::vector<char> m_acute;                               ///< per input vertex
@@ -192,8 +195,10 @@ namespace tetramesh::constrained
             if ( auto r = make_chains(); !r ) return r.error();
             m_queued.assign( m_out.chains.size(), 0 );
             for ( std::uint32_t c = 0; c < m_out.chains.size(); ++c ) enqueue( c );
+            m_progress.estimate( static_cast<double>( m_queue.size() ) );
             while ( !m_queue.empty() )
             {
+                m_progress.advance();
                 const std::uint32_t c = m_queue.front();
                 m_queue.pop_front();
                 m_queued[ c ] = 0;

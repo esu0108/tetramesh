@@ -95,8 +95,10 @@ namespace tetramesh::remesh
             const std::vector<long_edge> edges = long_edges();
             m_stats.long_edges += edges.size();
             std::size_t splits = 0;
+            m_options.progress.expect( edges.size() );
             for ( const long_edge& e : edges )
             {
+                m_options.progress.advance();
                 if ( m_options.max_points != 0 && m_mesh.tr.store().size() >= m_options.max_points )
                 {
                     m_stats.point_limit = true;

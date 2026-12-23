@@ -8,6 +8,7 @@
 #include "tetramesh/editing/measure.hpp"
 #include "tetramesh/editing/working_mesh.hpp"
 #include "tetramesh/rounds/region_round.hpp"
+#include "tetramesh/support/run_monitor.hpp"
 
 #include <cstddef>
 
@@ -28,6 +29,7 @@ namespace tetramesh::remesh
         unsigned threads = 0;
         rounds::region_options regions{ .min_work = 2000 };
         std::size_t first_pass = 0; ///< gives each pass other regions
+        support::progress_scope progress;
     };
 
     using coarsen_statistics = coarsening_statistics;

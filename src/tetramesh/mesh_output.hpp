@@ -2,8 +2,8 @@
 // The public output from the internal triangulation.
 
 #include "tetramesh/delaunay/triangulation.hpp"
-#include "tetramesh/optimize/optimizer.hpp"
 #include "tetramesh/editing/working_mesh.hpp"
+#include "tetramesh/improvement.hpp"
 #include "tetramesh/refine/refiner.hpp"
 #include "tetramesh/support/function_ref.hpp"
 
@@ -37,8 +37,7 @@ namespace tetramesh::detail
     void store_refinement_results( refinement_statistics& to, mesh_diagnostics& diagnostics,
                                    refine::refine_statistics& from );
 
-    void store_optimization_results( generate_statistics& to, const optimize::optimize_statistics& from,
-                                     std::size_t inverted_before_repair, std::size_t rounding_repair_points );
+    void store_optimization_results( generate_statistics& to, const improvement& improved );
 
     /// internal_error if validate_mesh() finds an issue, or if an input triangle is
     /// missing and that is not allowed. `who` starts the message.

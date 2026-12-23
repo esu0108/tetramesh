@@ -218,6 +218,25 @@ const auto adapted = tetramesh::adapt_anisotropic( mesh, surface, options );
 - `regions`（並列に処理する区域の数）を変えると、品質は同程度の別のメッシュになる。0 なら自動で決め、1 なら逐次処理になる。
 - `generate()` などの関数は、複数のスレッドから同時に呼び出せる。
 
+### 進み具合の表示と中断
+
+`generate()`、`refine_mesh()`、`coarsen_mesh()`、`adapt_anisotropic()` は、オプションの `on_progress` に渡した関数を呼び、処理中の段階と、全体のうち終わった割合（0〜1）を知らせる。関数が `false` を返すと処理を中断し、`error_code::cancelled` を返す。
+
+```cpp
+std::atomic<bool> stop = false; // 中断ボタンなどで true にする
+options.on_progress = [ & ]( const tetramesh::progress& p )
+{
+    std::cout << tetramesh::to_string( p.stage ) << ' ' << static_cast<int>( 100 * p.fraction ) << "%\n";
+    return !stop;
+};
+const auto result = tetramesh::generate( surface, options );
+if ( !result && result.error().code == tetramesh::error_code::cancelled ) return 0;
+```
+
+- 関数は、`generate()` などを呼び出したスレッドから、多くても 1 秒に約 20 回呼ばれる。画面を固まらせないためには、別のスレッドで `generate()` を実行する。
+- 割合は推定値で、減ることはない。進む速さは一定ではなく、細長い三角形の多い形状では大きくずれることがある。
+- 中断までの時間は、多くの場合 0.1 秒程度。大きなメッシュでは、入力や出力の検証が終わるまで数秒かかることがある。
+
 ## 8. 既知の制約
 
 - **自己交差のある入力**は、そのままでは扱わない。先に `repair_surface()` で直す。すべてを直せる保証はないので、残った問題を `remaining` で確認する。頂点の位置の乱れが大きく、多数の三角形が交差する表面では、修復に時間がかかる。
@@ -227,4 +246,4 @@ const auto adapted = tetramesh::adapt_anisotropic( mesh, surface, options );
 - **面の復元の失敗**：入力の面を復元できず、`boundary_recovery_failure` を返す可能性がある（テストに使った入力では発生していない）。
 - **粗大化と異方性の適応は遅い**。どちらも入力の頂点を削除しないため、入力の表面が細かい部分は粗くならない。
 - **規模**：メッシュ全体をメモリに保持する。1,600 万四面体で約 4 GB が目安。頂点・四面体の番号は 32 ビット。
-- **進捗の通知とキャンセル**には対応していない。
+- **進み具合の通知と中断**に対応しているのは、`generate()` とメッシュを変える 3 つの関数だけ。

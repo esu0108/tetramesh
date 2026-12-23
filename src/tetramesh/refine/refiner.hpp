@@ -9,6 +9,7 @@
 #include "tetramesh/editing/working_mesh.hpp"
 #include "tetramesh/rounds/region_round.hpp"
 #include "tetramesh/sizing/size_evaluator.hpp"
+#include "tetramesh/support/run_monitor.hpp"
 
 #include <tetramesh/index.hpp>
 #include <tetramesh/result.hpp>
@@ -43,6 +44,7 @@ namespace tetramesh::refine
         std::span<const index_t> segments{};
         /// Interior points with a smaller id do not encroach on constraints.
         std::size_t given_points = 0;
+        support::progress_scope progress;
     };
 
     struct refine_statistics

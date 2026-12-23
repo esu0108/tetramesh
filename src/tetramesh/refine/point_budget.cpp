@@ -15,7 +15,10 @@ namespace tetramesh::refine
 {
     namespace
     {
-        constexpr double points_per_h3 = 40.0;
+        // Shapes with small angles need more than others.
+        constexpr double expected_per_input_point = 0.4, limit_per_input_point = 64.0;
+        constexpr double expected_per_h3 = 6.0, limit_per_h3 = 40.0;
+        constexpr double least_limit = 100000.0;
         constexpr std::size_t total_samples = 200000;
         constexpr double enough_samples = 100; // in a part of the size field
 
@@ -47,11 +50,18 @@ namespace tetramesh::refine
         }
     } // namespace
 
-    std::size_t default_point_budget( const refinement_state& state )
+    point_forecast forecast_points( const refinement_state& state )
     {
         const delaunay::triangulation& tr = state.mesh.tr;
-        const std::size_t fixed = 64 * tr.store().input_count() + 100000;
-        if ( state.options.size == nullptr ) return fixed;
+        const auto forecast = [ inputs = static_cast<double>( tr.store().input_count() ) ]( double integral )
+        {
+            // A tiny h must not overflow.
+            const double limit = std::min( limit_per_h3 * integral, 1e12 );
+            return point_forecast{ expected_per_input_point * inputs + expected_per_h3 * integral,
+                                   static_cast<std::size_t>( limit_per_input_point * inputs + least_limit ) +
+                                       static_cast<std::size_t>( limit ) };
+        };
+        if ( state.options.size == nullptr ) return forecast( 0 );
         std::vector<sampled_tetrahedron> tetrahedra;
         double total = 0;
         for ( index_t t = 0; t < tr.slot_count(); ++t )
@@ -66,7 +76,7 @@ namespace tetramesh::refine
             tetrahedra.push_back( { t, volume } );
             total += volume;
         }
-        if ( tetrahedra.empty() || !( total > 0 ) ) return fixed;
+        if ( tetrahedra.empty() || !( total > 0 ) ) return forecast( 0 );
         const std::vector<double> parts = support::map_chunks<double>(
             tetrahedra.size(), 256, state.options.threads,
             [ & ]( std::size_t begin, std::size_t end )
@@ -85,7 +95,6 @@ namespace tetramesh::refine
         const double sampled_volume = enough_samples * total / static_cast<double>( total_samples );
         const double integral = std::accumulate( parts.begin(), parts.end(),
                                                  state.options.size->density_missed_by_samples( sampled_volume ) );
-        // A tiny h must not overflow.
-        return fixed + static_cast<std::size_t>( std::min( points_per_h3 * integral, 1e12 ) );
+        return forecast( integral );
     }
 } // namespace tetramesh::refine

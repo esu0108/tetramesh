@@ -4,7 +4,9 @@
 
 Version numbers have the form `major.minor.patch`. While the version is 0.x, a new minor version may change the public API. In that case, this file describes how to migrate.
 
-## Unreleased
+## 0.5.0 (2026-12-24)
+
+Adds progress reports and stopping for long runs, and refines the sides of thin plates again. Code written for the public API of 0.4.0 still works.
 
 **New**
 

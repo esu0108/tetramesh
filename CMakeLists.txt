@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.25)
 
 project(tetramesh
-    VERSION 0.4.0
+    VERSION 0.5.0
     DESCRIPTION "Cross-platform Tetrahedral Mesh Generation Library"
     LANGUAGES CXX)
 

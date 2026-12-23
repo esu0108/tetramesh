@@ -423,6 +423,17 @@ namespace tetramesh
             EXPECT_TRUE( generate_ok( m, o ).mesh.diagnostics.protected_segments.empty() );
         }
 
+        TEST( Refine, SidesOfThinPlatesAreRefined )
+        {
+            // The sides are as narrow as the plate is thin.
+            const auto r = generate_ok( test::box_mesh( 0, 0, 0, 1, 1, 0.05 ), refined( 2.0, 0 ) );
+            EXPECT_TRUE( r.mesh.diagnostics.protected_segments.empty() );
+            quality_targets targets;
+            targets.min_dihedral_deg = 10;
+            const auto q = analyze( r.mesh, targets );
+            EXPECT_LT( q.min_dihedral_violations * 10, r.statistics.tetrahedra );
+        }
+
         TEST( Refine, NarrowWedgesDoNotRunIntoTheBudget )
         {
             // Wedges of about 2 degrees along the tips.

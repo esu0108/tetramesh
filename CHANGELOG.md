@@ -10,6 +10,10 @@ Version numbers have the form `major.minor.patch`. While the version is 0.x, a n
 
 - **Progress and stopping** with `on_progress`: receives the current stage and an estimate of the part that is done, for `generate()`, `refine_mesh()`, `coarsen_mesh()` and `adapt_anisotropic()`. If the function returns `false`, they stop and return `error_code::cancelled`.
 
+**Fixes**
+
+- **Sides of thin plates**: next to the sides of plates that are much wider than thick, hardly anything was refined, and many flat tetrahedra remained (since 0.4.0). Such shapes get more tetrahedra than with 0.4.0.
+
 ## 0.4.0 (2026-12-23)
 
 Makes meshing faster, and avoids meshes that are much too fine near narrow triangles. Code written for the public API of 0.3.0 still works.

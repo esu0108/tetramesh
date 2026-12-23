@@ -4,9 +4,18 @@
 
 #include "tetramesh/editing/vectors.hpp"
 
+#include <algorithm>
+#include <cmath>
+
 namespace tetramesh::refine
 {
     using namespace editing;
+
+    /// In radians.
+    inline double angle_between( const vec& a, const vec& b )
+    {
+        return std::acos( std::clamp( dot( a, b ) / ( length( a ) * length( b ) ), -1.0, 1.0 ) );
+    }
 
     /// w is inside the ball with the diameter uv.
     inline bool encroaches_segment( const vec& w, const vec& u, const vec& v )

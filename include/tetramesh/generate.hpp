@@ -221,7 +221,8 @@ namespace tetramesh
         std::vector<index_t> protected_vertices;
         std::vector<double> protected_radii;
         /// The same around input edges with a narrow wedge, and around the long edges of
-        /// narrow input triangles: 2 vertex ids per edge, and the radius.
+        /// narrow input triangles in smooth parts of the surface: 2 vertex ids per edge, and
+        /// the radius.
         std::vector<index_t> protected_segments;
         std::vector<double> protected_segment_radii;
         /// Local feature size per vertex, if feature_size_factor > 0. Points added after

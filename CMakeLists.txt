@@ -85,6 +85,7 @@ add_library(tetramesh STATIC
     src/tetramesh/refine/feature_size.cpp
     src/tetramesh/refine/given_up.cpp
     src/tetramesh/refine/input_facets.cpp
+    src/tetramesh/refine/narrow_triangles.cpp
     src/tetramesh/refine/point_budget.cpp
     src/tetramesh/refine/point_inserter.cpp
     src/tetramesh/refine/protection.cpp

@@ -21,13 +21,6 @@ namespace tetramesh::refine
     public:
         static constexpr double acute_angle_deg = 30.0;
         static constexpr double acute_dihedral_deg = 30.0;
-        // A triangle is narrow if an angle is smaller than this, and if its width is below
-        // this part of the size: a small size makes the pieces of the triangle less narrow.
-        static constexpr double narrow_angle_deg = 40.0;
-        static constexpr double narrow_width_ratio = 0.25;
-        // The radius around its long edges, as a part of its width: reaches the middle of
-        // the triangle.
-        static constexpr double narrow_radius_ratio = 0.5;
 
         protection_regions() = default;
 

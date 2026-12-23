@@ -1,7 +1,8 @@
 #pragma once
 // The pass after the main loop of the refinement: inserts the circumcenters of bad
-// tetrahedra near small input angles and narrow triangles, if they lie outside the protection regions, are not
-// too close to other points and split no constraint. As no constraint is split, this ends.
+// tetrahedra near small input angles and narrow triangles, if they lie outside the
+// protection regions, are not too close to other points and split no constraint. As no
+// constraint is split, this ends.
 
 #include "tetramesh/refine/candidate_rounds.hpp"
 #include "tetramesh/refine/refinement_state.hpp"

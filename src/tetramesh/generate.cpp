@@ -155,7 +155,7 @@ namespace tetramesh
             return faces;
         }
 
-        result<void> check_improvement_options( const generate_options& options )
+        result<void> check_step_options( const generate_options& options )
         {
             if ( options.refinement.enabled )
             {
@@ -193,8 +193,9 @@ namespace tetramesh
             // Without seeds, every segment must lie in a meshed space.
             result<void> check_segments_meshed() const;
             // Refinement, optimization and the repair of rounding.
-            result<void> improve();
-            result<void> refine_and_optimize( editing::working_mesh mesh );
+            result<void> refine_and_optimize();
+            // The part of it that changes the tetrahedra.
+            result<void> change_tetrahedra( editing::working_mesh mesh );
             result<generate_result> output();
 
             [[nodiscard]] editing::tetrahedron_space space( index_t t ) const
@@ -367,12 +368,12 @@ namespace tetramesh
             return false;
         }
 
-        result<void> generation::improve()
+        result<void> generation::refine_and_optimize()
         {
             if ( !m_options.refinement.enabled && !m_options.optimization.enabled &&
                  !( m_options.repair_rounding && has_rounding_inversions() ) )
                 return {};
-            if ( auto r = check_improvement_options( m_options ); !r ) return r;
+            if ( auto r = check_step_options( m_options ); !r ) return r;
             std::vector<char> meshed;
             std::vector<std::int32_t> region;
             editing::working_mesh mesh{ *m_tr, m_faces, m_edges, meshed, region };
@@ -381,13 +382,13 @@ namespace tetramesh
                 if ( m_tr->alive( t ) && !m_tr->is_ghost( t ) ) mesh.set_space( t, space( t ) );
             m_monitor.check();
             m_watch.lap( m_times.regions );
-            if ( auto r = refine_and_optimize( mesh ); !r )
+            if ( auto r = change_tetrahedra( mesh ); !r )
                 return with_stage( r.error(), failure_stage::output_validation );
             if ( auto r = check_structure( "refinement or optimization" ); !r ) return r;
             return classify();
         }
 
-        result<void> generation::refine_and_optimize( editing::working_mesh mesh )
+        result<void> generation::change_tetrahedra( editing::working_mesh mesh )
         {
             const refinement_options& refinement = m_options.refinement;
             const sizing::size_evaluator size( refinement.size, mesh.region_borders() );
@@ -477,7 +478,7 @@ namespace tetramesh
             if ( auto r = classify(); !r ) return r.error();
             if ( m_options.region_seeds.empty() )
                 if ( auto r = check_segments_meshed(); !r ) return r.error();
-            if ( auto r = improve(); !r ) return r.error();
+            if ( auto r = refine_and_optimize(); !r ) return r.error();
             m_watch.lap( m_times.regions );
             return output();
         }

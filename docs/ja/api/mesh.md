@@ -85,7 +85,7 @@
 |---|---|---|
 | `protected_vertices` | `std::vector<index_t>` | 入力の鋭い角の頂点 |
 | `protected_radii` | `std::vector<double>` | 形を改善するための分割を行わない、頂点を中心とする球の半径 |
-| `protected_segments` | `std::vector<index_t>` | 面と面が狭い角度で接する入力の辺と、サイズに比べて細長い入力三角形の長い辺。1 本につき頂点番号 2 つ |
+| `protected_segments` | `std::vector<index_t>` | 面と面が狭い角度で接する入力の辺と、表面のなめらかな部分にある、サイズに比べて細長い入力三角形の長い辺。1 本につき頂点番号 2 つ |
 | `protected_segment_radii` | `std::vector<double>` | 形を改善するための分割を行わない、辺からの距離 |
 | `feature_size` | `std::vector<double>` | 頂点ごとの、入力の局所的な細かさ。`feature_size_factor` が 0 の場合は空 |
 

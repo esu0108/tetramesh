@@ -19,7 +19,7 @@ CMake 3.25 or later and a C++20 compiler (GCC 11, Clang 14 or MSVC 2022, or late
 include(FetchContent)
 FetchContent_Declare(tetramesh
     GIT_REPOSITORY https://github.com/esu0108/tetramesh.git
-    GIT_TAG        v0.2.0)
+    GIT_TAG        v0.3.0)
 FetchContent_MakeAvailable(tetramesh)
 target_link_libraries(my_app PRIVATE tetramesh::tetramesh)
 ```
@@ -220,7 +220,7 @@ const auto adapted = tetramesh::adapt_anisotropic( mesh, surface, options );
 
 ## 8. Known limitations
 
-- **Self-intersecting input** is not accepted as it is. Repair it with `repair_surface()` first.
+- **Self-intersecting input** is not accepted as it is. Repair it with `repair_surface()` first. This is not guaranteed to repair everything, so check `remaining` for the problems that are left. It is slow for surfaces with very noisy vertices, where many triangles intersect.
 - **Small input angles**: near sharp corners, and near two faces that meet at a small angle, some tetrahedra miss the shape target. In thin layers, and in shapes with many edges of nearly 90 degrees close together, the limit on the number of points can be reached. A `max_radius_edge_ratio` slightly above 2 (2.05, for example) can help.
 - **Tetrahedra with all vertices on the surface** can stay flat even after optimization.
 - **Rounding**: the coordinates of points added on the surface are rounded to double. Tetrahedra inverted by the rounding are repaired, but this is not guaranteed to succeed for all of them. `statistics.rounding.inverted_after` holds the number that remain.

@@ -4,9 +4,18 @@
 
 Version numbers have the form `major.minor.patch`. While the version is 0.x, a new minor version may change the public API. In that case, this file describes how to migrate.
 
-## Unreleased
+## 0.3.0 (2026-12-23)
 
-- **Repairing surfaces** with `repair_surface()`: repairs gaps, holes, degenerate and duplicate triangles, inconsistent orientation and self-intersections, only where they are. Bodies that overlap become one.
+Adds the repair of input surfaces with problems. Code written for the public API of 0.2.0 still works.
+
+**New**
+
+- **Repairing surfaces** with `repair_surface()`: repairs gaps, holes, degenerate and duplicate triangles, inconsistent orientation and self-intersections, only where they are. Bodies that overlap become one. Problems that could not be repaired are returned in `remaining`.
+
+**Changes**
+
+- Validating the input is faster for most surfaces.
+- `imprint()` can split the triangles differently. The marked areas stay the same.
 
 ## 0.2.0 (2026-12-23)
 

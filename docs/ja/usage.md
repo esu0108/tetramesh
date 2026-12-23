@@ -19,7 +19,7 @@ CMake 3.25 以上と C++20 コンパイラ（GCC 11 以上、Clang 14 以上、M
 include(FetchContent)
 FetchContent_Declare(tetramesh
     GIT_REPOSITORY https://github.com/esu0108/tetramesh.git
-    GIT_TAG        v0.2.0)
+    GIT_TAG        v0.3.0)
 FetchContent_MakeAvailable(tetramesh)
 target_link_libraries(my_app PRIVATE tetramesh::tetramesh)
 ```
@@ -220,7 +220,7 @@ const auto adapted = tetramesh::adapt_anisotropic( mesh, surface, options );
 
 ## 8. 既知の制約
 
-- **自己交差のある入力**は、そのままでは扱わない。先に `repair_surface()` で直す。
+- **自己交差のある入力**は、そのままでは扱わない。先に `repair_surface()` で直す。すべてを直せる保証はないので、残った問題を `remaining` で確認する。頂点の位置の乱れが大きく、多数の三角形が交差する表面では、修復に時間がかかる。
 - **小さな入力角**：鋭い角や、小さい角度で接する 2 つの面の近くでは、形の目標を満たさない四面体が残る。薄い層や、ほぼ直角の辺が密集した形状では、点の上限に達することがある。`max_radius_edge_ratio` を 2 より少し大きく（2.05 など）すると収まることがある。
 - **表面の頂点だけでできた四面体**は、最適化してもつぶれたまま残ることがある。
 - **丸め**：追加した表面の点の座標は double に丸めたもの。丸めで反転した四面体は修復するが、すべて修復できる保証はない。残った数は `statistics.rounding.inverted_after` に入る。

@@ -36,7 +36,7 @@ Main features:
 - Marking parts of a surface inside cylinders, boxes and other volumes, for boundary conditions
 - Parallel processing on the CPU, with results that do not depend on the number of threads
 
-> **The latest version is 0.2.0.** The public API may change while the version is 0.x. See [CHANGELOG.md](CHANGELOG.md) for changes and [docs/en/usage.md](docs/en/usage.md#8-known-limitations) for known limitations.
+> **The latest version is 0.3.0.** The public API may change while the version is 0.x. See [CHANGELOG.md](CHANGELOG.md) for changes and [docs/en/usage.md](docs/en/usage.md#8-known-limitations) for known limitations.
 
 ## Usage
 
@@ -46,7 +46,7 @@ Integrate it with CMake's `FetchContent`. CMake 3.25 or later and a C++20 compil
 include(FetchContent)
 FetchContent_Declare(tetramesh
     GIT_REPOSITORY https://github.com/esu0108/tetramesh.git
-    GIT_TAG        v0.2.0)
+    GIT_TAG        v0.3.0)
 FetchContent_MakeAvailable(tetramesh)
 
 target_link_libraries(my_app PRIVATE tetramesh::tetramesh)
@@ -92,6 +92,7 @@ See [docs/en/usage.md](docs/en/usage.md) for how to choose options, details of t
 | `mesh_file.cpp` | Reading a file, validating the input, reporting the quality, writing for Gmsh or ParaView |
 | `regions.cpp` | Two regions that share a face, a size for each region, surface ids for boundary conditions |
 | `imprint.cpp` | Round electrodes on the wall of a tank, and a finer mesh near them |
+| `repair.cpp` | Repairing a surface with a gap, a hole and intersections (`broken.off`), checking what was repaired and what is left, and meshing it |
 | `adapt.cpp` | Repeated refinement by an error estimate, carrying over element data |
 
 ## Building tetramesh itself (for developers)

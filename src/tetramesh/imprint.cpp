@@ -2,6 +2,7 @@
 
 #include "tetramesh/geometry/vec3.hpp"
 #include "tetramesh/support/guard.hpp"
+#include "tetramesh/surface/check_arrays.hpp"
 #include "tetramesh/surface/mark_volume.hpp"
 #include "tetramesh/surface/split_surface.hpp"
 
@@ -22,19 +23,7 @@ namespace tetramesh
 
         result<void> check_surface( const surface_mesh_view& input )
         {
-            const std::size_t vertices = input.coordinates.size() / 3;
-            const auto out_of_range = [ vertices ]( index_t v )
-            {
-                return v >= vertices;
-            };
-            if ( input.coordinates.size() % 3 != 0 || input.triangles.size() % 3 != 0 ||
-                 input.segments.size() % 2 != 0 )
-                return invalid( "imprint: an array of the surface has an invalid size" );
-            if ( !input.surface_ids.empty() && input.surface_ids.size() != input.triangles.size() / 3 )
-                return invalid( "imprint: surface_ids must have one entry per triangle" );
-            if ( std::any_of( input.triangles.begin(), input.triangles.end(), out_of_range ) ||
-                 std::any_of( input.segments.begin(), input.segments.end(), out_of_range ) )
-                return invalid( "imprint: vertex index out of range" );
+            if ( auto r = surface::check_arrays( input, "imprint" ); !r ) return r;
             for ( std::size_t t = 0; t + 2 < input.triangles.size(); t += 3 )
                 if ( input.triangles[ t ] == input.triangles[ t + 1 ] ||
                      input.triangles[ t + 1 ] == input.triangles[ t + 2 ] ||

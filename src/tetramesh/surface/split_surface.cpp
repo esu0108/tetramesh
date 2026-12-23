@@ -3,10 +3,10 @@
 #include "tetramesh/geometry/predicates.hpp"
 #include "tetramesh/geometry/vec3.hpp"
 #include "tetramesh/support/mesh_keys.hpp"
+#include "tetramesh/surface/edge_flips.hpp"
 
 #include <algorithm>
 #include <cmath>
-#include <deque>
 #include <span>
 #include <stdexcept>
 #include <unordered_map>
@@ -221,126 +221,110 @@ namespace tetramesh::surface
         return v;
     }
 
+    class split_surface::part_triangulation
+    {
+    public:
+        part_triangulation( split_surface& surface, index_t source ) : m_surface( surface ), m_source( source ) {}
+
+        [[nodiscard]] std::vector<edge> all_edges() const
+        {
+            std::vector<edge> out;
+            for ( const index_t t : m_surface.m_parts[ m_source ] )
+                for ( std::size_t i = 0; i < 3; ++i )
+                    out.push_back( { m_surface.m_triangles[ t ][ i ], m_surface.m_triangles[ t ][ ( i + 1 ) % 3 ] } );
+            return out;
+        }
+
+        [[nodiscard]] std::vector<edge> crossing_edges( const edge& uw ) const
+        {
+            std::vector<edge> out;
+            for ( const edge& e : all_edges() )
+                if ( side( uw, e.p ) > 0 && cross( uw, e ) ) out.push_back( e ); // each once
+            return out;
+        }
+
+        [[nodiscard]] bool cross( const edge& x, const edge& y ) const
+        {
+            const auto opposite_sides = [ this ]( const edge& line, const edge& e )
+            {
+                const std::int64_t p = side( line, e.p ), q = side( line, e.q );
+                return ( p > 0 && q < 0 ) || ( p < 0 && q > 0 );
+            };
+            return opposite_sides( x, y ) && opposite_sides( y, x );
+        }
+
+        // Also between different ids.
+        [[nodiscard]] bool is_fixed( const edge& e ) const
+        {
+            const index_t t = m_surface.part_with_edge( m_source, e.p, e.q ), other = m_surface.neighbor( t, e.p, e.q );
+            return m_surface.m_surface_ids[ t ] != m_surface.m_surface_ids[ other ] ||
+                   m_surface.m_fixed_edges.contains( support::edge_key( e.p, e.q ) );
+        }
+
+        void fix( const edge& e ) { m_surface.m_fixed_edges.insert( support::edge_key( e.p, e.q ) ); }
+
+        [[nodiscard]] std::optional<edge> opposite( const edge& e ) const
+        {
+            const index_t t = m_surface.part_with_edge( m_source, e.p, e.q );
+            const index_t other = t == invalid_index ? invalid_index : m_surface.neighbor( t, e.p, e.q );
+            if ( other == invalid_index ) return std::nullopt;
+            return edge{ m_surface.apex( t, e.p, e.q ), m_surface.apex( other, e.p, e.q ) };
+        }
+
+        bool exchange( const edge& e )
+        {
+            const index_t t = m_surface.part_with_edge( m_source, e.p, e.q ), other = m_surface.neighbor( t, e.p, e.q );
+            const index_t c = m_surface.apex( t, e.p, e.q ), d = m_surface.apex( other, e.p, e.q );
+            const triangle& corners = m_surface.m_triangles[ t ];
+            // In the order of t.
+            const bool forward = corners[ ( support::place_of( corners, e.p ) + 1 ) % 3 ] == e.q;
+            const index_t p = forward ? e.p : e.q, q = forward ? e.q : e.p;
+            if ( side( { c, p }, d ) <= 0 || side( { d, q }, c ) <= 0 ) return false;
+            m_surface.set_corners( t, { c, p, d } );
+            m_surface.set_corners( other, { d, q, c } );
+            return true;
+        }
+
+        index_t split_at( const edge& e, const edge& uw )
+        {
+            const auto p = static_cast<double>( side( uw, e.p ) ), q = static_cast<double>( side( uw, e.q ) );
+            const double share = p / ( p - q );
+            // Without room for a new vertex, through the nearer end.
+            return m_surface.split_edge( e.p, e.q, share ).value_or( share < 0.5 ? e.p : e.q );
+        }
+
+        // The angles opposite e are together above 180 degrees.
+        [[nodiscard]] bool is_better( const edge& other, const edge& e ) const
+        {
+            const auto& points = m_surface.m_points;
+            constexpr double tolerance = 1e-9;
+            return geometry::cotangent( points[ other.p ], points[ e.p ], points[ e.q ] ) +
+                       geometry::cotangent( points[ other.q ], points[ e.p ], points[ e.q ] ) <
+                   -tolerance;
+        }
+
+    private:
+        [[nodiscard]] std::int64_t side( const edge& line, index_t v ) const
+        {
+            return orientation( m_surface.position_in( m_source, line.p ), m_surface.position_in( m_source, line.q ),
+                                m_surface.position_in( m_source, v ) );
+        }
+
+        split_surface& m_surface;
+        index_t m_source;
+    };
+
     void split_surface::connect( index_t source, index_t u, index_t w )
     {
-        const std::vector<edge> crossing = crossing_edges( source, u, w );
-        for ( const auto& [ p, q ] : crossing )
-        {
-            const index_t t = part_with_edge( source, p, q );
-            if ( !is_fixed( t, neighbor( t, p, q ), p, q ) ) continue;
-            const triangle_position a = position_in( source, u ), b = position_in( source, w );
-            const auto left = static_cast<double>( orientation( a, b, position_in( source, p ) ) );
-            const auto right = static_cast<double>( orientation( a, b, position_in( source, q ) ) );
-            const double share = left / ( left - right );
-            // Without room for a new vertex, through the nearer end.
-            const index_t v = split_edge( p, q, share ).value_or( share < 0.5 ? p : q );
-            connect( source, u, v );
-            connect( source, v, w );
-            return;
-        }
-        // Exchanging the edges that cross uw, in turn, ends with uw itself.
-        std::deque<edge> queue( crossing.begin(), crossing.end() );
-        while ( !queue.empty() )
-        {
-            const edge x = queue.front();
-            queue.pop_front();
-            const index_t t = part_with_edge( source, x.p, x.q ), other = neighbor( t, x.p, x.q );
-            const edge exchanged{ apex( t, x.p, x.q ), apex( other, x.p, x.q ) };
-            if ( !flip( t, other, x.p, x.q ) )
-                queue.push_back( x );
-            else if ( cross( source, { u, w }, exchanged ) )
-                queue.push_back( exchanged );
-        }
-        m_fixed_edges.insert( support::edge_key( u, w ) );
-    }
-
-    std::vector<split_surface::edge> split_surface::crossing_edges( index_t source, index_t u, index_t w ) const
-    {
-        std::vector<edge> out;
-        const triangle_position a = position_in( source, u ), b = position_in( source, w );
-        for ( const index_t t : m_parts[ source ] )
-            for ( std::size_t k = 0; k < 3; ++k )
-            {
-                const edge x{ m_triangles[ t ][ k ], m_triangles[ t ][ ( k + 1 ) % 3 ] };
-                if ( orientation( a, b, position_in( source, x.p ) ) > 0 &&
-                     orientation( a, b, position_in( source, x.q ) ) < 0 && cross( source, { u, w }, x ) )
-                    out.push_back( x );
-            }
-        return out;
-    }
-
-    bool split_surface::cross( index_t source, const edge& x, const edge& y ) const
-    {
-        const triangle_position a = position_in( source, x.p ), b = position_in( source, x.q );
-        const triangle_position c = position_in( source, y.p ), d = position_in( source, y.q );
-        const auto opposite = []( std::int64_t i, std::int64_t j )
-        {
-            return ( i > 0 && j < 0 ) || ( i < 0 && j > 0 );
-        };
-        return opposite( orientation( a, b, c ), orientation( a, b, d ) ) &&
-               opposite( orientation( c, d, a ), orientation( c, d, b ) );
+        part_triangulation parts( *this, source );
+        // It cannot fail: the positions are exact.
+        ( void )surface::connect( parts, { u, w } );
     }
 
     void split_surface::improve( index_t source )
     {
-        std::vector<index_t> pending = m_parts[ source ];
-        const auto improve_one = [ & ]( index_t t )
-        {
-            for ( std::size_t i = 0; i < 3; ++i )
-            {
-                const index_t p = m_triangles[ t ][ i ], q = m_triangles[ t ][ ( i + 1 ) % 3 ];
-                const index_t other = neighbor( t, p, q );
-                if ( other == invalid_index || is_fixed( t, other, p, q ) || is_delaunay( t, other, p, q ) ||
-                     !flip( t, other, p, q ) )
-                    continue;
-                pending.push_back( t );
-                pending.push_back( other );
-                return;
-            }
-        };
-        while ( !pending.empty() )
-        {
-            const index_t t = pending.back();
-            pending.pop_back();
-            improve_one( t );
-        }
-    }
-
-    bool split_surface::flip( index_t t, index_t other, index_t p, index_t q )
-    {
-        const triangle& corners = m_triangles[ t ];
-        // In the order of t.
-        for ( std::size_t i = 0; i < 3; ++i )
-            if ( corners[ i ] == q && corners[ ( i + 1 ) % 3 ] == p )
-            {
-                std::swap( p, q );
-                break;
-            }
-        const index_t source = m_sources[ t ], c = apex( t, p, q ), d = apex( other, p, q );
-        const triangle_position at_c = position_in( source, c ), at_d = position_in( source, d );
-        if ( orientation( at_c, position_in( source, p ), at_d ) <= 0 ||
-             orientation( at_d, position_in( source, q ), at_c ) <= 0 )
-            return false;
-        set_corners( t, { c, p, d } );
-        set_corners( other, { d, q, c } );
-        return true;
-    }
-
-    bool split_surface::is_fixed( index_t t, index_t other, index_t p, index_t q ) const
-    {
-        return m_surface_ids[ t ] != m_surface_ids[ other ] || m_fixed_edges.contains( support::edge_key( p, q ) );
-    }
-
-    // The angles opposite the edge are together at most 180 degrees.
-    bool split_surface::is_delaunay( index_t t, index_t other, index_t p, index_t q ) const
-    {
-        const auto cotangent = [ & ]( index_t v )
-        {
-            const point3d x = sub( m_points[ p ], m_points[ v ] ), y = sub( m_points[ q ], m_points[ v ] );
-            return geometry::dot( x, y ) / geometry::length( geometry::cross( x, y ) );
-        };
-        constexpr double tolerance = 1e-9;
-        return !( cotangent( apex( t, p, q ) ) + cotangent( apex( other, p, q ) ) < -tolerance );
+        part_triangulation parts( *this, source );
+        surface::improve( parts, parts.all_edges() );
     }
 
     index_t split_surface::part_with_edge( index_t source, index_t p, index_t q ) const

@@ -7,6 +7,9 @@
 #include "tetramesh/support/guard.hpp"
 #include "tetramesh/support/mesh_keys.hpp"
 #include "tetramesh/support/union_find.hpp"
+#include "tetramesh/spatial/overlapping_pairs.hpp"
+#include "tetramesh/surface/check_arrays.hpp"
+#include "tetramesh/surface/triangle_conflict.hpp"
 
 #include <algorithm>
 #include <array>
@@ -141,56 +144,6 @@ namespace tetramesh
                 if ( sa != sb ) return false;
             }
             return true;
-        }
-
-        int shared_vertex_count( const tri& a, const tri& b )
-        {
-            int n = 0;
-            for ( index_t x : a ) n += ( x == b[ 0 ] || x == b[ 1 ] || x == b[ 2 ] ) ? 1 : 0;
-            return n;
-        }
-
-        // They meet beyond the vertices they share.
-        bool triangles_conflict( const tri& t1, const tri& t2, const std::vector<point3d>& p )
-        {
-            using namespace geometry;
-            const int shared = shared_vertex_count( t1, t2 );
-            if ( shared == 0 )
-            {
-                return triangles_intersect( p[ t1[ 0 ] ], p[ t1[ 1 ] ], p[ t1[ 2 ] ], p[ t2[ 0 ] ], p[ t2[ 1 ] ],
-                                            p[ t2[ 2 ] ] );
-            }
-            if ( shared == 1 )
-            {
-                // Rotate both so that the shared vertex comes first.
-                tri a = t1, b = t2;
-                while ( !( a[ 0 ] == b[ 0 ] || a[ 0 ] == b[ 1 ] || a[ 0 ] == b[ 2 ] ) )
-                    std::rotate( a.begin(), a.begin() + 1, a.end() );
-                while ( b[ 0 ] != a[ 0 ] ) std::rotate( b.begin(), b.begin() + 1, b.end() );
-                return vertex_adjacent_triangles_intersect( p[ a[ 0 ] ], p[ a[ 1 ] ], p[ a[ 2 ] ], p[ b[ 1 ] ],
-                                                            p[ b[ 2 ] ] );
-            }
-            if ( shared == 2 )
-            {
-                index_t u = invalid_index, w = invalid_index, x = invalid_index, y = invalid_index;
-                for ( index_t v : t1 )
-                {
-                    if ( v == t2[ 0 ] || v == t2[ 1 ] || v == t2[ 2 ] )
-                    {
-                        ( u == invalid_index ? u : w ) = v;
-                    }
-                    else
-                    {
-                        x = v;
-                    }
-                }
-                for ( index_t v : t2 )
-                {
-                    if ( v != u && v != w ) y = v;
-                }
-                return edge_adjacent_triangles_overlap( p[ u ], p[ w ], p[ x ], p[ y ] );
-            }
-            return false; // reported as duplicate_triangle
         }
 
         class surface_checker
@@ -550,10 +503,10 @@ namespace tetramesh
                                   static_cast<index_t>( ti ) );
             }
 
-            // At least one of the elements is not a triangle.
+            // i < j, and j is not a triangle. First come the triangles, then the segments, then
+            // the vertices.
             void check_mixed_pair( const std::vector<index_t>& lone, std::size_t i, std::size_t j )
             {
-                if ( i > j ) std::swap( i, j ); // triangles < segments < vertices
                 const std::size_t first_vertex = m_triangles.size() + m_segments.size();
                 if ( j >= first_vertex )
                 {
@@ -586,33 +539,15 @@ namespace tetramesh
                     boxes[ m_triangles.size() + s ] = box_of( m_segments[ s ] );
                 for ( std::size_t i = 0; i < lone.size(); ++i )
                     boxes[ m_triangles.size() + m_segments.size() + i ] = box_of( std::array{ lone[ i ] } );
-                // Sweep along x.
-                std::vector<index_t> order( ne );
-                std::iota( order.begin(), order.end(), index_t{ 0 } );
-                std::sort( order.begin(), order.end(),
-                           [ & ]( index_t a, index_t b )
-                           {
-                               return boxes[ a ].lo[ 0 ] < boxes[ b ].lo[ 0 ];
-                           } );
-                for ( std::size_t i = 0; i < ne; ++i )
-                {
-                    const index_t ti = order[ i ];
-                    const geometry::bounding_box& bi = boxes[ ti ];
-                    for ( std::size_t j = i + 1; j < ne && boxes[ order[ j ] ].lo[ 0 ] <= bi.hi[ 0 ]; ++j )
+                spatial::for_each_overlapping_pair(
+                    boxes,
+                    [ & ]( index_t i, index_t j )
                     {
-                        const index_t tj = order[ j ];
-                        if ( !bi.overlaps( boxes[ tj ] ) ) continue;
-                        if ( ti >= m_triangles.size() || tj >= m_triangles.size() )
-                        {
-                            check_mixed_pair( lone, ti, tj );
-                            continue;
-                        }
-                        if ( triangles_conflict( m_triangles[ ti ], m_triangles[ tj ], m_points ) )
-                        {
-                            m_issues.add( issue_kind::self_intersection, std::min( ti, tj ), std::max( ti, tj ) );
-                        }
-                    }
-                }
+                        if ( j >= m_triangles.size() )
+                            check_mixed_pair( lone, i, j );
+                        else if ( surface::triangles_conflict( m_triangles[ i ], m_triangles[ j ], m_points ) )
+                            m_issues.add( issue_kind::self_intersection, i, j );
+                    } );
             }
 
             const surface_mesh_view& m_mesh;
@@ -632,22 +567,7 @@ namespace tetramesh
 
     result<validation_report> validate_surface( const surface_mesh_view& mesh, const validation_options& options )
     {
-        if ( mesh.coordinates.size() % 3 != 0 || mesh.triangles.size() % 3 != 0 )
-        {
-            return error{ error_code::invalid_input, "coordinate and triangle array sizes must be multiples of 3" };
-        }
-        if ( mesh.segments.size() % 2 != 0 )
-        {
-            return error{ error_code::invalid_input, "the segment array size must be a multiple of 2" };
-        }
-        if ( !mesh.surface_ids.empty() && mesh.surface_ids.size() != mesh.triangles.size() / 3 )
-        {
-            return error{ error_code::invalid_input, "surface_ids must be empty or have one entry per triangle" };
-        }
-        if ( !checked_index( mesh.coordinates.size() / 3 ) || !checked_index( mesh.triangles.size() / 3 ) )
-        {
-            return error{ error_code::unsupported_geometry, "element count exceeds the 32-bit index range" };
-        }
+        if ( auto r = surface::check_sizes( mesh, "validate_surface" ); !r ) return r.error();
         return support::guard_memory( "validate_surface",
                                       [ & ]() -> result<validation_report>
                                       {

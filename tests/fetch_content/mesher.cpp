@@ -34,6 +34,7 @@
 #include <tetramesh/mesh_validation.hpp>
 #include <tetramesh/metric.hpp>
 #include <tetramesh/quality.hpp>
+#include <tetramesh/repair.hpp>
 #include <tetramesh/report.hpp>
 #include <tetramesh/result.hpp>
 #include <tetramesh/size_field.hpp>

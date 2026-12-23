@@ -10,6 +10,7 @@
 |---|---|---|
 | [生成](generate.md) | `generate.hpp`、`size_field.hpp` | `generate()`、オプション、サイズ場、統計 |
 | [入力と検証](surface.md) | `surface_mesh.hpp`、`validation.hpp` | `surface_mesh_view`、`surface_mesh`、`validate_surface()` |
+| [表面の修復](repair.md) | `repair.hpp` | `repair_surface()` |
 | [表面の切り分け](imprint.md) | `imprint.hpp`、`convex_volume.hpp` | `imprint()`、`convex_volume` |
 | [メッシュ](mesh.md) | `generate.hpp`、`adjacency.hpp`、`locate.hpp`、`mesh_validation.hpp` | `tet_mesh`、`build_adjacency()`、`build_point_locator()`、`validate_mesh()` |
 | [メッシュの変更](adapt.md) | `adapt.hpp`、`metric.hpp` | `refine_mesh()`、`coarsen_mesh()`、`adapt_anisotropic()`、計量 |
@@ -24,6 +25,7 @@
 | [`generate( surface, options )`](generate.md#generate) | `result<generate_result>` |
 | [`validate_surface( surface, options )`](surface.md#validate_surface) | `result<validation_report>` |
 | [`to_error( report )`](surface.md#to_error) | `error` |
+| [`repair_surface( input, options )`](repair.md#repair_surface) | `result<repair_result>` |
 | [`imprint( input, areas, options )`](imprint.md#imprint) | `result<imprint_result>` |
 | [`box_volume( min, max )`、`prism_volume( polygon, depth )`、`cylinder_volume( center, axis, radius, depth, corners )`](imprint.md#立体を作る関数) | `result<convex_volume>` |
 | [`validate_mesh( mesh, input, threads )`](mesh.md#validate_mesh) | `mesh_validation_report` |

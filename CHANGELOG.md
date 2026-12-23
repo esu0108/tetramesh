@@ -4,6 +4,10 @@
 
 Version numbers have the form `major.minor.patch`. While the version is 0.x, a new minor version may change the public API. In that case, this file describes how to migrate.
 
+## Unreleased
+
+- **Repairing surfaces** with `repair_surface()`: repairs gaps, holes, degenerate and duplicate triangles, inconsistent orientation and self-intersections, only where they are. Bodies that overlap become one.
+
 ## 0.2.0 (2026-12-23)
 
 Adds what finite element codes need before and after the meshing. Code written for the public API of 0.1.0 still works.

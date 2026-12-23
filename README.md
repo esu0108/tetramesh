@@ -32,6 +32,7 @@ Main features:
 - Refinement, coarsening and anisotropic adaptation of generated meshes
 - Reading (OBJ / STL / PLY / OFF), writing (VTU / Gmsh MSH 4.1), and vertex, edge and face adjacency
 - Finding the tetrahedron that contains a point, with barycentric coordinates
+- Repairing input surfaces with gaps, holes, duplicates, inconsistent orientation or self-intersections, and joining bodies that overlap
 - Marking parts of a surface inside cylinders, boxes and other volumes, for boundary conditions
 - Parallel processing on the CPU, with results that do not depend on the number of threads
 

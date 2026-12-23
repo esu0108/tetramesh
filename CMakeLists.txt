@@ -54,14 +54,25 @@ add_library(tetramesh STATIC
     src/tetramesh/imprint.cpp
     src/tetramesh/locate.cpp
     src/tetramesh/quality.cpp
+    src/tetramesh/repair.cpp
+    src/tetramesh/repair/connect.cpp
+    src/tetramesh/repair/fill_holes.cpp
+    src/tetramesh/repair/intersections.cpp
+    src/tetramesh/repair/pieces.cpp
+    src/tetramesh/repair/split_triangle.cpp
+    src/tetramesh/repair/vertex_pool.cpp
+    src/tetramesh/repair/winding_number.cpp
+    src/tetramesh/repair/working_surface.cpp
     src/tetramesh/sizing/region_borders.cpp
     src/tetramesh/sizing/shapes.cpp
     src/tetramesh/sizing/size_evaluator.cpp
     src/tetramesh/sizing.cpp
     src/tetramesh/report.cpp
+    src/tetramesh/surface/check_arrays.cpp
     src/tetramesh/surface/coplanar.cpp
     src/tetramesh/surface/mark_volume.cpp
     src/tetramesh/surface/split_surface.cpp
+    src/tetramesh/surface/triangle_conflict.cpp
     src/tetramesh/refine/refiner.cpp
     src/tetramesh/refine/refinement_state.cpp
     src/tetramesh/refine/refinement_steps.cpp

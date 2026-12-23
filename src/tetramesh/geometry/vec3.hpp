@@ -35,6 +35,13 @@ namespace tetramesh::geometry
                  a[ 0 ] * b[ 1 ] - a[ 1 ] * b[ 0 ] };
     }
 
+    /// Of the angle at v in the triangle v p q.
+    [[nodiscard]] inline double cotangent( const point3d& v, const point3d& p, const point3d& q )
+    {
+        const point3d x = sub( p, v ), y = sub( q, v );
+        return dot( x, y ) / length( cross( x, y ) );
+    }
+
     /// Nothing for the zero vector or values that are not finite.
     [[nodiscard]] inline std::optional<point3d> unit_vector( const point3d& v )
     {

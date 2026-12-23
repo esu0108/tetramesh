@@ -83,7 +83,7 @@ To evaluate values on the mesh at arbitrary points, find the tetrahedron and the
 
 ## 3. Input requirements
 
-By default, the input is a triangle surface that meets the following conditions. Input that does not is never repaired; `invalid_input` is returned instead. `validate_surface()` lists the problems.
+By default, the input is a triangle surface that meets the following conditions. Input that does not is never repaired; `invalid_input` is returned instead. `validate_surface()` lists the problems. [`repair_surface()`](api/repair.md) repairs most of them.
 
 - It is closed (exactly two triangles share every edge).
 - Neighboring triangles have the same orientation (all outward or all inward; either works).
@@ -94,7 +94,7 @@ By default, the input is a triangle surface that meets the following conditions.
 
 Coordinates outside this range give `numerical_failure`. With `plc = true`, open surfaces and edges shared by three or more triangles are accepted ([§5](#5-regions-internal-faces-and-segments)).
 
-STL files store separate vertices for every triangle, so vertices with equal coordinates are merged when the file is read. Vertices that differ even slightly are not merged.
+STL files store separate vertices for every triangle, so vertices with equal coordinates are merged when the file is read. Vertices that differ even slightly are not merged. To merge them, use `repair_surface()` with a `tolerance`.
 
 If there are several closed surfaces, their nesting decides which part is meshed.
 
@@ -220,7 +220,7 @@ const auto adapted = tetramesh::adapt_anisotropic( mesh, surface, options );
 
 ## 8. Known limitations
 
-- **Self-intersecting input** is not supported. It is detected and reported, but not repaired.
+- **Self-intersecting input** is not accepted as it is. Repair it with `repair_surface()` first.
 - **Small input angles**: near sharp corners, and near two faces that meet at a small angle, some tetrahedra miss the shape target. In thin layers, and in shapes with many edges of nearly 90 degrees close together, the limit on the number of points can be reached. A `max_radius_edge_ratio` slightly above 2 (2.05, for example) can help.
 - **Tetrahedra with all vertices on the surface** can stay flat even after optimization.
 - **Rounding**: the coordinates of points added on the surface are rounded to double. Tetrahedra inverted by the rounding are repaired, but this is not guaranteed to succeed for all of them. `statistics.rounding.inverted_after` holds the number that remain.

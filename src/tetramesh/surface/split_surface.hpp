@@ -103,11 +103,8 @@ namespace tetramesh::surface
             std::int64_t p;
             std::int64_t q;
         };
-        struct edge
-        {
-            index_t p;
-            index_t q;
-        };
+        // The parts of an input triangle, for surface::connect() and surface::improve().
+        class part_triangulation;
 
         [[nodiscard]] std::optional<edge_part> shared_edge( index_t p, index_t q ) const;
         // a < b
@@ -115,16 +112,7 @@ namespace tetramesh::surface
         [[nodiscard]] origin point_between( index_t source, index_t p, index_t q, double share ) const;
         [[nodiscard]] geometry::point3d point_of( const edge_point& x ) const;
 
-        // The edges of the parts that cross uw, each from its left to its right.
-        [[nodiscard]] std::vector<edge> crossing_edges( index_t source, index_t u, index_t w ) const;
-        // Whether they have an inner point of both in common.
-        [[nodiscard]] bool cross( index_t source, const edge& x, const edge& y ) const;
-        // Exchanges the edge between two parts of an input triangle, if they form a convex
-        // quadrilateral.
-        bool flip( index_t t, index_t other, index_t p, index_t q );
-        [[nodiscard]] bool is_fixed( index_t t, index_t other, index_t p, index_t q ) const;
-        [[nodiscard]] bool is_delaunay( index_t t, index_t other, index_t p, index_t q ) const;
-
+        // invalid_index if there is none.
         [[nodiscard]] index_t part_with_edge( index_t source, index_t p, index_t q ) const;
         // The other part of the input triangle at edge pq.
         [[nodiscard]] index_t neighbor( index_t t, index_t p, index_t q ) const;

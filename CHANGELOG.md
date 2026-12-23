@@ -10,7 +10,9 @@ Version numbers have the form `major.minor.patch`. While the version is 0.x, a n
 
 - **Speed**: generating a mesh is about 1.5 to 2 times as fast. Refining a mesh again is about 1.5 times as fast, too.
 - The refinement now uses multiple CPU cores also for shapes with many surface triangles.
-- The mesh generated from the same input differs from that of 0.3.0. The number of tetrahedra and the quality are similar.
+- **Better meshes near narrow triangles**: for curved surfaces with rows of narrow triangles, the mesh could become much finer than necessary. Many curved surfaces now need fewer tetrahedra, in the best cases a fraction of them. The quality is similar or often better. For stacks of thin layers, more tetrahedra can miss the shape targets.
+- `report_unmet()` is much faster for surfaces with many triangles.
+- The mesh generated from the same input differs from that of 0.3.0.
 
 ## 0.3.0 (2026-12-23)
 

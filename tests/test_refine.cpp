@@ -396,6 +396,33 @@ namespace tetramesh
             EXPECT_LT( analyze( r.mesh, t ).radius_edge_violations, 600u );
         }
 
+        TEST( Refine, NarrowTrianglesDoNotFillTheMesh )
+        {
+            // The triangles next to the poles are up to 18 times as long as wide.
+            const auto m = test::uv_sphere_mesh( 55, 110 );
+            for ( const std::size_t regions : { 1u, 4u } )
+            {
+                auto o = refined( 2.0, 0 );
+                o.refinement.regions = regions;
+                const auto r = generate_ok( m, o );
+                EXPECT_LT( r.statistics.tetrahedra, 65000u );
+                EXPECT_FALSE( r.mesh.diagnostics.protected_segments.empty() );
+            }
+        }
+
+        TEST( Refine, TrianglesAreNarrowOnlyRelativeToTheSize )
+        {
+            // The sides are triangles of 0.1 x 2.
+            const auto m = test::cylinder_mesh( 64, 1.0, 2.0 );
+            EXPECT_TRUE( generate_ok( m, refined( 2.0, 0.2 ) ).mesh.diagnostics.protected_segments.empty() );
+            const auto large = generate_ok( m, refined( 2.0, 0.6 ) );
+            EXPECT_FALSE( large.mesh.diagnostics.protected_segments.empty() );
+            // Merged with its neighbor, no triangle is narrow.
+            auto o = refined( 2.0, 0.6 );
+            o.merge_coplanar_facets = true;
+            EXPECT_TRUE( generate_ok( m, o ).mesh.diagnostics.protected_segments.empty() );
+        }
+
         TEST( Refine, NarrowWedgesDoNotRunIntoTheBudget )
         {
             // Wedges of about 2 degrees along the tips.

@@ -177,7 +177,7 @@ unmet_report report_unmet( const tet_mesh& mesh, const generate_options& options
 | 値 | 意味 |
 |---|---|
 | `budget_exhausted` | 点の上限に達した |
-| `acute_input_angle` | 入力の鋭い角の近くにあり、形を改善するための分割の対象外 |
+| `acute_input_angle` | 入力の鋭い角や細長い三角形の近くにあり、形を改善するための分割の対象外 |
 | `feature_floor` | これ以上分割しない大きさ |
 | `boundary_only` | 4 頂点がすべて表面にある |
 | `other` | 上のいずれにも該当しない |

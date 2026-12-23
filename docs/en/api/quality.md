@@ -177,7 +177,7 @@ The reason, estimated from the generated mesh. If several apply, it is the one l
 | Value | Meaning |
 |---|---|
 | `budget_exhausted` | The limit on points was reached |
-| `acute_input_angle` | Near a sharp input angle, where no split is made to improve the shape |
+| `acute_input_angle` | Near a sharp input angle or a narrow input triangle, where no split is made to improve the shape |
 | `feature_floor` | Too small to be split further |
 | `boundary_only` | All four vertices are on the surface |
 | `other` | None of the above |

@@ -1,5 +1,6 @@
 #include "tetramesh/geometry/point.hpp"
 #include "tetramesh/geometry/vec3.hpp"
+#include "tetramesh/refine/capsule_set.hpp"
 #include "tetramesh/refine/edge_floor.hpp"
 #include "tetramesh/sizing/size_evaluator.hpp"
 
@@ -10,6 +11,7 @@
 #include <array>
 #include <cmath>
 #include <limits>
+#include <utility>
 #include <vector>
 
 namespace tetramesh
@@ -29,7 +31,8 @@ namespace tetramesh
                               const refinement_statistics& refinement )
                 : m_mesh( mesh ), m_ref( options.refinement ),
                   m_size( options.refinement.size, sizing::region_borders( mesh ) ), m_opt( options.optimization ),
-                  m_global_floor( refinement.feature_floor ), m_budget_exhausted( refinement.budget_exhausted )
+                  m_global_floor( refinement.feature_floor ), m_budget_exhausted( refinement.budget_exhausted ),
+                  m_protected( protected_regions( mesh ) )
             {
             }
 
@@ -62,7 +65,7 @@ namespace tetramesh
                                const std::array<index_t, 4>& v, const corners& p ) const
             {
                 if ( m_budget_exhausted && ( u.radius_edge || u.size ) ) return unmet_cause::budget_exhausted;
-                if ( m_ref.enabled && near_acute( p ) ) return unmet_cause::acute_input_angle;
+                if ( m_ref.enabled && near_small_angle( p ) ) return unmet_cause::acute_input_angle;
                 if ( m_ref.enabled && q.shortest_edge <= 2 * floor( v, p, t ) ) return unmet_cause::feature_floor;
                 if ( on_boundary( v[ 0 ] ) && on_boundary( v[ 1 ] ) && on_boundary( v[ 2 ] ) && on_boundary( v[ 3 ] ) )
                     return unmet_cause::boundary_only;
@@ -98,31 +101,35 @@ namespace tetramesh
                 return refine::edge_floor( m_global_floor, local_factor, h ).at( s );
             }
 
-            [[nodiscard]] bool protected_at( const point3d& x ) const
+            // The regions where the refinement splits nothing for the shape.
+            static refine::capsule_set protected_regions( const tet_mesh& mesh )
             {
-                const mesh_diagnostics& d = m_mesh.diagnostics;
-                const auto inside = [ & ]( index_t a, index_t b, double radius )
+                const mesh_diagnostics& d = mesh.diagnostics;
+                const auto at = [ & ]( index_t v )
                 {
-                    return geometry::segment_distance2( x, at( a ), at( b ) ) < radius * radius;
+                    return geometry::point_at( mesh.coordinates, v );
                 };
+                std::vector<refine::capsule_set::capsule> regions;
                 for ( std::size_t i = 0; i < d.protected_vertices.size(); ++i )
-                    if ( inside( d.protected_vertices[ i ], d.protected_vertices[ i ], d.protected_radii[ i ] ) )
-                        return true;
+                {
+                    const point3d center = at( d.protected_vertices[ i ] );
+                    regions.push_back( { center, center, d.protected_radii[ i ] } );
+                }
                 for ( std::size_t i = 0; i < d.protected_segment_radii.size(); ++i )
-                    if ( inside( d.protected_segments[ 2 * i ], d.protected_segments[ 2 * i + 1 ],
-                                 d.protected_segment_radii[ i ] ) )
-                        return true;
-                return false;
+                    regions.push_back( { at( d.protected_segments[ 2 * i ] ), at( d.protected_segments[ 2 * i + 1 ] ),
+                                         d.protected_segment_radii[ i ] } );
+                return refine::capsule_set( std::move( regions ) );
             }
 
-            [[nodiscard]] bool near_acute( const corners& pts ) const
+            [[nodiscard]] bool near_small_angle( const corners& pts ) const
             {
-                if ( m_mesh.diagnostics.protected_vertices.empty() &&
-                     m_mesh.diagnostics.protected_segment_radii.empty() )
-                    return false;
-                for ( const auto& x : pts )
-                    if ( protected_at( x ) ) return true;
-                return protected_at( geometry::tetrahedron_circumcenter( pts[ 0 ], pts[ 1 ], pts[ 2 ], pts[ 3 ] ) );
+                return m_protected.contains(
+                           geometry::tetrahedron_circumcenter( pts[ 0 ], pts[ 1 ], pts[ 2 ], pts[ 3 ] ) ) ||
+                       std::any_of( pts.begin(), pts.end(),
+                                    [ & ]( const point3d& x )
+                                    {
+                                        return m_protected.contains( x );
+                                    } );
             }
 
             const tet_mesh& m_mesh;
@@ -131,6 +138,7 @@ namespace tetramesh
             const optimization_options& m_opt;
             double m_global_floor;
             bool m_budget_exhausted;
+            refine::capsule_set m_protected;
         };
     } // namespace
 

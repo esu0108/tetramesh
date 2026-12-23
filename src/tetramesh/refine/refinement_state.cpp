@@ -54,8 +54,8 @@ namespace tetramesh::refine
             shortest = std::min( shortest, options.size->global_size() );
         floor.set_global( edge_floor::global_ratio * shortest );
         if ( floor.has_local() ) floor.init_feature_size( field, options.threads );
-        protection =
-            protection_regions::build( mesh, triangles, options.triangle_facets, options.segments, options.threads );
+        protection = protection_regions::build( mesh, triangles, options.triangle_facets, options.segments,
+                                                options.size, options.threads );
     }
 
     std::vector<index_t> refinement_state::compact()

@@ -14,7 +14,8 @@ namespace tetramesh
     enum class unmet_cause : std::uint8_t
     {
         budget_exhausted,
-        /// Near an acute input angle, where nothing is split for its shape.
+        /// Near a small input angle or a narrow input triangle, where nothing is split for its
+        /// shape.
         acute_input_angle,
         /// Too small to be split further.
         feature_floor,

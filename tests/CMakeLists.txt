@@ -43,6 +43,7 @@ add_executable(tetramesh_tests
     test_parallel.cpp
     test_parallel_determinism.cpp
     test_edge_floor.cpp
+    test_capsule_set.cpp
     test_feature_size.cpp
     test_adapt.cpp
     test_box_tree.cpp

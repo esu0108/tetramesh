@@ -15,6 +15,7 @@
 #include <span>
 #include <unordered_map>
 #include <unordered_set>
+#include <utility>
 #include <vector>
 
 namespace tetramesh::refine
@@ -98,6 +99,12 @@ namespace tetramesh::refine
             // Per input edge: the distance of the farthest opposite vertex of its
             // triangles.
             [[nodiscard]] std::unordered_map<std::uint64_t, double> widths() const;
+            // The radii for the long edges of narrow triangles. New points on two of these
+            // edges are as close as the triangle is narrow, and the mesh around them would
+            // become as fine as that. A triangle in a larger facet is not narrow.
+            [[nodiscard]] std::map<std::uint64_t, double>
+            narrow_triangles( const std::unordered_set<std::uint64_t>& inner_edges,
+                              const sizing::size_evaluator* size ) const;
 
         private:
             // Triangle t at its vertex k, with the edges ab and ac.
@@ -236,7 +243,39 @@ namespace tetramesh::refine
             return width;
         }
 
-        // Per input segment. Ordered, because it gives the order of the output.
+        std::map<std::uint64_t, double>
+        input_angles::narrow_triangles( const std::unordered_set<std::uint64_t>& inner_edges,
+                                        const sizing::size_evaluator* size ) const
+        {
+            constexpr double narrow_angle = protection_regions::narrow_angle_deg * std::numbers::pi / 180.0;
+            std::map<std::uint64_t, double> radii;
+            for_each_corner(
+                [ & ]( std::size_t, const corner& c )
+                {
+                    if ( !( angle_between( c.ab, c.ac ) < narrow_angle ) ) return;
+                    const std::array<std::uint64_t, 3> edges{ edge_key( c.a, c.b ), edge_key( c.a, c.c ),
+                                                              edge_key( c.b, c.c ) };
+                    if ( std::any_of( edges.begin(), edges.end(),
+                                      [ & ]( std::uint64_t k )
+                                      {
+                                          return inner_edges.count( k ) != 0;
+                                      } ) )
+                        return;
+                    const double longest = std::max( { length( c.ab ), length( c.ac ), length( edge( c.b, c.c ) ) } );
+                    const double width = length( cross( c.ab, c.ac ) ) / longest;
+                    if ( size != nullptr )
+                    {
+                        const vec centroid = add( m_mesh.position( c.a ), scale( add( c.ab, c.ac ), 1.0 / 3 ) );
+                        const std::int32_t region = m_mesh.region[ m_mesh.tr.incident_tetrahedron( c.a ) ];
+                        if ( width > protection_regions::narrow_width_ratio * size->graded( centroid, region ) ) return;
+                    }
+                    for ( const std::uint64_t k : { edges[ 0 ], edges[ 1 ] } )
+                        radii[ k ] = std::max( radii[ k ], 0.5 * width );
+                } );
+            return radii;
+        }
+
+        // The smallest wedge along each input segment.
         std::map<std::uint64_t, double> meshed_wedges( const working_mesh& mesh, unsigned threads )
         {
             struct wedge
@@ -271,7 +310,7 @@ namespace tetramesh::refine
 
     protection_regions protection_regions::build( const working_mesh& mesh, std::span<const index_t> triangles,
                                                   std::span<const index_t> facets, std::span<const index_t> segments,
-                                                  unsigned threads )
+                                                  const sizing::size_evaluator* size, unsigned threads )
     {
         std::unordered_set<std::uint64_t> inner_edges;
         if ( !facets.empty() ) inner_edges = tetramesh::surface::inner_edges( triangles, facets );
@@ -283,102 +322,35 @@ namespace tetramesh::refine
         input.measure_segments( segments );
 
         protection_regions out;
+        std::vector<capsule_set::capsule> regions;
         for ( index_t v = 0; v < input.vertices().size(); ++v )
         {
             const auto& [ acute, shortest_edge ] = input.vertices()[ v ];
-            if ( acute && std::isfinite( shortest_edge ) ) out.add_ball( v, mesh.position( v ), shortest_edge );
+            if ( !acute || !std::isfinite( shortest_edge ) ) continue;
+            regions.push_back( { mesh.position( v ), mesh.position( v ), shortest_edge } );
+            out.m_vertex_ids.push_back( v );
+            out.m_vertex_radii.push_back( shortest_edge );
         }
+
+        // Ordered, because it gives the order of the output.
+        std::map<std::uint64_t, double> radii = input.narrow_triangles( inner_edges, size );
         const std::unordered_map<std::uint64_t, double> widths = input.widths();
         for ( const auto& [ key, angle ] : meshed_wedges( mesh, threads ) )
         {
             if ( !( angle * 180.0 / std::numbers::pi < acute_dihedral_deg ) ) continue;
             const auto width = widths.find( key );
             if ( width == widths.end() || !( width->second > 0 ) ) continue;
-            const auto [ a, b ] = edge_vertices( key );
-            out.add_capsule( { a, b }, mesh.position( a ), mesh.position( b ), width->second );
+            double& radius = radii[ key ];
+            radius = std::max( radius, width->second );
         }
-        if ( !out.empty() ) out.build_grid();
-        return out;
-    }
-
-    void protection_regions::add_ball( index_t v, const vec& center, double radius )
-    {
-        m_regions.push_back( { center, center, radius * radius } );
-        m_vertex_ids.push_back( v );
-        m_vertex_radii.push_back( radius );
-    }
-
-    void protection_regions::add_capsule( const input_segment& segment, const vec& a, const vec& b, double radius )
-    {
-        m_regions.push_back( { a, b, radius * radius } );
-        m_segment_ids.insert( m_segment_ids.end(), segment.begin(), segment.end() );
-        m_segment_radii.push_back( radius );
-    }
-
-    void protection_regions::build_grid()
-    {
-        for ( const double r : m_vertex_radii ) m_cell = std::max( m_cell, r );
-        for ( const double r : m_segment_radii ) m_cell = std::max( m_cell, r );
-        for ( std::uint32_t i = 0; i < m_regions.size(); ++i )
+        for ( const auto& [ key, radius ] : radii )
         {
-            const auto& b = m_regions[ i ];
-            const double r = std::sqrt( b.r2 );
-            long long lo[ 3 ], hi[ 3 ];
-            std::size_t cells = 1;
-            for ( std::size_t k = 0; k < 3; ++k )
-            {
-                lo[ k ] = cell_of( std::min( b.c0[ k ], b.c1[ k ] ) - r );
-                hi[ k ] = cell_of( std::max( b.c0[ k ], b.c1[ k ] ) + r );
-                cells *= static_cast<std::size_t>( hi[ k ] - lo[ k ] + 1 );
-            }
-            if ( cells > 4096 )
-            {
-                m_everywhere.push_back( i );
-                continue;
-            }
-            for ( long long x = lo[ 0 ]; x <= hi[ 0 ]; ++x )
-                for ( long long y = lo[ 1 ]; y <= hi[ 1 ]; ++y )
-                    for ( long long z = lo[ 2 ]; z <= hi[ 2 ]; ++z ) m_grid[ cell_key( x, y, z ) ].push_back( i );
+            const auto [ a, b ] = edge_vertices( key );
+            regions.push_back( { mesh.position( a ), mesh.position( b ), radius } );
+            out.m_segment_ids.insert( out.m_segment_ids.end(), { a, b } );
+            out.m_segment_radii.push_back( radius );
         }
-    }
-
-    bool protection_regions::inside( const region& b, const vec& p )
-    {
-        return geometry::segment_distance2( p, b.c0, b.c1 ) < b.r2;
-    }
-
-    std::uint64_t protection_regions::cell_key( long long x, long long y, long long z )
-    {
-        return ( static_cast<std::uint64_t>( x & 0x1fffff ) << 42 ) |
-               ( static_cast<std::uint64_t>( y & 0x1fffff ) << 21 ) | static_cast<std::uint64_t>( z & 0x1fffff );
-    }
-
-    long long protection_regions::cell_of( double x ) const
-    {
-        return static_cast<long long>( std::floor( x / m_cell ) );
-    }
-
-    bool protection_regions::contains( const vec& p ) const
-    {
-        bool hit = false;
-        for_each_at( p,
-                     [ & ]( const region& )
-                     {
-                         hit = true;
-                         return false;
-                     } );
-        return hit;
-    }
-
-    double protection_regions::largest_r2( const vec& p ) const
-    {
-        double r2 = 0;
-        for_each_at( p,
-                     [ & ]( const region& b )
-                     {
-                         r2 = std::max( r2, b.r2 );
-                         return true;
-                     } );
-        return r2;
+        out.m_regions = capsule_set( std::move( regions ) );
+        return out;
     }
 } // namespace tetramesh::refine

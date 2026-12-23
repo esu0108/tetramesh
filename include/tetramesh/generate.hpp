@@ -151,8 +151,8 @@ namespace tetramesh
         std::size_t point_budget = 0; ///< the bound that applied
         /// No split makes an edge shorter than this.
         double feature_floor = 0;
-        std::size_t protected_skips = 0; ///< bad tetrahedra left near acute input angles
-        /// points added near acute input angles
+        std::size_t protected_skips = 0; ///< bad tetrahedra left near small input angles
+        /// points added near small input angles
         std::size_t protected_insertions = 0;
     };
 
@@ -217,8 +217,8 @@ namespace tetramesh
         /// shape.
         std::vector<index_t> protected_vertices;
         std::vector<double> protected_radii;
-        /// The same around input segments with a narrow wedge: 2 vertex ids per segment,
-        /// and the radius.
+        /// The same around input edges with a narrow wedge, and around the long edges of
+        /// narrow input triangles: 2 vertex ids per edge, and the radius.
         std::vector<index_t> protected_segments;
         std::vector<double> protected_segment_radii;
         /// Local feature size per vertex, if feature_size_factor > 0. Points added after

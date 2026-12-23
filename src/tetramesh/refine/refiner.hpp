@@ -65,7 +65,7 @@ namespace tetramesh::refine
         std::size_t longest_edge_splits = 0;
         std::vector<index_t> protected_vertex_ids;
         std::vector<double> protected_radii;
-        std::size_t protected_segments = 0;          ///< input segments in a narrow wedge
+        std::size_t protected_segments = 0;          ///< input edges with a region around them
         std::vector<index_t> protected_segment_ids;  ///< 2 vertex ids each
         std::vector<double> protected_segment_radii; ///< radius of each
         std::size_t parallel_rounds = 0;

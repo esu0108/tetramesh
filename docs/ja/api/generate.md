@@ -142,8 +142,8 @@ result<generate_result> generate( const surface_mesh_view& surface, const genera
 | `budget_exhausted` | `bool` | 点の上限に達した |
 | `point_budget` | `std::size_t` | 実際に適用された点の上限 |
 | `feature_floor` | `double` | 分割で作る辺の長さの下限。サイズの 1/32 の方が小さい場所では、そちらを使う |
-| `protected_skips` | `std::size_t` | 入力の鋭い角の近くに残った、目標を満たさない四面体 |
-| `protected_insertions` | `std::size_t` | 入力の鋭い角の近くに挿入した点 |
+| `protected_skips` | `std::size_t` | 入力の鋭い角や細長い三角形の近くに残った、目標を満たさない四面体 |
+| `protected_insertions` | `std::size_t` | 入力の鋭い角や細長い三角形の近くに挿入した点 |
 | `parallel_rounds` | `std::size_t` | 並列処理の回数 |
 | `round_insertions`、`round_boundary_points` | `std::size_t` | 並列処理で挿入した点と、そのうち表面の点 |
 | `round_deferred` | `std::size_t` | 逐次処理に回した候補 |

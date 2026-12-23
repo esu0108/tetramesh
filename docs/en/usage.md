@@ -156,7 +156,7 @@ Generation does not fail when targets are not met. `report_unmet()` returns the 
 | Reason `unmet_cause` | Meaning and remedy |
 |---|---|
 | `budget_exhausted` | The limit on the number of points was reached. Raise `max_points` or use a larger size |
-| `acute_input_angle` | Near a sharp corner of the input, or near two faces that meet at a small angle. Remains unless the input shape changes |
+| `acute_input_angle` | Near a sharp corner of the input, two faces that meet at a small angle, or a narrow triangle. Remains unless the input surface changes |
 | `feature_floor` | Not split because of the lower bound given by the local feature size of the input. A smaller `feature_size_factor` allows more splits, but adds points |
 | `boundary_only` | All four vertices are on the surface. Use a smaller size or enable optimization |
 | `other` | None of the above |
@@ -221,7 +221,7 @@ const auto adapted = tetramesh::adapt_anisotropic( mesh, surface, options );
 ## 8. Known limitations
 
 - **Self-intersecting input** is not accepted as it is. Repair it with `repair_surface()` first. This is not guaranteed to repair everything, so check `remaining` for the problems that are left. It is slow for surfaces with very noisy vertices, where many triangles intersect.
-- **Small input angles**: near sharp corners, and near two faces that meet at a small angle, some tetrahedra miss the shape target. In thin layers, and in shapes with many edges of nearly 90 degrees close together, the limit on the number of points can be reached. A `max_radius_edge_ratio` slightly above 2 (2.05, for example) can help.
+- **Small input angles**: near sharp corners, two faces that meet at a small angle, and narrow triangles, some tetrahedra miss the shape target. In thin layers, and in shapes with many edges of nearly 90 degrees close together, the limit on the number of points can be reached. A `max_radius_edge_ratio` slightly above 2 (2.05, for example) can help.
 - **Tetrahedra with all vertices on the surface** can stay flat even after optimization.
 - **Rounding**: the coordinates of points added on the surface are rounded to double. Tetrahedra inverted by the rounding are repaired, but this is not guaranteed to succeed for all of them. `statistics.rounding.inverted_after` holds the number that remain.
 - **Failure to recover the surface**: `boundary_recovery_failure` is possible if a face of the input cannot be recovered. It has not occurred with the inputs used in testing.

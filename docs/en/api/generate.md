@@ -142,8 +142,8 @@ Improves tetrahedra with small dihedral angles by reconnecting them and moving p
 | `budget_exhausted` | `bool` | The limit on points was reached |
 | `point_budget` | `std::size_t` | The limit on points that was used |
 | `feature_floor` | `double` | Lower bound of the length of edges made by splits. Where 1/32 of the size is smaller, that is used instead |
-| `protected_skips` | `std::size_t` | Tetrahedra left near sharp input angles that miss a target |
-| `protected_insertions` | `std::size_t` | Points inserted near sharp input angles |
+| `protected_skips` | `std::size_t` | Tetrahedra left near sharp input angles or narrow triangles that miss a target |
+| `protected_insertions` | `std::size_t` | Points inserted near sharp input angles or narrow triangles |
 | `parallel_rounds` | `std::size_t` | Number of parallel rounds |
 | `round_insertions`, `round_boundary_points` | `std::size_t` | Points inserted in parallel rounds, and those of them on the surface |
 | `round_deferred` | `std::size_t` | Candidates left to sequential processing |

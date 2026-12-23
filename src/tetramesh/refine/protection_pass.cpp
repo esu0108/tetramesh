@@ -46,16 +46,17 @@ namespace tetramesh::refine
         target to{ {}, 0 };
         for ( const index_t v : q.v )
         {
-            to.r2 = std::max( to.r2, m_state.protection.largest_r2( m_state.mesh.position( v ) ) );
+            to.radius = std::max( to.radius, m_state.protection.largest_radius( m_state.mesh.position( v ) ) );
             for ( const radius_map* known : { &m_radii, radii } )
                 if ( known != nullptr )
-                    if ( const auto it = known->find( v ); it != known->end() ) to.r2 = std::max( to.r2, it->second );
+                    if ( const auto it = known->find( v ); it != known->end() )
+                        to.radius = std::max( to.radius, it->second );
         }
-        if ( !( to.r2 > 0 ) ) return std::nullopt; // not near a region
+        if ( !( to.radius > 0 ) ) return std::nullopt; // not near a region
         to.center = m_state.circumcenter( q.v );
         if ( m_state.protection.contains( to.center ) ) return std::nullopt;
-        const vec d = sub( to.center, m_state.mesh.position( q.v[ 0 ] ) );
-        if ( dot( d, d ) < guard_radius_ratio * guard_radius_ratio * to.r2 ) return std::nullopt;
+        if ( length( sub( to.center, m_state.mesh.position( q.v[ 0 ] ) ) ) < guard_radius_ratio * to.radius )
+            return std::nullopt;
         return to;
     }
 
@@ -90,7 +91,7 @@ namespace tetramesh::refine
             }
             const index_t p = steps.insert_unhindered( to->center, next->id );
             if ( p != invalid_index )
-                part.radii.emplace( p, to->r2 );
+                part.radii.emplace( p, to->radius );
             else if ( steps.take_deferral() != deferral::none )
                 part.left.push_back( *next );
         }

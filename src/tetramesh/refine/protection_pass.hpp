@@ -1,6 +1,6 @@
 #pragma once
 // The pass after the main loop of the refinement: inserts the circumcenters of bad
-// tetrahedra near small input angles, if they lie outside the protection regions, are not
+// tetrahedra near small input angles and narrow triangles, if they lie outside the protection regions, are not
 // too close to other points and split no constraint. As no constraint is split, this ends.
 
 #include "tetramesh/refine/candidate_rounds.hpp"
@@ -30,9 +30,9 @@ namespace tetramesh::refine
         struct target
         {
             vec center;
-            double r2; ///< of the largest region near the tetrahedron, squared
+            double radius; ///< of the largest region near the tetrahedron
         };
-        // Squared radius of the region that a new point lies near.
+        // Radius of the largest region that a new point lies near.
         using radius_map = std::unordered_map<index_t, double>;
         // What a region of a round found out.
         struct region_part

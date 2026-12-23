@@ -36,7 +36,7 @@
 - 円柱や直方体などと重なる範囲の表面を切り分け、境界条件用の番号を付ける機能
 - CPU での並列処理（結果はスレッド数に依存しない）
 
-> **最新バージョンは 0.3.0。** 0.x の間は公開 API を変更する場合がある。変更履歴は [CHANGELOG.ja.md](CHANGELOG.ja.md)、既知の制約は [docs/ja/usage.md](docs/ja/usage.md#8-既知の制約) を参照。
+> **最新バージョンは 0.4.0。** 0.x の間は公開 API を変更する場合がある。変更履歴は [CHANGELOG.ja.md](CHANGELOG.ja.md)、既知の制約は [docs/ja/usage.md](docs/ja/usage.md#8-既知の制約) を参照。
 
 ## 使い方
 
@@ -46,7 +46,7 @@ CMake の `FetchContent` で取り込む。CMake 3.25 以上と C++20 コンパ�
 include(FetchContent)
 FetchContent_Declare(tetramesh
     GIT_REPOSITORY https://github.com/esu0108/tetramesh.git
-    GIT_TAG        v0.3.0)
+    GIT_TAG        v0.4.0)
 FetchContent_MakeAvailable(tetramesh)
 
 target_link_libraries(my_app PRIVATE tetramesh::tetramesh)

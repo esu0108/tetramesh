@@ -114,6 +114,7 @@ STL は三角形ごとに頂点を持つ形式なので、読み込み時に座�
 | 一部だけ細かくする | `refinement.size` の `balls`・`boxes`・`regions`・`patches`・`function` |
 | 有限要素法に使える形にする | `refinement.enabled` と `optimization.enabled` を両方 `true` |
 | 平らな面の中にある入力の辺も残す | `merge_coplanar_facets = false` |
+| 曲面の細い三角形によるつぶれた四面体を減らす | 生成の前に [`improve_surface()`](api/surface_improvement.md) で表面を改善する |
 | 境界条件を付ける面を区別する | 入力の `surface_ids`、出力の `boundary_triangle_surface_ids`。三角形の分割と合わない範囲には [`imprint()`](api/imprint.md) で番号を付ける |
 | 点の数を抑える | `refinement.max_points` |
 
@@ -243,6 +244,7 @@ if ( !result && result.error().code == tetramesh::error_code::cancelled ) return
 - **小さな入力角**：鋭い角、小さい角度で接する 2 つの面、細長い三角形の近くでは、形の目標を満たさない四面体が残る。薄い層や、ほぼ直角の辺が密集した形状では、点の上限に達することがある。`max_radius_edge_ratio` を 2 より少し大きく（2.05 など）すると収まることがある。
 - **傾いた平らな面のまとめ**：まれに、わずかなずれを許すと正しいメッシュを作れず、厳密に平らな面だけをまとめて作り直す。この場合、`statistics.exact_fallback` が `true` になり、つぶれた四面体が多く残ることがある。
 - **ごく小さい段差**：全体の大きさに比べてごく小さい段差が長く続く形状では、四面体が増え、つぶれた四面体も残る。
+- **曲面の細い三角形**：入力の表面は正確に守るので、細い三角形に接する四面体はつぶれることが多い。形がわずかに変わってもよければ、[`improve_surface()`](api/surface_improvement.md) で減らせる。
 - **表面の頂点だけでできた四面体**は、最適化してもつぶれたまま残ることがある。
 - **丸め**：追加した表面の点の座標は double に丸めたもの。丸めで反転した四面体は修復するが、すべて修復できる保証はない。残った数は `statistics.rounding.inverted_after` に入る。
 - **面の復元の失敗**：入力の面を復元できず、`boundary_recovery_failure` を返す可能性がある（テストに使った入力では発生していない）。

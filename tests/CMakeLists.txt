@@ -63,6 +63,7 @@ add_executable(tetramesh_tests
     test_imprint.cpp
     test_locate.cpp
     test_repair.cpp
+    test_surface_improvement.cpp
 )
 target_include_directories(tetramesh_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/support)
 find_package(Threads REQUIRED)

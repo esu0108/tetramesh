@@ -4,6 +4,12 @@
 
 Version numbers have the form `major.minor.patch`. While the version is 0.x, a new minor version may change the public API. In that case, this file describes how to migrate.
 
+## Unreleased
+
+**New**
+
+- **Improving a surface**: `improve_surface()` reduces the thin triangles of an input surface within a given tolerance. Used before generating a mesh, it greatly reduces the flat tetrahedra at thin triangles of curved surfaces. There are often fewer tetrahedra, and generating them is faster.
+
 ## 0.6.0 (2026-12-24)
 
 Flat faces, tilted ones included, are now merged by default, so that the default options give well-shaped tetrahedra. Generating a mesh is also faster. The new default of `merge_coplanar_facets` may require a migration.

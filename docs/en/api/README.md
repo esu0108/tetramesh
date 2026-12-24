@@ -11,6 +11,7 @@ The namespace is `tetramesh` (`tetramesh::io` for file input and output). Includ
 | [Generation](generate.md) | `generate.hpp`, `size_field.hpp` | `generate()`, options, size field, statistics |
 | [Input and validation](surface.md) | `surface_mesh.hpp`, `validation.hpp` | `surface_mesh_view`, `surface_mesh`, `validate_surface()` |
 | [Repairing surfaces](repair.md) | `repair.hpp` | `repair_surface()` |
+| [Improving a surface](surface_improvement.md) | `surface_improvement.hpp` | `improve_surface()` |
 | [Marking parts of a surface](imprint.md) | `imprint.hpp`, `convex_volume.hpp` | `imprint()`, `convex_volume` |
 | [Mesh](mesh.md) | `generate.hpp`, `adjacency.hpp`, `locate.hpp`, `mesh_validation.hpp` | `tet_mesh`, `build_adjacency()`, `build_point_locator()`, `validate_mesh()` |
 | [Changing a mesh](adapt.md) | `adapt.hpp`, `metric.hpp` | `refine_mesh()`, `coarsen_mesh()`, `adapt_anisotropic()`, metrics |
@@ -26,6 +27,7 @@ The namespace is `tetramesh` (`tetramesh::io` for file input and output). Includ
 | [`validate_surface( surface, options )`](surface.md#validate_surface) | `result<validation_report>` |
 | [`to_error( report )`](surface.md#to_error) | `error` |
 | [`repair_surface( input, options )`](repair.md#repair_surface) | `result<repair_result>` |
+| [`improve_surface( input, tolerance, options )`](surface_improvement.md#improve_surface) | `result<improve_surface_result>` |
 | [`imprint( input, areas, options )`](imprint.md#imprint) | `result<imprint_result>` |
 | [`box_volume( min, max )`, `prism_volume( polygon, depth )`, `cylinder_volume( center, axis, radius, depth, corners )`](imprint.md#functions-that-make-volumes) | `result<convex_volume>` |
 | [`validate_mesh( mesh, input, threads )`](mesh.md#validate_mesh) | `mesh_validation_report` |

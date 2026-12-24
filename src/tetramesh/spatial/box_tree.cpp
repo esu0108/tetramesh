@@ -1,6 +1,7 @@
 #include "tetramesh/spatial/box_tree.hpp"
 
 #include <algorithm>
+#include <cstddef>
 #include <utility>
 
 namespace tetramesh::spatial
@@ -24,6 +25,27 @@ namespace tetramesh::spatial
         m_nodes.reserve( m_items.size() );
         build( boxes, 0, m_items.size() );
         m_nodes.shrink_to_fit();
+    }
+
+    void box_tree::extend( index_t item, const bounding_box& box )
+    {
+        if ( m_places.empty() )
+        {
+            m_places.resize( std::size_t{ *std::ranges::max_element( m_items ) } + 1, invalid_index );
+            for ( std::size_t i = 0; i < m_items.size(); ++i ) m_places[ m_items[ i ] ] = static_cast<index_t>( i );
+        }
+        const std::size_t place = m_places[ item ];
+        std::size_t at = 0, first = 0, last = m_items.size();
+        for ( ;; )
+        {
+            node& n = m_nodes[ at ];
+            n.box.include( box );
+            if ( n.count > 0 ) return;
+            const std::size_t middle = first + ( last - first ) / 2; // as in build()
+            const bool left = place < middle;
+            at = left ? at + 1 : n.right;
+            ( left ? last : first ) = middle;
+        }
     }
 
     void box_tree::build( std::span<const bounding_box> boxes, std::size_t first, std::size_t last )

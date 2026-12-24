@@ -22,6 +22,10 @@ namespace tetramesh::spatial
         /// Of the items i in `items`, with the boxes boxes[ i ].
         box_tree( std::vector<index_t> items, std::span<const geometry::bounding_box> boxes );
 
+        /// Makes the boxes of the item and of the nodes above it include `box`. The item must be
+        /// in the tree.
+        void extend( index_t item, const geometry::bounding_box& box );
+
         /// Calls visit( item ) for the items in the leaves whose box, and those of the nodes
         /// above, enter( box ) accepts. visit returns whether to go on.
         template <class Enter, class Visit>
@@ -115,6 +119,7 @@ namespace tetramesh::spatial
         void build( std::span<const geometry::bounding_box> boxes, std::size_t first, std::size_t last );
 
         std::vector<index_t> m_items;
+        std::vector<index_t> m_places; ///< of each item in m_items; empty until extend()
         std::vector<node> m_nodes;
     };
 } // namespace tetramesh::spatial

@@ -3,6 +3,7 @@
 #include "tetramesh/geometry/intersection.hpp"
 
 #include <algorithm>
+#include <cstddef>
 
 namespace tetramesh::surface
 {
@@ -57,5 +58,25 @@ namespace tetramesh::surface
             return edge_adjacent_triangles_overlap( p[ u ], p[ w ], p[ x ], p[ y ] );
         }
         return false; // reported as duplicate_triangle
+    }
+
+    bool segment_conflicts( const std::array<index_t, 2>& s, const support::triple& t,
+                            std::span<const geometry::point3d> p )
+    {
+        const bool first = support::place_of( t, s[ 0 ] ) < 3, second = support::place_of( t, s[ 1 ] ) < 3;
+        if ( first && second ) return false; // an edge of the triangle
+        if ( !first && !second )
+            return geometry::segment_intersects_triangle( p[ s[ 0 ] ], p[ s[ 1 ] ], p[ t[ 0 ] ], p[ t[ 1 ] ],
+                                                          p[ t[ 2 ] ] );
+        const index_t v = first ? s[ 0 ] : s[ 1 ], a = first ? s[ 1 ] : s[ 0 ];
+        const std::size_t i = support::place_of( t, v );
+        return geometry::segment_from_vertex_enters_triangle( p[ v ], p[ a ], p[ t[ ( i + 1 ) % 3 ] ],
+                                                              p[ t[ ( i + 2 ) % 3 ] ] );
+    }
+
+    bool vertex_conflicts( index_t v, const support::triple& t, std::span<const geometry::point3d> p )
+    {
+        return support::place_of( t, v ) == 3 &&
+               geometry::segment_intersects_triangle( p[ v ], p[ v ], p[ t[ 0 ] ], p[ t[ 1 ] ], p[ t[ 2 ] ] );
     }
 } // namespace tetramesh::surface

@@ -444,8 +444,7 @@ namespace tetramesh
                                       static_cast<index_t>( i - m_triangles.size() ) );
                     return;
                 }
-                const tri& t = m_triangles[ i ];
-                if ( segment_intersects_triangle( p, p, m_points[ t[ 0 ] ], m_points[ t[ 1 ] ], m_points[ t[ 2 ] ] ) )
+                if ( surface::vertex_conflicts( v, m_triangles[ i ], m_points ) )
                     m_issues.add( issue_kind::vertex_on_triangle, v, static_cast<index_t>( i ) );
             }
 
@@ -476,30 +475,7 @@ namespace tetramesh
 
             void check_segment_triangle( std::size_t si, std::size_t ti )
             {
-                using namespace geometry;
-                const auto& s = m_segments[ si ];
-                const tri& t = m_triangles[ ti ];
-                const auto in_t = [ & ]( index_t x )
-                {
-                    return x == t[ 0 ] || x == t[ 1 ] || x == t[ 2 ];
-                };
-                const int shared = ( in_t( s[ 0 ] ) ? 1 : 0 ) + ( in_t( s[ 1 ] ) ? 1 : 0 );
-                bool meet = false;
-                if ( shared == 0 )
-                {
-                    meet = segment_intersects_triangle( m_points[ s[ 0 ] ], m_points[ s[ 1 ] ], m_points[ t[ 0 ] ],
-                                                        m_points[ t[ 1 ] ], m_points[ t[ 2 ] ] );
-                }
-                else if ( shared == 1 )
-                {
-                    const index_t v = in_t( s[ 0 ] ) ? s[ 0 ] : s[ 1 ], a = v == s[ 0 ] ? s[ 1 ] : s[ 0 ];
-                    tri r = t;
-                    while ( r[ 0 ] != v ) std::rotate( r.begin(), r.begin() + 1, r.end() );
-                    meet = segment_from_vertex_enters_triangle( m_points[ v ], m_points[ a ], m_points[ r[ 1 ] ],
-                                                                m_points[ r[ 2 ] ] );
-                }
-                // If two are shared, it is an edge of the triangle.
-                if ( meet )
+                if ( surface::segment_conflicts( m_segments[ si ], m_triangles[ ti ], m_points ) )
                     m_issues.add( issue_kind::segment_intersection, static_cast<index_t>( si ),
                                   static_cast<index_t>( ti ) );
             }

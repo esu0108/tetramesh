@@ -114,6 +114,7 @@ If there are several closed surfaces, their nesting decides which part is meshed
 | Refine only some parts | `balls`, `boxes`, `regions`, `patches` and `function` of `refinement.size` |
 | A mesh for the finite element method | Both `refinement.enabled` and `optimization.enabled` set to `true` |
 | Also keep the input edges inside flat faces | `merge_coplanar_facets = false` |
+| Reduce flat tetrahedra at thin triangles of curved surfaces | Improve the surface with [`improve_surface()`](api/surface_improvement.md) before generating the mesh |
 | Distinguish faces for boundary conditions | `surface_ids` of the input, `boundary_triangle_surface_ids` of the output. For areas that do not match the triangles, make the ids with [`imprint()`](api/imprint.md) |
 | Limit the number of points | `refinement.max_points` |
 
@@ -243,6 +244,7 @@ if ( !result && result.error().code == tetramesh::error_code::cancelled ) return
 - **Small input angles**: near sharp corners, two faces that meet at a small angle, and narrow triangles, some tetrahedra miss the shape target. In thin layers, and in shapes with many edges of nearly 90 degrees close together, the limit on the number of points can be reached. A `max_radius_edge_ratio` slightly above 2 (2.05, for example) can help.
 - **Merging tilted flat faces**: in rare cases, no valid mesh can be made while small deviations are allowed, and it is made again with only exactly flat faces merged. `statistics.exact_fallback` is then `true`, and many flat tetrahedra can remain.
 - **Very small steps**: shapes with long steps that are very small compared to the whole shape need more tetrahedra, and flat ones remain.
+- **Thin triangles of curved surfaces**: the mesh keeps the input surface exactly, so tetrahedra at thin triangles are often flat. If the shape may change slightly, [`improve_surface()`](api/surface_improvement.md) reduces them.
 - **Tetrahedra with all vertices on the surface** can stay flat even after optimization.
 - **Rounding**: the coordinates of points added on the surface are rounded to double. Tetrahedra inverted by the rounding are repaired, but this is not guaranteed to succeed for all of them. `statistics.rounding.inverted_after` holds the number that remain.
 - **Failure to recover the surface**: `boundary_recovery_failure` is possible if a face of the input cannot be recovered. It has not occurred with the inputs used in testing.

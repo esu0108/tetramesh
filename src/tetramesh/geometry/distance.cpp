@@ -54,7 +54,7 @@ namespace tetramesh::geometry
         // Squared, from the triangle to where pq crosses its plane; infinity if it does not.
         double crossing_distance2( const point3d& p, const point3d& q, const triangle_corners& t )
         {
-            const point3d n = cross( sub( t[ 1 ], t[ 0 ] ), sub( t[ 2 ], t[ 0 ] ) );
+            const point3d n = triangle_normal( t[ 0 ], t[ 1 ], t[ 2 ] );
             const double at_p = dot( n, sub( p, t[ 0 ] ) ), at_q = dot( n, sub( q, t[ 0 ] ) );
             if ( !( at_p * at_q < 0 ) ) return bounding_box::inf;
             const point3d x = add( p, scale( sub( q, p ), at_p / ( at_p - at_q ) ) );
@@ -105,7 +105,7 @@ namespace tetramesh::geometry
         for ( std::size_t i = 0; i < 4; ++i )
         {
             const auto [ a, b, c, apex ] = face_and_apex( t, i );
-            const point3d n = cross( sub( b, a ), sub( c, a ) );
+            const point3d n = triangle_normal( a, b, c );
             // Only a face with p beyond it can be the nearest.
             if ( dot( n, sub( p, a ) ) * dot( n, sub( apex, a ) ) > 0 ) continue;
             inside = false;
@@ -133,7 +133,7 @@ namespace tetramesh::geometry
         for ( std::size_t i = 0; i < 4; ++i )
         {
             const auto [ a, b, c, apex ] = face_and_apex( t, i );
-            if ( separated_along( cross( sub( b, a ), sub( c, a ) ), t, box ) ) return false;
+            if ( separated_along( triangle_normal( a, b, c ), t, box ) ) return false;
         }
         for ( std::size_t i = 0; i < 4; ++i )
             for ( std::size_t j = i + 1; j < 4; ++j )

@@ -75,10 +75,15 @@ add_library(tetramesh STATIC
     src/tetramesh/report.cpp
     src/tetramesh/surface/check_arrays.cpp
     src/tetramesh/surface/coplanar.cpp
+    src/tetramesh/surface/editable_surface.cpp
     src/tetramesh/surface/find_planes.cpp
+    src/tetramesh/surface/kept_edges.cpp
     src/tetramesh/surface/mark_volume.cpp
+    src/tetramesh/surface/patch_displacement.cpp
     src/tetramesh/surface/split_surface.cpp
+    src/tetramesh/surface/thin_triangle_remover.cpp
     src/tetramesh/surface/triangle_conflict.cpp
+    src/tetramesh/surface_improvement.cpp
     src/tetramesh/editing/constraint_table.cpp
     src/tetramesh/editing/working_mesh.cpp
     src/tetramesh/refine/candidate_rounds.cpp

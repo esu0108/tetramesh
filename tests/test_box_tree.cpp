@@ -4,6 +4,7 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <limits>
@@ -89,6 +90,37 @@ namespace tetramesh::spatial
             const auto found = segments( {} ).nearest( { 0, 0, 0 }, 4.0 );
             EXPECT_EQ( found.item, invalid_index );
             EXPECT_EQ( found.distance2, 4.0 );
+        }
+
+        TEST( BoxTree, ExtendedBoxesAreFound )
+        {
+            std::vector<std::array<point3d, 2>> ends( 100 );
+            for ( std::size_t i = 0; i < ends.size(); ++i )
+            {
+                const double x = static_cast<double>( i );
+                ends[ i ] = { point3d{ x, 0, 0 }, point3d{ x, 1, 0 } };
+            }
+            segments s( ends );
+            const point3d far_away{ 50, 40, 30 };
+            for ( const index_t i : { 0u, 37u, 99u } )
+            {
+                geometry::bounding_box box;
+                box.include( far_away );
+                s.tree.extend( i, box );
+            }
+            std::vector<index_t> found;
+            s.tree.traverse(
+                [ & ]( const geometry::bounding_box& b )
+                {
+                    return b.contains( far_away );
+                },
+                [ & ]( index_t i )
+                {
+                    found.push_back( i );
+                    return true;
+                } );
+            for ( const index_t i : { 0u, 37u, 99u } ) EXPECT_EQ( std::ranges::count( found, i ), 1 );
+            EXPECT_LT( found.size(), 20u );
         }
     } // namespace
 } // namespace tetramesh::spatial

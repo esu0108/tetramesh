@@ -35,6 +35,12 @@ namespace tetramesh::geometry
                  a[ 0 ] * b[ 1 ] - a[ 1 ] * b[ 0 ] };
     }
 
+    /// Its length is twice the area.
+    [[nodiscard]] inline point3d triangle_normal( const point3d& a, const point3d& b, const point3d& c )
+    {
+        return cross( sub( b, a ), sub( c, a ) );
+    }
+
     /// Of the angle at v in the triangle v p q.
     [[nodiscard]] inline double cotangent( const point3d& v, const point3d& p, const point3d& q )
     {

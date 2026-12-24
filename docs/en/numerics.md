@@ -75,6 +75,17 @@ These computations assume that double operations are rounded as IEEE 754 specifi
 
 If other parts of the program are built with `-ffast-math`, GCC and some other compilers make the whole program treat subnormal numbers as 0. With coordinates in the range of §3, no subnormal numbers occur in the predicates, so this has no effect.
 
+## 6. Rough bounds for predicates with a tolerance
+
+Predicates that use `coplanar_tolerance` count as 0 if |determinant| ≤ δ G, where δ is the tolerance and G is the sum of the lengths of the gradients with respect to the points. Computing G takes time, so an upper bound Ḡ ≥ G that is easy to compute is tried first. If |determinant| > δ Ḡ, the predicate is not 0, and G is not needed.
+
+Take one of the points as the origin, and let M be the largest absolute coordinate of the others. Then |x| ≤ √3 M, and so |x × y| ≤ 3 M². The gradient with respect to the origin is the negative sum of the other gradients, so it is not longer than their lengths together.
+
+- **orient3d**: the gradient with respect to each of the three points is the cross product of the other two, with a length of at most 3 M². With the origin, G ≤ 2 × 3 × 3 M² = 18 M².
+- **insphere**: the gradient with respect to a point x, with the other three points p, q, r, is 2 (p · (q × r)) x − (|p|² q × r + |q|² r × p + |r|² p × q). The length of the first term is at most 2 × 3√3 M³ × √3 M = 18 M⁴, and that of the second at most 3 × 3 M² × 3 M² = 27 M⁴. With all four points and the origin, G ≤ 2 × 4 × 45 M⁴ = 360 M⁴.
+
+To allow for rounding errors, Ḡ is 20 M² and 400 M⁴.
+
 ## References
 
 - J. R. Shewchuk, "Adaptive Precision Floating-Point Arithmetic and Fast Robust Geometric Predicates", Discrete Comput. Geom. 18, 1997.

@@ -73,8 +73,8 @@ namespace tetramesh::rounds
         /// number: that of the round, which decides about the borders.
         region_round( delaunay::triangulation& tr, std::span<const geometry::point3d> places, std::size_t regions,
                       std::size_t number, unsigned threads )
-            : m_tr( tr ), m_split( places, regions, number % 3 ), m_vertex_region( tr.store().size(), no_region ),
-              m_context( regions ), m_threads( threads )
+            : m_tr( tr ), m_split( places, regions, number % 3, threads ),
+              m_vertex_region( tr.store().size(), no_region ), m_context( regions ), m_threads( threads )
         {
             const geometry::point_store& store = tr.store();
             support::parallel_for( store.size(), std::size_t{ 1 } << 14, threads,

@@ -1,10 +1,11 @@
 #include "tetramesh/refine/narrow_triangles.hpp"
 
+#include "tetramesh/support/mesh_maps.hpp"
+
 #include <algorithm>
 #include <cstddef>
+#include <cstdint>
 #include <numbers>
-#include <unordered_map>
-#include <unordered_set>
 
 namespace tetramesh::refine
 {
@@ -22,30 +23,32 @@ namespace tetramesh::refine
         // triangle.
         constexpr double radius_ratio = 0.5;
 
-        // The edges where the surface makes a sharp turn, ends or branches.
-        std::unordered_set<std::uint64_t> sharp_edges( const input_triangles& input )
+        // The triangles at an edge.
+        struct edge_sides
         {
-            struct sides
-            {
-                std::size_t count = 0;
-                vec first; // from the edge into its first triangle
-                bool turn = false;
-            };
-            std::unordered_map<std::uint64_t, sides> edges;
+            std::size_t count = 0;
+            vec first{}; // from the edge into its first triangle
+            bool turn = false;
+
+            // The surface makes a sharp turn, ends or branches.
+            [[nodiscard]] bool is_sharp() const { return turn || count != 2; }
+        };
+
+        support::edge_hash_map<edge_sides> sides_of_edges( const input_triangles& input )
+        {
+            support::edge_hash_map<edge_sides> edges;
+            edges.reserve( input.vertices().size() / 2 );
             input.for_each_corner(
                 [ & ]( std::size_t, const input_triangles::corner& c )
                 {
                     const vec inward = sub( c.ac, scale( c.ab, dot( c.ac, c.ab ) / dot( c.ab, c.ab ) ) );
-                    sides& s = edges[ edge_key( c.a, c.b ) ];
+                    edge_sides& s = edges[ edge_key( c.a, c.b ) ];
                     if ( s.count++ == 0 )
                         s.first = inward;
                     else if ( std::numbers::pi - angle_between( s.first, inward ) > sharp_turn )
                         s.turn = true;
                 } );
-            std::unordered_set<std::uint64_t> sharp;
-            for ( const auto& [ key, s ] : edges )
-                if ( s.turn || s.count != 2 ) sharp.insert( key );
-            return sharp;
+            return edges;
         }
 
         double triangle_width( const input_triangles::corner& c )
@@ -67,7 +70,7 @@ namespace tetramesh::refine
     std::map<std::uint64_t, double> narrow_triangle_radii( const input_triangles& input, const working_mesh& mesh,
                                                            const sizing::size_evaluator* size )
     {
-        const std::unordered_set<std::uint64_t> sharp = sharp_edges( input );
+        const support::edge_hash_map<edge_sides> sides = sides_of_edges( input );
         std::map<std::uint64_t, double> radii;
         input.for_each_corner(
             [ & ]( std::size_t, const input_triangles::corner& c )
@@ -76,7 +79,7 @@ namespace tetramesh::refine
                 // Inside of a larger facet there is more room.
                 if ( input.is_inner( c.a, c.b ) || input.is_inner( c.a, c.c ) || input.is_inner( c.b, c.c ) ) return;
                 const std::uint64_t long_edges[] = { edge_key( c.a, c.b ), edge_key( c.a, c.c ) };
-                if ( sharp.count( long_edges[ 0 ] ) || sharp.count( long_edges[ 1 ] ) ) return;
+                if ( sides.at( long_edges[ 0 ] ).is_sharp() || sides.at( long_edges[ 1 ] ).is_sharp() ) return;
                 const double width = triangle_width( c );
                 if ( !is_narrow( width, c, mesh, size ) ) return;
                 for ( const std::uint64_t e : long_edges ) radii[ e ] = std::max( radii[ e ], radius_ratio * width );

@@ -1,14 +1,13 @@
 #include "tetramesh/surface/find_planes.hpp"
 
 #include "tetramesh/geometry/vec3.hpp"
-#include "tetramesh/support/mesh_keys.hpp"
+#include "tetramesh/support/mesh_maps.hpp"
 
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <numeric>
-#include <unordered_map>
 #include <utility>
 #include <vector>
 
@@ -44,6 +43,10 @@ namespace tetramesh::surface
 
         private:
             void prepare();
+            [[nodiscard]] std::uint64_t edge_at( std::size_t e ) const
+            {
+                return support::edge_key( m_triangles[ e ], m_triangles[ e % 3 == 2 ? e - 2 : e + 1 ] );
+            }
             // The connected triangles in the plane, from the seed; those of other planes are
             // left out.
             std::vector<index_t> grow( index_t seed, const plane& p );
@@ -56,7 +59,10 @@ namespace tetramesh::surface
             std::span<const index_t> m_triangles;
             double m_tolerance;
             std::vector<point3d> m_areas; // normals as long as twice the area
-            std::unordered_map<std::uint64_t, std::vector<index_t>> m_at_edge;
+            // The edges of the triangles, 3 each. The first one of each edge, and the next one of
+            // the same edge (invalid_index: none), in the order of the triangles.
+            support::edge_hash_map<index_t> m_first_at_edge;
+            std::vector<index_t> m_next_at_edge;
             std::vector<char> m_done;
             std::vector<index_t> m_seen; // per triangle: the last call of grow() that saw it
             index_t m_call = 0;
@@ -67,14 +73,20 @@ namespace tetramesh::surface
             const std::size_t n = m_triangles.size() / 3;
             m_seen.assign( n, 0 );
             m_areas.reserve( n );
-            m_at_edge.reserve( 3 * n );
+            m_first_at_edge.reserve( 2 * n );
             for ( std::size_t t = 0; t < n; ++t )
             {
                 const index_t* v = &m_triangles[ 3 * t ];
                 const point3d& a = m_store.approx( v[ 0 ] );
                 m_areas.push_back( cross( sub( m_store.approx( v[ 1 ] ), a ), sub( m_store.approx( v[ 2 ] ), a ) ) );
-                for ( std::size_t k = 0; k < 3; ++k )
-                    m_at_edge[ support::edge_key( v[ k ], v[ ( k + 1 ) % 3 ] ) ].push_back( static_cast<index_t>( t ) );
+            }
+            m_next_at_edge.assign( 3 * n, invalid_index );
+            for ( std::size_t e = 3 * n; e-- > 0; )
+            {
+                const auto [ first, fresh ] = m_first_at_edge.emplace( edge_at( e ), static_cast<index_t>( e ) );
+                if ( fresh ) continue;
+                m_next_at_edge[ e ] = first->second;
+                first->second = static_cast<index_t>( e );
             }
         }
 
@@ -97,9 +109,10 @@ namespace tetramesh::surface
             for ( std::size_t i = 0; i < members.size(); ++i )
                 for ( std::size_t k = 0; k < 3; ++k )
                 {
-                    const index_t* v = &m_triangles[ 3 * std::size_t{ members[ i ] } ];
-                    for ( const index_t t : m_at_edge.at( support::edge_key( v[ k ], v[ ( k + 1 ) % 3 ] ) ) )
+                    index_t e = m_first_at_edge.at( edge_at( 3 * std::size_t{ members[ i ] } + k ) );
+                    for ( ; e != invalid_index; e = m_next_at_edge[ e ] )
                     {
+                        const index_t t = e / 3;
                         if ( m_seen[ t ] == m_call || m_done[ t ] ) continue;
                         m_seen[ t ] = m_call;
                         if ( lies_in( t, p ) ) members.push_back( t );

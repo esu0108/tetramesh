@@ -4,7 +4,7 @@
 
 #include "tetramesh/editing/constraint_table.hpp"
 #include "tetramesh/refine/refinement_state.hpp"
-#include "tetramesh/support/flat_hash_map.hpp"
+#include "tetramesh/support/mesh_maps.hpp"
 
 #include <cstdint>
 #include <vector>
@@ -48,8 +48,8 @@ namespace tetramesh::refine
         const refinement_state& m_state;
         const working_mesh& m_mesh;
         const constraint_table& m_constraints;
-        support::flat_hash_map<std::uint64_t, index_t, support::mix_hash> m_edge_hint;
-        support::flat_hash_map<triple, index_t, triple_hash> m_face_hint;
+        support::edge_hash_map<index_t> m_edge_hint;
+        support::face_hash_map<index_t> m_face_hint;
         std::vector<index_t> m_around;
     };
 } // namespace tetramesh::refine

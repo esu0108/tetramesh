@@ -49,6 +49,8 @@ add_executable(tetramesh_tests
     test_feature_size.cpp
     test_adapt.cpp
     test_box_tree.cpp
+    test_constrained_editor.cpp
+    test_spatial_regions.cpp
     test_coarsen.cpp
     test_plc.cpp
     test_anisotropy.cpp

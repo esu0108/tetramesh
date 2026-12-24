@@ -4,6 +4,7 @@
 // parallel round has its own clock, which starts from the shared one.
 
 #include "tetramesh/editing/constraints.hpp"
+#include "tetramesh/support/mesh_maps.hpp"
 
 #include <algorithm>
 #include <cstddef>
@@ -77,7 +78,7 @@ namespace tetramesh::optimize
         }
 
     private:
-        using time_map = support::flat_hash_map<std::uint64_t, std::uint64_t, support::mix_hash>;
+        using time_map = support::edge_hash_map<std::uint64_t>;
 
         [[nodiscard]] attempt_memory& shared() { return m_main != nullptr ? *m_main : *this; }
         [[nodiscard]] const attempt_memory& shared() const { return m_main != nullptr ? *m_main : *this; }

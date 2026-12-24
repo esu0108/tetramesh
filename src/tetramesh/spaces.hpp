@@ -30,5 +30,6 @@ namespace tetramesh::detail
     /// internal_error.
     [[nodiscard]] result<space_classification> classify_spaces( const delaunay::triangulation& tr,
                                                                 const editing::face_map& constraint_faces,
-                                                                std::span<const region_seed> seeds, bool plc );
+                                                                std::span<const region_seed> seeds, bool plc,
+                                                                unsigned threads );
 } // namespace tetramesh::detail

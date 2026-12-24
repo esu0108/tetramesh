@@ -7,9 +7,9 @@
 #include <cstddef>
 #include <cstdint>
 #include <span>
-#include <unordered_map>
 #include <unordered_set>
 #include <utility>
+#include <vector>
 
 namespace tetramesh::refine
 {
@@ -57,16 +57,20 @@ namespace tetramesh::refine
                 }
         }
 
-        /// Per edge: the distance of the farthest opposite vertex of its triangles.
-        [[nodiscard]] std::unordered_map<std::uint64_t, double> widths() const
+        /// The distance of the farthest opposite vertex of the triangles at each of the edges
+        /// (sorted edge keys); 0 without triangles.
+        [[nodiscard]] std::vector<double> widths( std::span<const std::uint64_t> edges ) const
         {
-            std::unordered_map<std::uint64_t, double> width;
+            std::vector<double> width( edges.size(), 0.0 );
+            if ( edges.empty() ) return width;
             for_each_corner(
                 [ & ]( std::size_t, const corner& c )
                 {
-                    const double l = length( c.ab );
-                    double& w = width[ edge_key( c.a, c.b ) ];
-                    if ( l > 0 ) w = std::max( w, length( cross( c.ab, c.ac ) ) / l );
+                    const std::uint64_t key = edge_key( c.a, c.b );
+                    const auto at = std::lower_bound( edges.begin(), edges.end(), key );
+                    if ( at == edges.end() || *at != key ) return;
+                    double& w = width[ static_cast<std::size_t>( at - edges.begin() ) ];
+                    if ( const double l = length( c.ab ); l > 0 ) w = std::max( w, length( cross( c.ab, c.ac ) ) / l );
                 } );
             return width;
         }

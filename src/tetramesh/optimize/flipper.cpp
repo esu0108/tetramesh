@@ -19,6 +19,7 @@ namespace tetramesh::optimize
     bool flipper::remove_face( index_t t )
     {
         const tetrahedron_vertices v = m_mesh.tr.tet( t ).v;
+        const double own_quality = m_measure.quality( v );
         for ( std::size_t i = 0; i < 4; ++i )
         {
             const index_t neighbor = m_mesh.tr.tet( t ).neighbor( i );
@@ -29,11 +30,11 @@ namespace tetramesh::optimize
             const index_t d = v[ i ];
             const index_t e = other_vertex( m_mesh.tr.tet( neighbor ).v, a, b, c );
             const std::array<index_t, 2> old{ t, neighbor };
-            const std::array<tetrahedron_vertices, 3> tets{ m_mesh.oriented( { a, b, d, e } ),
-                                                            m_mesh.oriented( { b, c, d, e } ),
-                                                            m_mesh.oriented( { c, a, d, e } ) };
-            if ( m_measure.worst_quality( tets ) > m_measure.worst_quality( old ) &&
-                 m_measure.keeps_limits( old, tets ) && m_context.replace( old, tets ) )
+            // Positive if the segment de crosses the face.
+            const std::array<tetrahedron_vertices, 3> tets{ { { b, a, d, e }, { c, b, d, e }, { a, c, d, e } } };
+            const double before = std::min( own_quality, m_measure.quality( m_mesh.tr.tet( neighbor ).v ) );
+            if ( m_measure.all_better( tets, before ) && m_measure.keeps_limits( old, tets ) &&
+                 m_context.replace( old, tets ) )
             {
                 ++m_context.counts.face_removals;
                 return true;

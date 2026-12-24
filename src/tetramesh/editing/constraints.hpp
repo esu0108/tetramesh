@@ -1,6 +1,6 @@
 #pragma once
 
-#include "tetramesh/support/flat_hash_map.hpp"
+#include "tetramesh/support/mesh_maps.hpp"
 #include "tetramesh/support/mesh_keys.hpp"
 
 #include <tetramesh/index.hpp>
@@ -20,7 +20,7 @@ namespace tetramesh::editing
     using input_segment = std::array<index_t, 2>;
 
     /// sorted face -> input facet
-    using face_map = support::flat_hash_map<triple, index_t, triple_hash>;
+    using face_map = support::face_hash_map<index_t>;
     /// edge key -> input segment
-    using edge_map = support::flat_hash_map<std::uint64_t, input_segment, support::mix_hash>;
+    using edge_map = support::edge_hash_map<input_segment>;
 } // namespace tetramesh::editing

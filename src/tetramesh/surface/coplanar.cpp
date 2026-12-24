@@ -1,11 +1,12 @@
 #include "tetramesh/surface/coplanar.hpp"
 
 #include "tetramesh/geometry/tolerant_predicates.hpp"
-#include "tetramesh/support/mesh_keys.hpp"
+#include "tetramesh/support/mesh_maps.hpp"
 #include "tetramesh/support/union_find.hpp"
 
 #include <algorithm>
-#include <unordered_map>
+#include <array>
+#include <optional>
 #include <utility>
 
 namespace tetramesh::surface
@@ -17,9 +18,9 @@ namespace tetramesh::surface
         using support::edge_key;
 
         // Number of triangles at each edge.
-        std::unordered_map<std::uint64_t, unsigned> edge_uses( std::span<const index_t> triangles )
+        support::edge_hash_map<unsigned> edge_uses( std::span<const index_t> triangles )
         {
-            std::unordered_map<std::uint64_t, unsigned> uses;
+            support::edge_hash_map<unsigned> uses;
             uses.reserve( triangles.size() );
             for ( std::size_t t = 0; 3 * t + 2 < triangles.size(); ++t )
                 for ( std::size_t k = 0; k < 3; ++k )
@@ -32,13 +33,13 @@ namespace tetramesh::surface
                                           std::span<const std::int32_t> surface_ids, std::size_t& group_count )
     {
         const std::size_t n = triangles.size() / 3;
-        std::unordered_map<std::uint64_t, index_t> owner; // directed edge -> triangle
+        support::edge_hash_map<index_t> owner; // directed edge -> triangle
         owner.reserve( 3 * n );
         for ( std::size_t t = 0; t < n; ++t )
             for ( std::size_t k = 0; k < 3; ++k )
                 owner[ directed_edge_key( triangles[ 3 * t + k ], triangles[ 3 * t + ( k + 1 ) % 3 ] ) ] =
                     static_cast<index_t>( t );
-        const std::unordered_map<std::uint64_t, unsigned> uses = edge_uses( triangles );
+        const support::edge_hash_map<unsigned> uses = edge_uses( triangles );
         support::union_find uf( n );
         for ( std::size_t t = 0; t < n; ++t )
         {
@@ -73,6 +74,110 @@ namespace tetramesh::surface
         return groups;
     }
 
+    namespace
+    {
+        // Flips edges inside the groups.
+        class group_flipper
+        {
+        public:
+            group_flipper( const geometry::point_store& store, coplanar_facets& facets )
+                : m_store( store ), m_facets( facets ), m_uses( edge_uses( facets.triangles ) ),
+                  m_axis( facets.group_count, -1 )
+            {
+                m_owner.reserve( facets.triangles.size() );
+                for ( std::size_t t = 0; t < facets.triangle_groups.size(); ++t )
+                {
+                    add( static_cast<index_t>( t ) );
+                    int& axis = m_axis[ facets.triangle_groups[ t ] ];
+                    const index_t* v = corners( static_cast<index_t>( t ) );
+                    if ( axis < 0 ) axis = geometry::projection_axis( store, v[ 0 ], v[ 1 ], v[ 2 ] );
+                }
+            }
+
+            // The triangles ( a, b, c ) and ( b, a, d ) at an edge ab.
+            struct triangle_pair
+            {
+                index_t a, b, c, d;
+                index_t t1, t2;
+            };
+
+            // The triangles at a directed edge that may be flipped.
+            [[nodiscard]] std::optional<triangle_pair> pair_at( std::uint64_t edge ) const
+            {
+                const auto [ a, b ] = support::edge_vertices( edge );
+                const auto i1 = m_owner.find( directed_edge_key( a, b ) );
+                const auto i2 = m_owner.find( directed_edge_key( b, a ) );
+                if ( i1 == m_owner.end() || i2 == m_owner.end() ) return std::nullopt;
+                const std::uint64_t key = edge_key( a, b );
+                if ( const auto u = m_uses.find( key ); u != m_uses.end() && u->second != 2 ) return std::nullopt;
+                if ( m_facets.fixed.count( key ) != 0 ) return std::nullopt;
+                const index_t t1 = i1->second, t2 = i2->second;
+                if ( m_facets.triangle_groups[ t1 ] != m_facets.triangle_groups[ t2 ] ) return std::nullopt;
+                return triangle_pair{ a, b, third( t1, a, b ), third( t2, a, b ), t1, t2 };
+            }
+
+            // They become ( a, d, c ) and ( b, c, d ). False if the quadrilateral is not
+            // strictly convex.
+            bool flip( const triangle_pair& p )
+            {
+                const int axis = m_axis[ m_facets.triangle_groups[ p.t1 ] ];
+                const sign side = geometry::orient2d_dropped( m_store, p.a, p.b, p.c, axis );
+                if ( side == sign::zero || geometry::orient2d_dropped( m_store, p.a, p.d, p.c, axis ) != side ||
+                     geometry::orient2d_dropped( m_store, p.b, p.c, p.d, axis ) != side )
+                    return false;
+                remove( p.t1 );
+                remove( p.t2 );
+                std::ranges::copy( std::array{ p.a, p.d, p.c }, corners( p.t1 ) );
+                std::ranges::copy( std::array{ p.b, p.c, p.d }, corners( p.t2 ) );
+                add( p.t1 );
+                add( p.t2 );
+                ++m_facets.flips;
+                return true;
+            }
+
+        private:
+            [[nodiscard]] index_t* corners( index_t t ) { return &m_facets.triangles[ 3 * std::size_t{ t } ]; }
+            [[nodiscard]] const index_t* corners( index_t t ) const
+            {
+                return &m_facets.triangles[ 3 * std::size_t{ t } ];
+            }
+            [[nodiscard]] index_t third( index_t t, index_t a, index_t b ) const
+            {
+                const index_t* v = corners( t );
+                for ( std::size_t k = 0; k < 2; ++k )
+                    if ( v[ k ] != a && v[ k ] != b ) return v[ k ];
+                return v[ 2 ];
+            }
+            void add( index_t t )
+            {
+                const index_t* v = corners( t );
+                for ( std::size_t k = 0; k < 3; ++k ) m_owner[ directed_edge_key( v[ k ], v[ ( k + 1 ) % 3 ] ) ] = t;
+            }
+            void remove( index_t t )
+            {
+                const index_t* v = corners( t );
+                for ( std::size_t k = 0; k < 3; ++k ) m_owner.erase( directed_edge_key( v[ k ], v[ ( k + 1 ) % 3 ] ) );
+            }
+
+            const geometry::point_store& m_store;
+            coplanar_facets& m_facets;
+            support::edge_hash_map<unsigned> m_uses;
+            support::edge_hash_map<index_t> m_owner; // directed edge -> triangle
+            std::vector<int> m_axis;                 // per group: of the projection
+        };
+
+        // The directed edges of the triangles, those of the first triangle last.
+        std::vector<std::uint64_t> directed_edges( std::span<const index_t> triangles )
+        {
+            std::vector<std::uint64_t> edges;
+            edges.reserve( triangles.size() );
+            for ( std::size_t t = triangles.size() / 3; t-- > 0; )
+                for ( std::size_t k = 3; k-- > 0; )
+                    edges.push_back( directed_edge_key( triangles[ 3 * t + k ], triangles[ 3 * t + ( k + 1 ) % 3 ] ) );
+            return edges;
+        }
+    } // namespace
+
     coplanar_facets retriangulate_coplanar( const geometry::point_store& store, std::span<const index_t> triangles,
                                             std::span<const std::int32_t> surface_ids,
                                             std::span<const index_t> fixed_segments )
@@ -83,73 +188,18 @@ namespace tetramesh::surface
         out.input_groups = coplanar_groups( store, triangles, surface_ids, out.group_count );
         out.triangles.assign( triangles.begin(), triangles.end() );
         out.triangle_groups = out.input_groups;
-        auto& tri = out.triangles;
-        const std::size_t n = tri.size() / 3;
-        std::unordered_map<std::uint64_t, index_t> owner;
-        owner.reserve( 3 * n );
-        auto set_owner = [ & ]( index_t t )
-        {
-            for ( std::size_t k = 0; k < 3; ++k )
-                owner[ directed_edge_key( tri[ 3 * t + k ], tri[ 3 * t + ( k + 1 ) % 3 ] ) ] = t;
-        };
-        for ( std::size_t t = 0; t < n; ++t ) set_owner( static_cast<index_t>( t ) );
-        // per group
-        std::vector<int> axis( out.group_count, -1 );
-        for ( std::size_t t = 0; t < n; ++t )
-        {
-            int& ax = axis[ out.triangle_groups[ t ] ];
-            if ( ax < 0 ) ax = geometry::projection_axis( store, tri[ 3 * t ], tri[ 3 * t + 1 ], tri[ 3 * t + 2 ] );
-        }
+        group_flipper flipper( store, out );
         // Lawson flips in the plane always end.
-        const std::unordered_map<std::uint64_t, unsigned> uses = edge_uses( triangles );
-        std::vector<std::uint64_t> stack;
-        for ( std::size_t t = 0; t < n; ++t )
-            for ( std::size_t k = 0; k < 3; ++k )
-                stack.push_back( directed_edge_key( tri[ 3 * t + k ], tri[ 3 * t + ( k + 1 ) % 3 ] ) );
-        std::reverse( stack.begin(), stack.end() );
+        std::vector<std::uint64_t> stack = directed_edges( out.triangles );
         while ( !stack.empty() )
         {
-            const std::uint64_t e = stack.back();
+            const auto p = flipper.pair_at( stack.back() );
             stack.pop_back();
-            const auto [ a, b ] = support::edge_vertices( e );
-            auto i1 = owner.find( directed_edge_key( a, b ) );
-            auto i2 = owner.find( directed_edge_key( b, a ) );
-            if ( i1 == owner.end() || i2 == owner.end() ) continue;
-            if ( const auto u = uses.find( edge_key( a, b ) ); u != uses.end() && u->second != 2 ) continue;
-            if ( out.fixed.count( edge_key( a, b ) ) ) continue;
-            const index_t t1 = i1->second, t2 = i2->second;
-            if ( out.triangle_groups[ t1 ] != out.triangle_groups[ t2 ] ) continue;
-            auto third = [ & ]( index_t t )
-            {
-                for ( std::size_t j = 0; j < 3; ++j )
-                {
-                    const index_t x = tri[ 3 * t + j ];
-                    if ( x != a && x != b ) return x;
-                }
-                return invalid_index;
-            };
-            const index_t c = third( t1 ), d = third( t2 );
-            if ( geometry::incircle_coplanar( store, a, b, c, d ) != sign::positive ) continue;
-            // ( a, b, c ) and ( b, a, d ) become ( a, d, c ) and ( b, c, d ), if the
-            // quadrilateral is strictly convex.
-            const int ax = axis[ out.triangle_groups[ t1 ] ];
-            const sign o = geometry::orient2d_dropped( store, a, b, c, ax );
-            if ( geometry::orient2d_dropped( store, a, d, c, ax ) != o ||
-                 geometry::orient2d_dropped( store, b, c, d, ax ) != o )
+            if ( !p || geometry::incircle_coplanar( store, p->a, p->b, p->c, p->d ) != sign::positive ||
+                 !flipper.flip( *p ) )
                 continue;
-            for ( std::size_t k = 0; k < 3; ++k )
-            {
-                owner.erase( directed_edge_key( tri[ 3 * t1 + k ], tri[ 3 * t1 + ( k + 1 ) % 3 ] ) );
-                owner.erase( directed_edge_key( tri[ 3 * t2 + k ], tri[ 3 * t2 + ( k + 1 ) % 3 ] ) );
-            }
-            tri[ 3 * t1 ] = a, tri[ 3 * t1 + 1 ] = d, tri[ 3 * t1 + 2 ] = c;
-            tri[ 3 * t2 ] = b, tri[ 3 * t2 + 1 ] = c, tri[ 3 * t2 + 2 ] = d;
-            set_owner( t1 );
-            set_owner( t2 );
-            ++out.flips;
-            for ( std::uint64_t x : { directed_edge_key( a, d ), directed_edge_key( d, b ), directed_edge_key( b, c ),
-                                      directed_edge_key( c, a ) } )
-                stack.push_back( x );
+            for ( const auto& [ x, y ] : { std::pair{ p->a, p->d }, { p->d, p->b }, { p->b, p->c }, { p->c, p->a } } )
+                stack.push_back( directed_edge_key( x, y ) );
         }
         return out;
     }
@@ -181,7 +231,7 @@ namespace tetramesh::surface
     std::unordered_set<std::uint64_t> inner_edges( std::span<const index_t> triangles,
                                                    std::span<const index_t> facet_of )
     {
-        std::unordered_map<std::uint64_t, std::pair<index_t, unsigned>> first; // edge -> facet, number of triangles
+        support::edge_hash_map<std::pair<index_t, unsigned>> first; // edge -> facet, number of triangles
         std::unordered_set<std::uint64_t> inner;
         for ( std::size_t t = 0; 3 * t + 2 < triangles.size(); ++t )
             for ( std::size_t k = 0; k < 3; ++k )
@@ -194,78 +244,25 @@ namespace tetramesh::surface
         return inner;
     }
 
-    std::size_t match_inner_edges( const delaunay::triangulation& tr, coplanar_facets& facets )
+    void match_inner_edges( const delaunay::triangulation& tr, coplanar_facets& facets )
     {
-        const auto& store = tr.store();
-        auto& tri = facets.triangles;
-        const std::size_t nt = tri.size() / 3;
-        std::unordered_map<std::uint64_t, index_t> owner; // directed edge -> triangle
-        const auto set_owner = [ & ]( std::size_t t )
-        {
-            for ( std::size_t k = 0; k < 3; ++k )
-                owner[ directed_edge_key( tri[ 3 * t + k ], tri[ 3 * t + ( k + 1 ) % 3 ] ) ] =
-                    static_cast<index_t>( t );
-        };
-        for ( std::size_t t = 0; t < nt; ++t ) set_owner( t );
-        const std::unordered_map<std::uint64_t, unsigned> uses = edge_uses( tri );
-        // In a fixed order.
-        std::vector<std::uint64_t> stack;
-        for ( std::size_t t = nt; t-- > 0; )
-            for ( std::size_t k = 3; k-- > 0; )
-                if ( tri[ 3 * t + k ] < tri[ 3 * t + ( k + 1 ) % 3 ] )
-                    stack.push_back( directed_edge_key( tri[ 3 * t + k ], tri[ 3 * t + ( k + 1 ) % 3 ] ) );
-        std::size_t flips = 0;
+        group_flipper flipper( tr.store(), facets );
+        // Each edge once.
+        std::vector<std::uint64_t> stack = directed_edges( facets.triangles );
+        std::erase_if( stack,
+                       []( std::uint64_t edge )
+                       {
+                           const auto [ a, b ] = support::edge_vertices( edge );
+                           return a > b;
+                       } );
         // Ends: each flip replaces an edge the tetrahedralization lacks by one it has.
         while ( !stack.empty() )
         {
-            const std::uint64_t e = stack.back();
+            const auto p = flipper.pair_at( stack.back() );
             stack.pop_back();
-            const auto [ a, b ] = support::edge_vertices( e );
-            const auto i1 = owner.find( directed_edge_key( a, b ) ), i2 = owner.find( directed_edge_key( b, a ) );
-            if ( i1 == owner.end() || i2 == owner.end() ) continue;
-            if ( const auto u = uses.find( edge_key( a, b ) ); u != uses.end() && u->second != 2 ) continue;
-            if ( facets.fixed.count( edge_key( a, b ) ) ) continue;
-            const index_t t1 = i1->second, t2 = i2->second;
-            if ( facets.triangle_groups[ t1 ] != facets.triangle_groups[ t2 ] ) continue;
-            if ( tr.has_edge( a, b ) ) continue;
-            const auto third = [ & ]( index_t t )
-            {
-                for ( std::size_t k = 0; k < 3; ++k )
-                {
-                    const index_t x = tri[ 3 * std::size_t{ t } + k ];
-                    if ( x != a && x != b ) return x;
-                }
-                return invalid_index;
-            };
-            const index_t c = third( t1 ), d = third( t2 );
-            if ( !tr.has_edge( c, d ) ) continue;
-            // ( a, b, c ) and ( b, a, d ) become ( a, d, c ) and ( b, c, d ), if the
-            // quadrilateral is strictly convex.
-            const int ax = geometry::projection_axis( store, a, b, c );
-            if ( ax < 0 ) continue;
-            const sign o = geometry::orient2d_dropped( store, a, b, c, ax );
-            if ( o == sign::zero || geometry::orient2d_dropped( store, a, d, c, ax ) != o ||
-                 geometry::orient2d_dropped( store, b, c, d, ax ) != o )
-                continue;
-            for ( std::size_t k = 0; k < 3; ++k )
-            {
-                owner.erase( directed_edge_key( tri[ 3 * std::size_t{ t1 } + k ],
-                                                tri[ 3 * std::size_t{ t1 } + ( k + 1 ) % 3 ] ) );
-                owner.erase( directed_edge_key( tri[ 3 * std::size_t{ t2 } + k ],
-                                                tri[ 3 * std::size_t{ t2 } + ( k + 1 ) % 3 ] ) );
-            }
-            tri[ 3 * std::size_t{ t1 } ] = a, tri[ 3 * std::size_t{ t1 } + 1 ] = d,
-                                       tri[ 3 * std::size_t{ t1 } + 2 ] = c;
-            tri[ 3 * std::size_t{ t2 } ] = b, tri[ 3 * std::size_t{ t2 } + 1 ] = c,
-                                       tri[ 3 * std::size_t{ t2 } + 2 ] = d;
-            set_owner( t1 );
-            set_owner( t2 );
-            ++flips;
-            for ( const auto& [ x, y ] :
-                  { std::pair{ a, d }, std::pair{ d, b }, std::pair{ b, c }, std::pair{ c, a } } )
-                stack.push_back( directed_edge_key( std::min( x, y ), std::max( x, y ) ) );
+            if ( !p || tr.has_edge( p->a, p->b ) || !tr.has_edge( p->c, p->d ) || !flipper.flip( *p ) ) continue;
+            for ( const auto& [ x, y ] : { std::pair{ p->a, p->d }, { p->d, p->b }, { p->b, p->c }, { p->c, p->a } } )
+                stack.push_back( edge_key( x, y ) );
         }
-        facets.flips += flips;
-        return flips;
     }
 } // namespace tetramesh::surface

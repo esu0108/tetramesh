@@ -19,6 +19,7 @@ namespace tetramesh::refine
     result<std::size_t> protection_pass::run()
     {
         if ( m_state.protection.empty() ) return std::size_t{ 0 };
+        m_vertices.look_up_all( m_state.options.threads );
         const std::size_t before = m_steps.counts().interior_points;
         m_steps.queue().clear();
         std::vector<queued_tetrahedron> work;
@@ -46,7 +47,7 @@ namespace tetramesh::refine
         target to{ {}, 0 };
         for ( const index_t v : q.v )
         {
-            to.radius = std::max( to.radius, m_state.protection.largest_radius( m_state.mesh.position( v ) ) );
+            to.radius = std::max( to.radius, m_vertices.radius( v ) );
             for ( const radius_map* known : { &m_radii, radii } )
                 if ( known != nullptr )
                     if ( const auto it = known->find( v ); it != known->end() )

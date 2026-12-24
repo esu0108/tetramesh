@@ -2,8 +2,8 @@
 
 #include "tetramesh/delaunay/sos.hpp"
 #include "tetramesh/geometry/point_store.hpp"
-#include "tetramesh/support/flat_hash_map.hpp"
-#include "tetramesh/support/mesh_keys.hpp"
+#include "tetramesh/support/mesh_maps.hpp"
+#include "tetramesh/support/parallel.hpp"
 
 #include <algorithm>
 #include <array>
@@ -240,8 +240,13 @@ namespace tetramesh::constrained
             {
                 index_t id = 0;
                 triple corners{};
-                std::vector<index_t> chain;
-                std::unordered_set<index_t> chain_set;
+                std::vector<index_t> chain; // sorted
+
+                // A triangulated facet with n vertices has n - 2 faces.
+                [[nodiscard]] bool is_complete( const std::vector<triple>& faces ) const
+                {
+                    return faces.size() + 2 == chain.size();
+                }
             };
             struct boundary_face
             {
@@ -267,9 +272,12 @@ namespace tetramesh::constrained
                 std::unordered_set<index_t> in;
             };
 
+            // Fills m_present.
+            void find_present_facets();
+            [[nodiscard]] bool is_present( std::size_t fi ) const;
             result<void> recover( std::size_t fi );
             [[nodiscard]] result<facet> make_facet( std::size_t fi ) const;
-            triple_set present_faces( const facet& fc );
+            [[nodiscard]] std::vector<triple> present_faces( const facet& fc ) const;
             void record( index_t facet_id, const triple& f );
             void collect( const facet& fc, cavity& cav );
             std::string retriangulate( cavity& cav );
@@ -284,9 +292,11 @@ namespace tetramesh::constrained
             const segment_recovery_result& m_segments;
             const facet_recovery_options& m_options;
             facet_recovery_result m_out;
-            support::flat_hash_map<std::uint64_t, std::size_t, support::mix_hash> m_chain_of_edge;
-            support::flat_hash_map<std::uint64_t, char, support::mix_hash> m_constraint_edges;
-            support::flat_hash_map<triple, char, triple_hash> m_constraint_faces;
+            support::edge_hash_map<std::size_t> m_chain_of_edge;
+            support::edge_hash_set m_constraint_edges;
+            support::face_hash_set m_constraint_faces;
+            std::vector<std::vector<triple>> m_present; ///< per facet: its faces if it was complete at first
+            std::vector<char> m_changed;                ///< per vertex: a tetrahedron at it was replaced
             std::vector<std::string> m_failures;
             std::vector<index_t> m_failed_facets;
             std::vector<index_t> m_star;
@@ -302,7 +312,7 @@ namespace tetramesh::constrained
                 const auto& ch = segments.chains[ i ];
                 m_chain_of_edge.emplace( edge_key( ch.seg.a, ch.seg.b ), i );
                 for ( std::size_t k = 0; k + 1 < ch.vertices.size(); ++k )
-                    m_constraint_edges.emplace( edge_key( ch.vertices[ k ], ch.vertices[ k + 1 ] ), 1 );
+                    m_constraint_edges.insert( edge_key( ch.vertices[ k ], ch.vertices[ k + 1 ] ) );
             }
             m_constraint_faces.reserve( triangles.size() / 3 );
         }
@@ -311,6 +321,7 @@ namespace tetramesh::constrained
         {
             m_out.statistics.facets = m_triangles.size() / 3;
             m_options.progress.expect( m_out.statistics.facets );
+            find_present_facets();
             for ( std::size_t fi = 0; fi < m_out.statistics.facets; ++fi )
             {
                 m_options.progress.advance();
@@ -320,26 +331,50 @@ namespace tetramesh::constrained
             return std::move( m_out );
         }
 
+        void facet_recovery::find_present_facets()
+        {
+            m_present.resize( m_out.statistics.facets );
+            m_changed.assign( m_tr.store().size(), 0 );
+            support::parallel_for( m_present.size(), 256, m_options.threads,
+                                   [ & ]( std::size_t begin, std::size_t end )
+                                   {
+                                       for ( std::size_t fi = begin; fi < end; ++fi )
+                                       {
+                                           const auto fc = make_facet( fi );
+                                           if ( !fc ) continue; // reported by recover()
+                                           std::vector<triple> faces = present_faces( *fc );
+                                           if ( fc->is_complete( faces ) ) m_present[ fi ] = std::move( faces );
+                                       }
+                                   } );
+        }
+
+        // Only a change at the vertices of a face can remove it.
+        bool facet_recovery::is_present( std::size_t fi ) const
+        {
+            const auto unchanged = [ this ]( const triple& f )
+            {
+                return !m_changed[ f[ 0 ] ] && !m_changed[ f[ 1 ] ] && !m_changed[ f[ 2 ] ];
+            };
+            return !m_present[ fi ].empty() && std::all_of( m_present[ fi ].begin(), m_present[ fi ].end(), unchanged );
+        }
+
         // Makes the faces of the facet, if they are missing.
         result<void> facet_recovery::recover( std::size_t fi )
         {
-            auto made = make_facet( fi );
-            if ( !made ) return made.error();
-            facet& fc = *made;
-            const auto& chain = fc.chain;
-            // Most facets are unsplit and present.
-            if ( chain.size() == 3 && m_tr.has_face( chain[ 0 ], chain[ 1 ], chain[ 2 ] ) )
+            // Most facets are.
+            if ( is_present( fi ) )
             {
-                record( fc.id, { chain[ 0 ], chain[ 1 ], chain[ 2 ] } );
+                for ( const triple& f : m_present[ fi ] ) record( static_cast<index_t>( fi ), f );
                 return {};
             }
-            fc.chain_set.insert( chain.begin(), chain.end() );
-            // A triangulated facet has n - 2 faces.
-            triple_set faces = present_faces( fc );
-            if ( faces.size() != chain.size() - 2 )
+            auto made = make_facet( fi );
+            if ( !made ) return made.error();
+            const facet& fc = *made;
+            std::vector<triple> faces = present_faces( fc );
+            if ( !fc.is_complete( faces ) )
             {
                 ++m_out.statistics.initially_missing;
-                cavity cav{ facet_cavity( m_tr, fc.corners, chain ), {}, {} };
+                cavity cav{ facet_cavity( m_tr, fc.corners, fc.chain ), {}, {} };
                 collect( fc, cav );
                 if ( cav.tets.empty() )
                     return error{ error_code::internal_error, "recover_facets: facet " + std::to_string( fi ) +
@@ -351,7 +386,7 @@ namespace tetramesh::constrained
                     return {};
                 }
                 faces = present_faces( fc );
-                if ( faces.size() != chain.size() - 2 )
+                if ( !fc.is_complete( faces ) )
                     return error{ error_code::internal_error, "recover_facets: facet " + std::to_string( fi ) +
                                                                   " still missing after retriangulation" };
             }
@@ -378,24 +413,34 @@ namespace tetramesh::constrained
         }
 
         // The faces among the vertices of the chain.
-        triple_set facet_recovery::present_faces( const facet& fc )
+        std::vector<triple> facet_recovery::present_faces( const facet& fc ) const
         {
-            triple_set faces;
-            for ( index_t u : fc.chain )
+            const auto& chain = fc.chain;
+            // Most facets are unsplit.
+            if ( chain.size() == 3 )
             {
-                m_tr.star( u, m_star );
-                for ( index_t t : m_star )
-                {
-                    const auto& v = m_tr.tet( t ).v;
+                if ( !m_tr.has_face( chain[ 0 ], chain[ 1 ], chain[ 2 ] ) ) return {};
+                return { { chain[ 0 ], chain[ 1 ], chain[ 2 ] } };
+            }
+            const auto on_chain = [ & ]( index_t v )
+            {
+                return std::binary_search( chain.begin(), chain.end(), v );
+            };
+            std::vector<triple> faces;
+            std::vector<index_t> star;
+            for ( const index_t u : chain )
+            {
+                m_tr.star( u, star );
+                for ( const index_t t : star )
                     for ( std::size_t i = 0; i < 4; ++i )
                     {
-                        const triple f = sorted( support::inward_face( v, i ) );
-                        if ( fc.chain_set.count( f[ 0 ] ) && fc.chain_set.count( f[ 1 ] ) &&
-                             fc.chain_set.count( f[ 2 ] ) )
-                            faces.insert( f );
+                        const triple f = sorted( support::inward_face( m_tr.tet( t ).v, i ) );
+                        // Found at each of its vertices: taken at the first.
+                        if ( f[ 0 ] == u && on_chain( f[ 1 ] ) && on_chain( f[ 2 ] ) ) faces.push_back( f );
                     }
-                }
             }
+            std::sort( faces.begin(), faces.end() );
+            faces.erase( std::unique( faces.begin(), faces.end() ), faces.end() );
             return faces;
         }
 
@@ -403,7 +448,7 @@ namespace tetramesh::constrained
         {
             m_out.faces.push_back( f );
             m_out.face_facet.push_back( facet_id );
-            m_constraint_faces.emplace( f, 1 );
+            m_constraint_faces.insert( f );
         }
 
         // The tetrahedra with an edge that pierces the facet.
@@ -461,6 +506,9 @@ namespace tetramesh::constrained
                 if ( std::string failure = lost_constraint( cav, new_tets ); !failure.empty() ) return failure;
                 if ( auto r = m_tr.replace_tetrahedra( cav.tets, new_tets ); !r )
                     return "retriangulation rejected (" + r.error().message + ")";
+                for ( const auto& tet : new_tets )
+                    for ( const index_t v : tet )
+                        if ( v != infinite_vertex ) m_changed[ v ] = 1;
                 st.max_cavity_tetrahedra = std::max( st.max_cavity_tetrahedra, cav.tets.size() );
                 ++st.cavities;
                 if ( !halves[ 0 ].walls.empty() || !halves[ 1 ].walls.empty() ) ++st.cavities_with_walls;
@@ -484,7 +532,7 @@ namespace tetramesh::constrained
                     const index_t nb = tt.neighbor( i );
                     const triple f = support::inward_face( tt.v, i );
                     const bool inner = cav.in.count( nb ) != 0;
-                    if ( inner && m_constraint_faces.count( sorted( f ) ) == 0 ) continue;
+                    if ( inner && !m_constraint_faces.contains( sorted( f ) ) ) continue;
                     side_range r;
                     for ( index_t x : f )
                     {
@@ -556,12 +604,12 @@ namespace tetramesh::constrained
                 for ( std::size_t i = 0; i < 4; ++i )
                 {
                     const triple f = sorted( support::inward_face( v, i ) );
-                    if ( m_constraint_faces.count( f ) && !new_faces.count( f ) )
+                    if ( m_constraint_faces.contains( f ) && !new_faces.count( f ) )
                         return "would remove a face of an earlier facet";
                     for ( std::size_t j = i + 1; j < 4; ++j )
                     {
                         const auto k = edge_key( v[ i ], v[ j ] );
-                        if ( m_constraint_edges.count( k ) && !new_edges.count( k ) )
+                        if ( m_constraint_edges.contains( k ) && !new_edges.count( k ) )
                             return "would remove a segment edge";
                     }
                 }

@@ -3,6 +3,7 @@
 #include "tetramesh/geometry/point_store.hpp"
 #include "tetramesh/geometry/predicates.hpp"
 #include "tetramesh/support/mesh_keys.hpp"
+#include "tetramesh/support/parallel.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -33,13 +34,14 @@ namespace tetramesh::detail
         {
         public:
             space_classifier( const triangulation& tr, const editing::face_map& faces,
-                              std::span<const region_seed> seeds, bool plc )
-                : m_tr( tr ), m_faces( faces ), m_seeds( seeds ), m_plc( plc )
+                              std::span<const region_seed> seeds, bool plc, unsigned threads )
+                : m_tr( tr ), m_faces( faces ), m_seeds( seeds ), m_plc( plc ), m_threads( threads )
             {
             }
 
             result<space_classification> run()
             {
+                find_facets();
                 find_components();
                 if ( auto r = find_adjacency(); !r ) return r.error();
                 m_out.region.assign( m_out.count, 0 );
@@ -51,6 +53,8 @@ namespace tetramesh::detail
             }
 
         private:
+            // Fills m_facets.
+            void find_facets();
             // Joins tetrahedra across faces that are no constraints. Component 0 is the
             // outside.
             void find_components();
@@ -65,12 +69,11 @@ namespace tetramesh::detail
             // A facet of a PLC can lie outside everything.
             result<void> check_triangles_bordered() const;
 
-            // nullptr if it is none.
-            [[nodiscard]] const index_t* facet_at( index_t t, std::size_t i ) const
+            [[nodiscard]] triple face( index_t t, std::size_t i ) const
             {
-                const auto it = m_faces.find( support::sorted( support::inward_face( m_tr.tet( t ).v, i ) ) );
-                return it == m_faces.end() ? nullptr : &it->second;
+                return support::sorted( support::inward_face( m_tr.tet( t ).v, i ) );
             }
+            [[nodiscard]] bool on_facet( index_t t, std::size_t i ) const { return ( m_facets[ t ] >> i & 1u ) != 0; }
             [[nodiscard]] index_t neighbor( index_t t, std::size_t i ) const { return m_tr.tet( t ).neighbor( i ); }
             [[nodiscard]] bool finite( index_t t ) const { return m_tr.alive( t ) && !m_tr.is_ghost( t ); }
 
@@ -78,9 +81,24 @@ namespace tetramesh::detail
             const editing::face_map& m_faces;
             std::span<const region_seed> m_seeds;
             bool m_plc;
+            unsigned m_threads;
+            std::vector<std::uint8_t> m_facets; // per slot: bit i is set if face i is a constraint
             space_classification m_out;
             std::vector<std::vector<std::uint32_t>> m_adjacent; // per space
         };
+
+        void space_classifier::find_facets()
+        {
+            m_facets.assign( m_tr.slot_count(), 0 );
+            support::parallel_for( m_facets.size(), 4096, m_threads,
+                                   [ & ]( std::size_t begin, std::size_t end )
+                                   {
+                                       for ( auto t = static_cast<index_t>( begin ); t < end; ++t )
+                                           for ( std::size_t i = 0; i < 4 && m_tr.alive( t ); ++i )
+                                               if ( m_faces.count( face( t, i ) ) != 0 )
+                                                   m_facets[ t ] = static_cast<std::uint8_t>( m_facets[ t ] | 1u << i );
+                                   } );
+        }
 
         void space_classifier::flood( std::deque<index_t> queue, std::uint32_t component )
         {
@@ -92,7 +110,7 @@ namespace tetramesh::detail
                 for ( std::size_t i = 0; i < 4; ++i )
                 {
                     const index_t next = neighbor( t, i );
-                    if ( m_out.component[ next ] != no_component || facet_at( t, i ) != nullptr ) continue;
+                    if ( m_out.component[ next ] != no_component || on_facet( t, i ) ) continue;
                     m_out.component[ next ] = component;
                     queue.push_back( next );
                 }
@@ -120,7 +138,7 @@ namespace tetramesh::detail
                 if ( !finite( t ) ) continue;
                 for ( std::size_t i = 0; i < 4; ++i )
                 {
-                    if ( facet_at( t, i ) == nullptr ) continue;
+                    if ( !on_facet( t, i ) ) continue;
                     const std::uint32_t here = m_out.component[ t ], there = m_out.component[ neighbor( t, i ) ];
                     if ( here != there )
                     {
@@ -216,7 +234,7 @@ namespace tetramesh::detail
                     const triple f = support::inward_face( m_tr.tet( t ).v, i );
                     const sign side = geometry::orient3d( m_tr.store(), f[ 0 ], f[ 1 ], f[ 2 ], p );
                     if ( side == sign::negative ) inside = false;
-                    if ( side == sign::zero && facet_at( t, i ) != nullptr ) on_surface = true;
+                    if ( side == sign::zero && on_facet( t, i ) ) on_surface = true;
                 }
                 if ( !inside ) continue;
                 // p can be in several tetrahedra. It is on the surface if one of them has
@@ -237,13 +255,13 @@ namespace tetramesh::detail
                 if ( !finite( t ) || m_out.meshed[ m_out.component[ t ] ] ) continue;
                 for ( std::size_t i = 0; i < 4; ++i )
                 {
-                    if ( m_out.meshed[ m_out.component[ neighbor( t, i ) ] ] ) continue;
-                    if ( const index_t* facet = facet_at( t, i ) )
-                        return region_error( error_code::invalid_input,
-                                             "input triangle " + std::to_string( *facet ) +
-                                                 " does not border a meshed space (give region seeds to mesh the "
-                                                 "spaces it bounds)",
-                                             { *facet } );
+                    if ( !on_facet( t, i ) || m_out.meshed[ m_out.component[ neighbor( t, i ) ] ] ) continue;
+                    const index_t facet = m_faces.at( face( t, i ) );
+                    return region_error( error_code::invalid_input,
+                                         "input triangle " + std::to_string( facet ) +
+                                             " does not border a meshed space (give region seeds to mesh the "
+                                             "spaces it bounds)",
+                                         { facet } );
                 }
             }
             return {};
@@ -251,8 +269,8 @@ namespace tetramesh::detail
     } // namespace
 
     result<space_classification> classify_spaces( const triangulation& tr, const editing::face_map& constraint_faces,
-                                                  std::span<const region_seed> seeds, bool plc )
+                                                  std::span<const region_seed> seeds, bool plc, unsigned threads )
     {
-        return space_classifier( tr, constraint_faces, seeds, plc ).run();
+        return space_classifier( tr, constraint_faces, seeds, plc, threads ).run();
     }
 } // namespace tetramesh::detail

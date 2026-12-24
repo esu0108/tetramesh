@@ -59,6 +59,8 @@ namespace tetramesh::optimize
         }
         [[nodiscard]] double worst_quality( std::span<const tetrahedron_vertices> tets ) const;
         [[nodiscard]] double worst_quality( std::span<const index_t> tets ) const;
+        /// Whether every quality is above the limit.
+        [[nodiscard]] bool all_better( std::span<const tetrahedron_vertices> tets, double limit ) const;
 
         [[nodiscard]] bool has_limits() const { return m_max_ratio > 0 || m_target.has_lengths(); }
         [[nodiscard]] limit_excess excess( const std::array<vec, 4>& corners, std::int32_t region ) const;

@@ -191,6 +191,23 @@ namespace tetramesh::support
         std::size_t m_size = 0;
     };
 
+    template <class Key, class Hash>
+    class flat_hash_set
+    {
+    public:
+        [[nodiscard]] std::size_t size() const noexcept { return m_map.size(); }
+        void reserve( std::size_t n ) { m_map.reserve( n ); }
+        [[nodiscard]] bool contains( const Key& k ) const { return m_map.count( k ) != 0; }
+        /// False if it is there already.
+        bool insert( const Key& k ) { return m_map.emplace( k, {} ).second; }
+
+    private:
+        struct nothing
+        {
+        };
+        flat_hash_map<Key, nothing, Hash> m_map;
+    };
+
     /// The identity as a hash would cluster edge keys.
     struct mix_hash
     {

@@ -20,7 +20,8 @@ namespace tetramesh::refine
     {
     public:
         protection_pass( const refinement_state& state, refinement_steps& steps, region_runner& runner )
-            : m_state( state ), m_steps( steps ), m_runner( runner ), m_rounds( state, runner, { .interior = 1 } )
+            : m_state( state ), m_steps( steps ), m_runner( runner ), m_rounds( state, runner, { .interior = 1 } ),
+              m_vertices( state.mesh, state.protection )
         {
         }
 
@@ -55,6 +56,7 @@ namespace tetramesh::refine
         refinement_steps& m_steps;
         region_runner& m_runner;
         candidate_rounds m_rounds;
+        vertex_protection m_vertices;
         radius_map m_radii;
     };
 } // namespace tetramesh::refine

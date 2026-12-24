@@ -102,7 +102,12 @@ namespace tetramesh::delaunay
 
         [[nodiscard]] std::size_t slot_count() const noexcept { return m_tets.size(); }
         [[nodiscard]] bool alive( index_t t ) const noexcept { return m_tets[ t ].v[ 0 ] != invalid_index; }
-        [[nodiscard]] bool is_ghost( index_t t ) const noexcept;
+        [[nodiscard]] bool is_ghost( index_t t ) const noexcept
+        {
+            const auto& v = m_tets[ t ].v;
+            return v[ 0 ] == infinite_vertex || v[ 1 ] == infinite_vertex || v[ 2 ] == infinite_vertex ||
+                   v[ 3 ] == infinite_vertex;
+        }
         [[nodiscard]] const tetrahedron& tet( index_t t ) const noexcept { return m_tets[ t ]; }
 
         /// The vertex of every point: itself, or an earlier one at the same position.

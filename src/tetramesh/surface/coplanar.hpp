@@ -50,6 +50,6 @@ namespace tetramesh::surface
                                                                  std::span<const index_t> facet_of );
 
     /// Flips edges inside the groups where the tetrahedralization has the other diagonal,
-    /// so that no point is needed to recover them. Returns the number of flips.
-    std::size_t match_inner_edges( const delaunay::triangulation& tr, coplanar_facets& facets );
+    /// so that no point is needed to recover them.
+    void match_inner_edges( const delaunay::triangulation& tr, coplanar_facets& facets );
 } // namespace tetramesh::surface

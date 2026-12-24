@@ -4,7 +4,9 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <cstdint>
 #include <deque>
+#include <functional>
 #include <utility>
 #include <vector>
 
@@ -17,11 +19,34 @@ namespace tetramesh::refine
             return a.order < b.order;
         }
 
-        std::vector<candidate> split_off( std::vector<candidate>& candidates, std::vector<candidate>::iterator from )
+        // Removes and returns those that `chosen` accepts. Both parts keep their order.
+        template <typename Predicate>
+        std::vector<candidate> split_off( std::vector<candidate>& candidates, Predicate&& chosen )
         {
+            const auto from = std::stable_partition( candidates.begin(), candidates.end(), std::not_fn( chosen ) );
             std::vector<candidate> rest( from, candidates.end() );
             candidates.erase( from, candidates.end() );
             return rest;
+        }
+
+        // Adds candidates in any order to a sorted list. Only the first one in the order of the
+        // queue is kept for each tetrahedron.
+        void merge_into( std::vector<candidate>& sorted, std::vector<candidate> added )
+        {
+            const auto by_tetrahedron = []( const candidate& a, const candidate& b )
+            {
+                return a.tetrahedron.id != b.tetrahedron.id ? a.tetrahedron.id < b.tetrahedron.id : by_order( a, b );
+            };
+            std::sort( added.begin(), added.end(), by_tetrahedron );
+            const auto middle = static_cast<std::ptrdiff_t>( sorted.size() );
+            sorted.insert( sorted.end(), added.begin(), added.end() );
+            std::inplace_merge( sorted.begin(), sorted.begin() + middle, sorted.end(), by_tetrahedron );
+            const auto repeated = std::ranges::unique( sorted, {},
+                                                       []( const candidate& c )
+                                                       {
+                                                           return c.tetrahedron.id;
+                                                       } );
+            sorted.erase( repeated.begin(), repeated.end() );
         }
     } // namespace
 
@@ -126,6 +151,7 @@ namespace tetramesh::refine
                        {
                            return !m_state.is_current( c.tetrahedron ) || m_steps.skipped( c.tetrahedron.v );
                        } );
+        std::vector<candidate> added;
         for ( std::size_t j = 0; j < queue.size(); ++j )
         {
             const queued_tetrahedron& q = queue[ j ];
@@ -134,21 +160,10 @@ namespace tetramesh::refine
             if ( what == role::no_center ) flat.push_back( q );
             if ( what != role::candidate ) continue;
             const double radius = length( sub( m_state.mesh.position( q.v[ 0 ] ), center ) );
-            candidates.push_back( { q, center, radius, m_next_order++ } );
+            added.push_back( { q, center, radius, m_next_order++ } );
         }
         // A tetrahedron can be queued more than once.
-        std::sort( candidates.begin(), candidates.end(),
-                   []( const candidate& a, const candidate& b )
-                   {
-                       return a.tetrahedron.id != b.tetrahedron.id ? a.tetrahedron.id < b.tetrahedron.id
-                                                                   : by_order( a, b );
-                   } );
-        const auto repeated = std::ranges::unique( candidates, {},
-                                                   []( const candidate& c )
-                                                   {
-                                                       return c.tetrahedron.id;
-                                                   } );
-        candidates.erase( repeated.begin(), repeated.end() );
+        merge_into( candidates, std::move( added ) );
         return candidates;
     }
 
@@ -156,8 +171,16 @@ namespace tetramesh::refine
     {
         const std::size_t points = m_steps.budget_left();
         if ( candidates.size() <= points ) return {};
-        std::sort( candidates.begin(), candidates.end(), by_order );
-        return split_off( candidates, candidates.begin() + static_cast<std::ptrdiff_t>( points ) );
+        std::vector<std::uint64_t> orders;
+        orders.reserve( candidates.size() );
+        for ( const candidate& c : candidates ) orders.push_back( c.order );
+        const auto first = orders.begin() + static_cast<std::ptrdiff_t>( points );
+        std::nth_element( orders.begin(), first, orders.end() );
+        return split_off( candidates,
+                          [ & ]( const candidate& c )
+                          {
+                              return c.order >= *first;
+                          } );
     }
 
     std::vector<candidate> tetrahedron_refiner::split_off_large( std::vector<candidate>& candidates ) const
@@ -170,11 +193,11 @@ namespace tetramesh::refine
         const auto median = radii.begin() + static_cast<std::ptrdiff_t>( radii.size() / 2 );
         std::nth_element( radii.begin(), median, radii.end() );
         const double limit = ratio * *median;
-        return split_off( candidates, std::stable_partition( candidates.begin(), candidates.end(),
-                                                             [ & ]( const candidate& c )
-                                                             {
-                                                                 return !( c.radius > limit );
-                                                             } ) );
+        return split_off( candidates,
+                          [ & ]( const candidate& c )
+                          {
+                              return c.radius > limit;
+                          } );
     }
 
     void tetrahedron_refiner::leave_sequential( std::vector<candidate> candidates )

@@ -2,6 +2,7 @@
 
 #include "tetramesh/geometry/vec3.hpp"
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstddef>
@@ -33,11 +34,32 @@ namespace tetramesh::geometry
             [[nodiscard]] bool within( double error ) const { return std::abs( value ) <= error * gradient; }
         };
 
-        // det[ a, b, c ], where these are relative to a fourth point.
-        estimate volume( const point3d& a, const point3d& b, const point3d& c )
+        // The largest absolute coordinate.
+        template <std::size_t N>
+        double extent( const std::array<point3d, N>& x )
         {
-            const point3d ga = cross( b, c ), gb = cross( c, a ), gc = cross( a, b );
-            return { dot( a, ga ), length( ga ) + length( gb ) + length( gc ) + length( add( add( ga, gb ), gc ) ) };
+            double largest = 0;
+            for ( const point3d& p : x )
+                for ( const double c : p ) largest = std::max( largest, std::abs( c ) );
+            return largest;
+        }
+
+        // The upper bounds of the gradients are derived in docs/en/numerics.md, section 6.
+
+        // det of the rows x, which are relative to a fourth point.
+        double volume( const std::array<point3d, 3>& x )
+        {
+            return dot( x[ 0 ], cross( x[ 1 ], x[ 2 ] ) );
+        }
+        double volume_gradient( const std::array<point3d, 3>& x )
+        {
+            const point3d a = cross( x[ 1 ], x[ 2 ] ), b = cross( x[ 2 ], x[ 0 ] ), c = cross( x[ 0 ], x[ 1 ] );
+            return length( a ) + length( b ) + length( c ) + length( add( add( a, b ), c ) );
+        }
+        double max_volume_gradient( const std::array<point3d, 3>& x )
+        {
+            const double m = extent( x );
+            return 20 * m * m;
         }
 
         // det of the rows ( u, v, |x|^2 ).
@@ -63,25 +85,32 @@ namespace tetramesh::geometry
         }
 
         // det of the rows ( x, |x|^2 ), up to the sign.
-        estimate sphere( const std::array<point3d, 4>& x )
+        double sphere( const std::array<point3d, 4>& x )
         {
-            estimate e{ 0, 0 };
+            const point3d ab = cross( x[ 0 ], x[ 1 ] ), cd = cross( x[ 2 ], x[ 3 ] );
+            return dot( x[ 0 ], x[ 0 ] ) * dot( x[ 1 ], cd ) - dot( x[ 1 ], x[ 1 ] ) * dot( x[ 0 ], cd ) +
+                   dot( x[ 2 ], x[ 2 ] ) * dot( x[ 3 ], ab ) - dot( x[ 3 ], x[ 3 ] ) * dot( x[ 2 ], ab );
+        }
+        double sphere_gradient( const std::array<point3d, 4>& x )
+        {
+            double lengths = 0;
             point3d sum{};
             for ( std::size_t i = 0; i < 4; ++i )
             {
                 const point3d &p = x[ ( i + 1 ) % 4 ], &q = x[ ( i + 2 ) % 4 ], &r = x[ ( i + 3 ) % 4 ];
                 const point3d pq = cross( p, q ), qr = cross( q, r ), rp = cross( r, p );
-                const double part = dot( p, qr );
                 const point3d by_lift =
                     add( add( scale( qr, dot( p, p ) ), scale( rp, dot( q, q ) ) ), scale( pq, dot( r, r ) ) );
-                const point3d g = sub( scale( x[ i ], 2 * part ), by_lift );
-                const double alternating = i % 2 == 0 ? 1.0 : -1.0;
-                e.value += alternating * dot( x[ i ], x[ i ] ) * part;
-                e.gradient += length( g );
-                sum = add( sum, scale( g, alternating ) );
+                const point3d g = sub( scale( x[ i ], 2 * dot( p, qr ) ), by_lift );
+                lengths += length( g );
+                sum = add( sum, scale( g, i % 2 == 0 ? 1.0 : -1.0 ) );
             }
-            e.gradient += length( sum );
-            return e;
+            return lengths + length( sum );
+        }
+        double max_sphere_gradient( const std::array<point3d, 4>& x )
+        {
+            const double m = extent( x );
+            return 400 * m * m * m * m;
         }
     } // namespace
 
@@ -100,12 +129,16 @@ namespace tetramesh::geometry
         bool nearly_coplanar( const point_store& s, index_t a, index_t b, index_t c, index_t d )
         {
             const point3d& origin = s.approx( d );
-            const estimate e =
-                volume( sub( s.approx( a ), origin ), sub( s.approx( b ), origin ), sub( s.approx( c ), origin ) );
+            const std::array<point3d, 3> x{ sub( s.approx( a ), origin ), sub( s.approx( b ), origin ),
+                                            sub( s.approx( c ), origin ) };
+            const double value = std::abs( volume( x ) );
             const double tolerance = s.planes().tolerance();
-            if ( e.within( tolerance ) ) return true;
-            // Farther than points of one plane can be from each other's.
-            if ( !e.within( 4 * tolerance ) ) return false;
+            // Points of one plane are not farther than this from each other's.
+            const double in_plane = 4 * tolerance;
+            if ( value > in_plane * max_volume_gradient( x ) ) return false;
+            const double gradient = volume_gradient( x );
+            if ( value <= tolerance * gradient ) return true;
+            if ( value > in_plane * gradient ) return false;
             return share_plane( s, a, b, c, d );
         }
 
@@ -143,9 +176,12 @@ namespace tetramesh::geometry
                 return static_cast<sign>( to_int( orient3d( s, a, b, c, d ) ) * inside );
             }
             const point3d& origin = s.approx( e );
-            const estimate det = sphere( { sub( s.approx( a ), origin ), sub( s.approx( b ), origin ),
-                                           sub( s.approx( c ), origin ), sub( s.approx( d ), origin ) } );
-            if ( det.within( s.planes().tolerance() ) ) return sign::zero;
+            const std::array<point3d, 4> x{ sub( s.approx( a ), origin ), sub( s.approx( b ), origin ),
+                                            sub( s.approx( c ), origin ), sub( s.approx( d ), origin ) };
+            const double value = std::abs( sphere( x ) );
+            const double tolerance = s.planes().tolerance();
+            if ( value > tolerance * max_sphere_gradient( x ) ) return std::nullopt;
+            if ( value <= tolerance * sphere_gradient( x ) ) return sign::zero;
             return std::nullopt;
         }
     } // namespace detail

@@ -260,6 +260,7 @@ namespace tetramesh
                 constraint_segments( m_facets.triangles(), m_surface.segments, m_given_segments );
             constrained::segment_recovery_options segment_options;
             segment_options.progress = progress.part( 0, 0.5 );
+            segment_options.threads = m_options.threads;
             // Signs that contradict each other can ask for more and more points.
             if ( m_input.has_planes() ) segment_options.max_steiner_points = 8 * list.size() + 1024;
             const auto segments = constrained::recover_segments( *m_tr, list, segment_options );
@@ -267,6 +268,7 @@ namespace tetramesh
             m_watch.lap( m_times.segment_recovery );
             constrained::facet_recovery_options facet_options;
             facet_options.progress = progress.part( 0.5, 1 );
+            facet_options.threads = m_options.threads;
             auto facets = constrained::recover_facets( *m_tr, m_facets.triangles(), *segments, facet_options );
             if ( !facets ) return with_stage( facets.error(), failure_stage::facet_recovery );
             m_watch.lap( m_times.facet_recovery );
@@ -293,7 +295,8 @@ namespace tetramesh
         result<void> generation::classify()
         {
             m_monitor.check();
-            auto spaces = detail::classify_spaces( *m_tr, m_faces, m_options.region_seeds, m_options.plc );
+            auto spaces =
+                detail::classify_spaces( *m_tr, m_faces, m_options.region_seeds, m_options.plc, m_options.threads );
             if ( !spaces ) return spaces.error();
             m_spaces = std::move( *spaces );
             return {};

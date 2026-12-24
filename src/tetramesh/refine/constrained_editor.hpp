@@ -65,7 +65,7 @@ namespace tetramesh::refine
         insert_outcome insert( const insert_request& r, created_callback on_created );
 
         /// Lawson flips, starting at the faces of `seeds`.
-        void restore_delaunay( std::span<const index_t> seeds, created_callback on_created );
+        void restore_delaunay( std::span<const index_t> seeds, created_callback on_created, unsigned threads );
 
         // What the last insert() encroached on.
         [[nodiscard]] const std::vector<std::uint64_t>& hit_edges() const noexcept { return m_hit_edges; }
@@ -132,6 +132,14 @@ namespace tetramesh::refine
             deferred, ///< needs another region
         };
         void push_faces( index_t t );
+        // Whether t is a tetrahedron of the mesh, and no ghost.
+        [[nodiscard]] bool is_live( index_t t ) const
+        {
+            return t < m_mesh.tr.slot_count() && m_mesh.tr.alive( t ) && !m_mesh.tr.is_ghost( t );
+        }
+        // Whether face i of t is no constraint, and has the opposite vertex of its neighbor
+        // inside the circumsphere of t.
+        [[nodiscard]] bool violates_delaunay( index_t t, std::size_t i ) const;
         void flip_faces( created_callback on_created );
         // The faces that can violate the Delaunay property after p was joined to the boundary
         // of the cavity: those of the boundary unless settled, and those between two new

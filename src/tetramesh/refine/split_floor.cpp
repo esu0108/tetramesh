@@ -1,11 +1,14 @@
 #include "tetramesh/refine/split_floor.hpp"
 
+#include "tetramesh/support/parallel.hpp"
+
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <functional>
 #include <limits>
 #include <queue>
+#include <span>
 #include <utility>
 #include <vector>
 
@@ -14,6 +17,52 @@ namespace tetramesh::refine
     namespace
     {
         constexpr double infinity = std::numeric_limits<double>::infinity();
+        constexpr std::size_t grain = 1024;
+
+        // The neighbors of every vertex.
+        class vertex_neighbors
+        {
+        public:
+            vertex_neighbors( const delaunay::triangulation& tr, unsigned threads )
+                : m_parts( support::map_chunks<part>( tr.store().size(), grain, threads,
+                                                      [ & ]( std::size_t begin, std::size_t end )
+                                                      {
+                                                          return find( tr, begin, end );
+                                                      } ) )
+            {
+            }
+
+            [[nodiscard]] std::span<const index_t> at( index_t v ) const
+            {
+                const part& p = m_parts[ v / grain ];
+                const std::size_t k = v % grain;
+                return std::span( p.neighbors ).subspan( p.start[ k ], p.start[ k + 1 ] - p.start[ k ] );
+            }
+
+        private:
+            // Of `grain` consecutive vertices.
+            struct part
+            {
+                std::vector<std::size_t> start; // per vertex: where its neighbors begin, and the end
+                std::vector<index_t> neighbors;
+            };
+
+            static part find( const delaunay::triangulation& tr, std::size_t begin, std::size_t end )
+            {
+                part p;
+                std::vector<index_t> around;
+                for ( std::size_t v = begin; v < end; ++v )
+                {
+                    p.start.push_back( p.neighbors.size() );
+                    tr.neighbors( static_cast<index_t>( v ), around );
+                    p.neighbors.insert( p.neighbors.end(), around.begin(), around.end() );
+                }
+                p.start.push_back( p.neighbors.size() );
+                return p;
+            }
+
+            std::vector<part> m_parts;
+        };
     } // namespace
 
     edge_floor split_floor::at( const vec& x, index_t t, const purpose& why ) const
@@ -42,22 +91,23 @@ namespace tetramesh::refine
         // Dijkstra from all vertices.
         using entry = std::pair<double, index_t>;
         std::priority_queue<entry, std::vector<entry>, std::greater<entry>> queue;
+        // Points added by the boundary recovery follow the input vertices.
+        support::parallel_for( store.size(), grain, threads,
+                               [ & ]( std::size_t begin, std::size_t end )
+                               {
+                                   for ( auto v = static_cast<index_t>( begin ); v < end; ++v )
+                                       m_feature_size[ v ] =
+                                           v < input.size() ? input[ v ] : field.at( m_mesh.position( v ), infinity );
+                               } );
         for ( index_t v = 0; v < store.size(); ++v )
-        {
-            // Else a point added by the boundary recovery.
-            const double s = v < input.size() ? input[ v ] : field.at( m_mesh.position( v ), infinity );
-            if ( !std::isfinite( s ) ) continue;
-            m_feature_size[ v ] = s;
-            queue.push( { s, v } );
-        }
-        std::vector<index_t> around;
+            if ( std::isfinite( m_feature_size[ v ] ) ) queue.push( { m_feature_size[ v ], v } );
+        const vertex_neighbors neighbors( m_mesh.tr, threads );
         while ( !queue.empty() )
         {
             const auto [ size, v ] = queue.top();
             queue.pop();
             if ( size > m_feature_size[ v ] ) continue;
-            m_mesh.tr.neighbors( v, around );
-            for ( const index_t u : around )
+            for ( const index_t u : neighbors.at( v ) )
             {
                 const double via_v = size + length( sub( m_mesh.position( u ), m_mesh.position( v ) ) );
                 if ( via_v < m_feature_size[ u ] )

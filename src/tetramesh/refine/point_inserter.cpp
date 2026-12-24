@@ -126,11 +126,13 @@ namespace tetramesh::refine
 
     void point_inserter::restore_delaunay( std::span<const index_t> tetrahedra )
     {
-        m_editor.restore_delaunay( tetrahedra,
-                                   [ this ]( index_t t )
-                                   {
-                                       m_created.push_created( t );
-                                   } );
+        m_editor.restore_delaunay(
+            tetrahedra,
+            [ this ]( index_t t )
+            {
+                m_created.push_created( t );
+            },
+            m_state.options.threads );
     }
 
     step_counts point_inserter::counts() const

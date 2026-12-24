@@ -49,4 +49,32 @@ namespace tetramesh::refine
         std::vector<index_t> m_segment_ids;
         std::vector<double> m_segment_radii;
     };
+
+    /// The protection regions around each vertex. Remembers what it looked up at once.
+    class vertex_protection
+    {
+    public:
+        /// The arguments must outlive this.
+        vertex_protection( const working_mesh& mesh, const protection_regions& regions )
+            : m_mesh( &mesh ), m_regions( &regions )
+        {
+        }
+
+        /// Looks up all vertices of the mesh. Later ones are looked up when asked for.
+        void look_up_all( unsigned threads );
+
+        /// The largest radius of the regions that contain v; 0 if there are none.
+        [[nodiscard]] double radius( index_t v ) const
+        {
+            if ( v < m_radii.size() && m_radii[ v ] != unknown ) return m_radii[ v ];
+            return m_regions->largest_radius( m_mesh->position( v ) );
+        }
+
+    private:
+        static constexpr double unknown = -1;
+
+        const working_mesh* m_mesh;
+        const protection_regions* m_regions;
+        std::vector<double> m_radii;
+    };
 } // namespace tetramesh::refine

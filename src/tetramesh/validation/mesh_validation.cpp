@@ -1,6 +1,6 @@
 #include <tetramesh/mesh_validation.hpp>
 
-#include "tetramesh/support/mesh_keys.hpp"
+#include "tetramesh/support/mesh_maps.hpp"
 #include "tetramesh/support/parallel.hpp"
 
 #include "tetramesh/geometry/point_store.hpp"
@@ -17,7 +17,6 @@
 #include <string>
 #include <tuple>
 #include <unordered_map>
-#include <unordered_set>
 #include <utility>
 
 namespace tetramesh
@@ -32,7 +31,6 @@ namespace tetramesh
         using support::oriented_key;
         using support::reversed;
         using support::triple;
-        using support::triple_hash;
 
         class reporter
         {
@@ -129,7 +127,17 @@ namespace tetramesh
 
             index_t find_owner( const triple& k ) const;
             const char* match_boundary_face( std::size_t b, const triple& f );
-            const char* match_source( std::size_t b, const triple& f, int& side ) const;
+            struct source_match
+            {
+                const char* issue = nullptr; ///< what is wrong, or nullptr
+                int side = 0;                ///< of the source that the triangle is on
+            };
+            source_match match_source( std::size_t b ) const;
+            triple boundary_triangle( std::size_t b ) const
+            {
+                return { m_mesh.boundary_triangles[ 3 * b ], m_mesh.boundary_triangles[ 3 * b + 1 ],
+                         m_mesh.boundary_triangles[ 3 * b + 2 ] };
+            }
             std::vector<directed_edge> outline( index_t src ) const;
             bool tiles( index_t src, int side, const std::vector<triple>& tris ) const;
             bool segment_arrays_consistent() const;
@@ -154,10 +162,10 @@ namespace tetramesh
             std::vector<face_entry> m_owner;
             std::vector<std::size_t> m_owner_start; ///< per vertex: of the faces that start with it
             // Faces that need a boundary triangle, oriented outward -> their tetrahedron.
-            std::unordered_map<triple, index_t, triple_hash> m_expected_boundary;
+            support::face_hash_map<index_t> m_expected_boundary;
             // Boundary triangles: all, those inside a region, and those per source and
             // side (+1: oriented as the source).
-            std::unordered_set<triple, triple_hash> m_seen;
+            support::face_hash_set m_seen;
             std::vector<triple> m_inner_listed;
             std::map<std::pair<index_t, int>, std::vector<triple>> m_groups;
             // The input triangles of each group, at its first one.
@@ -356,20 +364,25 @@ namespace tetramesh
             for ( std::size_t t = 0; t < m_members.size(); ++t )
                 m_members[ m_facet_of[ t ] ].push_back( static_cast<index_t>( t ) );
             std::vector<char> covered( m_nf, 0 );
-            for ( std::size_t b = 0; b < m_mesh.boundary_triangles.size() / 3; ++b )
+            const std::size_t count = m_mesh.boundary_triangles.size() / 3;
+            std::vector<source_match> matches( count );
+            support::parallel_for( count, grain, m_threads,
+                                   [ & ]( std::size_t begin, std::size_t end )
+                                   {
+                                       for ( std::size_t b = begin; b < end; ++b ) matches[ b ] = match_source( b );
+                                   } );
+            for ( std::size_t b = 0; b < count; ++b )
             {
-                const triple f{ m_mesh.boundary_triangles[ 3 * b ], m_mesh.boundary_triangles[ 3 * b + 1 ],
-                                m_mesh.boundary_triangles[ 3 * b + 2 ] };
-                int side = 0;
+                const triple f = boundary_triangle( b );
                 const char* issue = match_boundary_face( b, f );
-                if ( issue == nullptr ) issue = match_source( b, f, side );
+                if ( issue == nullptr ) issue = matches[ b ].issue;
                 if ( issue != nullptr )
                 {
                     m_rep.add( mesh_issue_kind::wrong_boundary_triangle, static_cast<index_t>( b ), issue );
                     continue;
                 }
                 const index_t src = m_mesh.boundary_triangle_sources[ b ];
-                m_groups[ { src, side } ].push_back( f );
+                m_groups[ { src, matches[ b ].side } ].push_back( f );
                 if ( m_by_group )
                     for ( index_t t : m_members[ src ] ) covered[ t ] = 1;
                 else
@@ -377,7 +390,7 @@ namespace tetramesh
             }
             for ( const triple& k : m_inner_listed )
             {
-                if ( !m_seen.count( oriented_key( reversed( k ) ) ) )
+                if ( !m_seen.contains( oriented_key( reversed( k ) ) ) )
                 {
                     m_rep.add( mesh_issue_kind::wrong_boundary_triangle, invalid_index,
                                "a face inside a region is a boundary triangle from one side only" );
@@ -405,37 +418,49 @@ namespace tetramesh
                 ok = own != invalid_index && find_owner( k ) != invalid_index && ( own >> 2 ) == tet;
                 if ( ok ) m_inner_listed.push_back( k );
             }
-            if ( !ok || !m_seen.insert( k ).second ) return "not an outward boundary face of its tetrahedron";
+            if ( !ok || !m_seen.insert( k ) ) return "not an outward boundary face of its tetrahedron";
             return nullptr;
         }
 
-        // Sets the side it is on; returns what is wrong, or nullptr.
-        const char* mesh_checker::match_source( std::size_t b, const triple& f, int& side ) const
+        mesh_checker::source_match mesh_checker::match_source( std::size_t b ) const
         {
+            const triple f = boundary_triangle( b );
+            if ( f[ 0 ] >= m_nv || f[ 1 ] >= m_nv || f[ 2 ] >= m_nv ) return { "vertex out of range" };
             const point_store& s = *m_store;
             const index_t src = m_mesh.boundary_triangle_sources[ b ];
-            if ( src >= m_nf || ( m_by_group && m_facet_of[ src ] != src ) ) return "source triangle out of range";
+            if ( src >= m_nf || ( m_by_group && m_facet_of[ src ] != src ) ) return { "source triangle out of range" };
             const std::int32_t expected_id = m_input.surface_ids.empty() ? 0 : m_input.surface_ids[ src ];
             if ( m_mesh.boundary_triangle_surface_ids[ b ] != expected_id )
-                return "boundary id differs from the source's surface id";
+                return { "boundary id differs from the source's surface id" };
             const index_t* v = &m_input.triangles[ 3 * std::size_t{ src } ];
             for ( index_t x : f )
                 if ( geometry::orient3d( s, v[ 0 ], v[ 1 ], v[ 2 ], x ) != sign::zero )
-                    return "not in the plane of its source triangle";
+                    return { "not in the plane of its source triangle" };
             const int axis = geometry::projection_axis( s, v[ 0 ], v[ 1 ], v[ 2 ] );
-            if ( axis < 0 ) return "source triangle is degenerate";
+            if ( axis < 0 ) return { "source triangle is degenerate" };
             const int so = static_cast<int>( geometry::orient2d_dropped( s, v[ 0 ], v[ 1 ], v[ 2 ], axis ) );
             const int sf = static_cast<int>( geometry::orient2d_dropped( s, f[ 0 ], f[ 1 ], f[ 2 ], axis ) );
-            if ( sf == 0 ) return "degenerate";
-            side = sf * so;
-            return nullptr;
+            if ( sf == 0 ) return { "degenerate" };
+            return { nullptr, sf * so };
         }
 
         void mesh_checker::check_coverage()
         {
-            for ( const auto& [ key, tris ] : m_groups )
-                if ( !tiles( key.first, key.second, tris ) )
-                    m_rep.add( mesh_issue_kind::facet_not_covered, key.first,
+            const std::vector<std::pair<std::pair<index_t, int>, std::vector<triple>>> groups( m_groups.begin(),
+                                                                                               m_groups.end() );
+            std::vector<char> covered( groups.size(), 0 );
+            support::parallel_for( groups.size(), 256, m_threads,
+                                   [ & ]( std::size_t begin, std::size_t end )
+                                   {
+                                       for ( std::size_t g = begin; g < end; ++g )
+                                       {
+                                           const auto& [ source, tris ] = groups[ g ];
+                                           covered[ g ] = tiles( source.first, source.second, tris );
+                                       }
+                                   } );
+            for ( std::size_t g = 0; g < groups.size(); ++g )
+                if ( !covered[ g ] )
+                    m_rep.add( mesh_issue_kind::facet_not_covered, groups[ g ].first.first,
                                "boundary triangles do not tile the input triangle" );
         }
 

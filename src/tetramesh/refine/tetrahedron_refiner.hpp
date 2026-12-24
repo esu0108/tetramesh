@@ -35,12 +35,14 @@ namespace tetramesh::refine
     private:
         // Refines the first of m_sequential, or else of the queue.
         [[nodiscard]] result<void> refine_next();
+        // Lists of candidates are in the order of their tetrahedra, each once.
+
         // Empties the queue. Each candidate for a round goes on to one of three places: a
         // round, m_sequential or m_held.
         [[nodiscard]] result<void> run_rounds();
 
-        // The held candidates and those of the queue, each once. flat: gets the tetrahedra
-        // without a finite circumcenter.
+        // The held candidates and those of the queue. flat: gets the tetrahedra without a
+        // finite circumcenter.
         [[nodiscard]] std::vector<candidate> take_candidates( std::vector<queued_tetrahedron>& flat );
         // Removes and returns the last ones in the order of the queue, for which there is no
         // point left.

@@ -21,6 +21,7 @@ namespace tetramesh::constrained
     struct facet_recovery_options
     {
         std::size_t max_expansions_per_facet = 256;
+        unsigned threads = 0; ///< 0: all hardware threads
         support::progress_scope progress;
     };
 

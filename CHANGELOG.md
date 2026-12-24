@@ -8,6 +8,7 @@ Version numbers have the form `major.minor.patch`. While the version is 0.x, a n
 
 **Changes**
 
+- **Faster**: more steps run in parallel, and refinement and optimization take less time. Depending on the shape and the number of threads, generating a mesh takes about 10 to 20 % less time. This does not change the meshes.
 - **Flat faces are merged by default**: `merge_coplanar_facets` is now `true` by default. Surfaces from CAD, for example, give well-shaped tetrahedra without any setting.
   - Migration: set `merge_coplanar_facets = false` to keep the input edges inside flat faces, or to use `boundary_triangle_sources` as numbers of input triangles. The surface ids (`boundary_triangle_surface_ids`) work as before.
 - **Merging tilted planes**: `merge_coplanar_facets` now also merges triangles that rounding moved slightly off their plane. So far, it mainly worked for faces parallel to the axes. Tilted thin plates and cylinders have almost no flat tetrahedra any more, and often need far fewer tetrahedra. The new option `coplanar_tolerance` sets the largest distance; `0` gives the behavior of 0.5.0.

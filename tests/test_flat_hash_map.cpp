@@ -94,5 +94,16 @@ namespace tetramesh
             m[ 5 ] = 1;
             EXPECT_EQ( m.at( 5 ), 1 );
         }
+
+        TEST( FlatHashSet, KeepsEachKeyOnce )
+        {
+            support::flat_hash_set<std::uint64_t, support::mix_hash> set;
+            EXPECT_FALSE( set.contains( 7 ) );
+            for ( std::uint64_t k = 0; k < 100; ++k ) EXPECT_TRUE( set.insert( k * k ) );
+            for ( std::uint64_t k = 0; k < 100; ++k ) EXPECT_FALSE( set.insert( k * k ) );
+            EXPECT_EQ( set.size(), 100u );
+            EXPECT_TRUE( set.contains( 81 ) );
+            EXPECT_FALSE( set.contains( 82 ) );
+        }
     } // namespace
 } // namespace tetramesh

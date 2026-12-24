@@ -3,6 +3,7 @@
 
 #include "tetramesh/geometry/point_store.hpp"
 #include "tetramesh/geometry/predicates.hpp"
+#include "tetramesh/support/parallel.hpp"
 
 #include <algorithm>
 #include <array>
@@ -225,13 +226,36 @@ namespace tetramesh::refine
 
     void constrained_editor::push_faces( index_t t )
     {
-        if ( t >= m_mesh.tr.slot_count() || !m_mesh.tr.alive( t ) || m_mesh.tr.is_ghost( t ) ) return;
-        m_flip_stack.push_back( { t, m_mesh.tr.tet( t ).v, all_faces } );
+        if ( is_live( t ) ) m_flip_stack.push_back( { t, m_mesh.tr.tet( t ).v, all_faces } );
     }
 
-    void constrained_editor::restore_delaunay( std::span<const index_t> seeds, created_callback on_created )
+    bool constrained_editor::violates_delaunay( index_t t, std::size_t i ) const
     {
-        for ( index_t t : seeds ) push_faces( t );
+        const delaunay::triangulation& tr = m_mesh.tr;
+        const tetrahedron_vertices& v = tr.tet( t ).v;
+        const index_t neighbor = tr.tet( t ).neighbor( i );
+        if ( tr.is_ghost( neighbor ) ) return false;
+        const auto [ a, b, c ] = support::inward_face( v, i );
+        if ( m_constraints.is_constraint( { a, b, c } ) ) return false;
+        const index_t e = other_vertex( tr.tet( neighbor ).v, a, b, c );
+        return geometry::insphere( tr.store(), v[ 0 ], v[ 1 ], v[ 2 ], v[ 3 ], e ) == sign::positive;
+    }
+
+    void constrained_editor::restore_delaunay( std::span<const index_t> seeds, created_callback on_created,
+                                               unsigned threads )
+    {
+        // Most faces need no flip. The others are checked again, as flips change them.
+        std::vector<std::uint8_t> faces( seeds.size(), 0 );
+        support::parallel_for( seeds.size(), 1024, threads,
+                               [ & ]( std::size_t begin, std::size_t end )
+                               {
+                                   for ( std::size_t k = begin; k < end; ++k )
+                                       for ( std::size_t i = 0; i < 4 && is_live( seeds[ k ] ); ++i )
+                                           if ( violates_delaunay( seeds[ k ], i ) )
+                                               faces[ k ] = static_cast<std::uint8_t>( faces[ k ] | 1u << i );
+                               } );
+        for ( std::size_t k = 0; k < seeds.size(); ++k )
+            if ( faces[ k ] != 0 ) m_flip_stack.push_back( { seeds[ k ], m_mesh.tr.tet( seeds[ k ] ).v, faces[ k ] } );
         flip_faces( on_created );
     }
 
@@ -265,14 +289,12 @@ namespace tetramesh::refine
     bool constrained_editor::flip( index_t t, std::size_t i, std::vector<index_t>& created )
     {
         const delaunay::triangulation& tr = m_mesh.tr;
+        if ( !violates_delaunay( t, i ) ) return false;
         const tetrahedron_vertices v = tr.tet( t ).v;
         const index_t neighbor = tr.tet( t ).neighbor( i );
-        if ( tr.is_ghost( neighbor ) ) return false;
         const triple face = support::inward_face( v, i );
-        if ( m_constraints.is_constraint( face ) ) return false;
         const auto [ a, b, c ] = face;
         const flip_face f{ t, neighbor, face, v[ i ], other_vertex( tr.tet( neighbor ).v, a, b, c ) };
-        if ( geometry::insphere( tr.store(), v[ 0 ], v[ 1 ], v[ 2 ], v[ 3 ], f.e ) != sign::positive ) return false;
         flip_result done = flip_2_3( f, created );
         const std::array<triple, 3> rotations{ { { a, b, c }, { b, c, a }, { c, a, b } } };
         for ( const auto& [ x, y, z ] : rotations )

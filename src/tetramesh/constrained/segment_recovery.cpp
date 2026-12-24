@@ -3,6 +3,7 @@
 #include "tetramesh/geometry/vec3.hpp"
 
 #include "tetramesh/geometry/point_store.hpp"
+#include "tetramesh/support/parallel.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -161,7 +162,7 @@ namespace tetramesh::constrained
                 : m_tr( tr ), m_store( tr.store() ), m_segments( segments ),
                   m_budget( options.max_steiner_points != 0 ? options.max_steiner_points
                                                             : 32 * segments.size() + 1024 ),
-                  m_progress( options.progress )
+                  m_threads( options.threads ), m_progress( options.progress )
             {
             }
 
@@ -179,8 +180,11 @@ namespace tetramesh::constrained
             const geometry::point_store& m_store;
             std::span<const segment> m_segments;
             std::size_t m_budget;
+            unsigned m_threads;
             support::progress_scope m_progress;
             segment_recovery_result m_out;
+            // Per chain: known to be recovered, and nothing at its vertices has changed since.
+            std::vector<char> m_recovered;
             std::vector<std::vector<std::uint32_t>> m_vertex_chains; ///< per vertex
             std::vector<char> m_acute;                               ///< per input vertex
             walk_scratch m_walk;
@@ -203,6 +207,7 @@ namespace tetramesh::constrained
                 m_queue.pop_front();
                 m_queued[ c ] = 0;
                 ++m_out.statistics.passes;
+                if ( m_recovered[ c ] ) continue;
                 const auto& vertices = m_out.chains[ c ].vertices;
                 std::size_t k = 0;
                 while ( k + 1 < vertices.size() && m_tr.has_edge( vertices[ k ], vertices[ k + 1 ] ) ) ++k;
@@ -231,8 +236,16 @@ namespace tetramesh::constrained
                 const point3d d = sub( m_store.approx( s.b ), m_store.approx( s.a ) );
                 directions[ s.a ].push_back( d );
                 directions[ s.b ].push_back( scale( d, -1.0 ) );
-                if ( !m_tr.has_edge( s.a, s.b ) ) ++m_out.statistics.initially_missing;
             }
+            m_recovered.assign( m_segments.size(), 0 );
+            support::parallel_for( m_segments.size(), 1024, m_threads,
+                                   [ & ]( std::size_t begin, std::size_t end )
+                                   {
+                                       for ( std::size_t i = begin; i < end; ++i )
+                                           m_recovered[ i ] = m_tr.has_edge( m_segments[ i ].a, m_segments[ i ].b );
+                                   } );
+            m_out.statistics.initially_missing =
+                static_cast<std::size_t>( std::count( m_recovered.begin(), m_recovered.end(), char{ 0 } ) );
             find_acute_vertices( directions );
             return {};
         }
@@ -340,7 +353,11 @@ namespace tetramesh::constrained
             ++st.steiner_points;
             st.max_subsegments_per_segment = std::max( st.max_subsegments_per_segment, ch.vertices.size() - 1 );
             for ( index_t u : m_tr.last_cavity_vertices() )
-                for ( std::uint32_t other : m_vertex_chains[ u ] ) enqueue( other );
+                for ( std::uint32_t other : m_vertex_chains[ u ] )
+                {
+                    m_recovered[ other ] = 0;
+                    enqueue( other );
+                }
             enqueue( c );
             return {};
         }

@@ -15,7 +15,6 @@
 #include <map>
 #include <numbers>
 #include <span>
-#include <unordered_map>
 #include <unordered_set>
 #include <utility>
 #include <vector>
@@ -201,36 +200,32 @@ namespace tetramesh::refine
                 for ( const index_t c : neighbors ) add_edge( a, length( m_input.edge( a, c ) ) );
         }
 
-        // The smallest wedge along each input segment.
-        std::map<std::uint64_t, double> meshed_wedges( const working_mesh& mesh, unsigned threads )
+        // The input segments with a narrow wedge somewhere along them (sorted edge keys).
+        std::vector<std::uint64_t> narrow_wedges( const working_mesh& mesh, unsigned threads )
         {
-            struct wedge
-            {
-                std::uint64_t edge;
-                std::uint64_t segment;
-                double angle;
-            };
-            std::vector<wedge> parts;
-            parts.reserve( mesh.edges.size() );
-            for ( const auto& [ k, segment ] : mesh.edges )
-                parts.push_back( { k, edge_key( segment[ 0 ], segment[ 1 ] ), 0 } );
-            support::parallel_for( parts.size(), 1024, threads,
-                                   [ & ]( std::size_t begin, std::size_t end )
-                                   {
-                                       for ( wedge& w : std::span( parts ).subspan( begin, end - begin ) )
-                                       {
-                                           const auto [ u, v ] = edge_vertices( w.edge );
-                                           w.angle = smallest_meshed_wedge( mesh, u, v );
-                                       }
-                                   } );
-            std::map<std::uint64_t, double> wedges;
-            for ( const wedge& w : parts )
-            {
-                if ( w.angle <= 0 ) continue;
-                const auto [ it, fresh ] = wedges.emplace( w.segment, w.angle );
-                if ( !fresh ) it->second = std::min( it->second, w.angle );
-            }
-            return wedges;
+            constexpr double narrow = protection_regions::acute_dihedral_deg;
+            std::vector<std::pair<std::uint64_t, input_segment>> edges;
+            edges.reserve( mesh.edges.size() );
+            for ( const auto& e : mesh.edges ) edges.push_back( e );
+            const auto parts = support::map_chunks<std::vector<std::uint64_t>>(
+                edges.size(), 1024, threads,
+                [ & ]( std::size_t begin, std::size_t end )
+                {
+                    std::vector<std::uint64_t> part;
+                    for ( const auto& [ edge, segment ] : std::span( edges ).subspan( begin, end - begin ) )
+                    {
+                        const auto [ u, v ] = edge_vertices( edge );
+                        const double angle = smallest_meshed_wedge( mesh, u, v );
+                        if ( angle > 0 && angle * 180.0 / std::numbers::pi < narrow )
+                            part.push_back( edge_key( segment[ 0 ], segment[ 1 ] ) );
+                    }
+                    return part;
+                } );
+            std::vector<std::uint64_t> segments;
+            for ( const auto& part : parts ) segments.insert( segments.end(), part.begin(), part.end() );
+            std::sort( segments.begin(), segments.end() );
+            segments.erase( std::unique( segments.begin(), segments.end() ), segments.end() );
+            return segments;
         }
     } // namespace
 
@@ -256,14 +251,13 @@ namespace tetramesh::refine
 
         // Ordered, because it gives the order of the output.
         std::map<std::uint64_t, double> radii = narrow_triangle_radii( input, mesh, size );
-        const std::unordered_map<std::uint64_t, double> widths = input.widths();
-        for ( const auto& [ key, angle ] : meshed_wedges( mesh, threads ) )
+        const std::vector<std::uint64_t> narrow = narrow_wedges( mesh, threads );
+        const std::vector<double> widths = input.widths( narrow );
+        for ( std::size_t k = 0; k < narrow.size(); ++k )
         {
-            if ( !( angle * 180.0 / std::numbers::pi < acute_dihedral_deg ) ) continue;
-            const auto width = widths.find( key );
-            if ( width == widths.end() || !( width->second > 0 ) ) continue;
-            double& radius = radii[ key ];
-            radius = std::max( radius, width->second );
+            if ( !( widths[ k ] > 0 ) ) continue;
+            double& radius = radii[ narrow[ k ] ];
+            radius = std::max( radius, widths[ k ] );
         }
         for ( const auto& [ key, radius ] : radii )
         {
@@ -274,5 +268,18 @@ namespace tetramesh::refine
         }
         out.m_regions = capsule_set( std::move( regions ) );
         return out;
+    }
+
+    void vertex_protection::look_up_all( unsigned threads )
+    {
+        const geometry::point_store& store = m_mesh->tr.store();
+        m_radii.assign( store.size(), unknown );
+        support::parallel_for( store.size(), 1024, threads,
+                               [ & ]( std::size_t begin, std::size_t end )
+                               {
+                                   for ( auto v = static_cast<index_t>( begin ); v < end; ++v )
+                                       if ( store.kind( v ) != geometry::point_kind::unused )
+                                           m_radii[ v ] = m_regions->largest_radius( m_mesh->position( v ) );
+                               } );
     }
 } // namespace tetramesh::refine

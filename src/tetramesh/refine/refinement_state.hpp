@@ -39,6 +39,7 @@ namespace tetramesh::refine
         input_facets facets;
         split_floor floor;
         protection_regions protection;
+        vertex_protection protected_vertices;
         segment_chains chains;
         bool size_only = false; ///< is_bad() looks only at the size
 
@@ -86,7 +87,7 @@ namespace tetramesh::refine
         [[nodiscard]] bool too_large( index_t t ) const;
         /// Whether t is above the size or the radius-edge bound.
         [[nodiscard]] bool is_bad( index_t t ) const;
-        [[nodiscard]] bool is_protected( index_t v ) const { return protection.contains( mesh.position( v ) ); }
+        [[nodiscard]] bool is_protected( index_t v ) const { return protected_vertices.radius( v ) > 0; }
         /// Whether t is bad only in shape, and lies near a small input angle.
         [[nodiscard]] bool left_to_protection_pass( index_t t, const vec& center ) const;
     };

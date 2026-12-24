@@ -15,13 +15,6 @@ namespace tetramesh::delaunay
 {
     using namespace triangulation_detail;
 
-    bool triangulation::is_ghost( index_t t ) const noexcept
-    {
-        const auto& v = m_tets[ t ].v;
-        return v[ 0 ] == infinite_vertex || v[ 1 ] == infinite_vertex || v[ 2 ] == infinite_vertex ||
-               v[ 3 ] == infinite_vertex;
-    }
-
     bool triangulation::in_conflict( index_t t, index_t p ) const
     {
         const tetrahedron& tt = m_tets[ t ];

@@ -28,7 +28,7 @@ namespace tetramesh::refine
                                         const refine_options& opt )
         : mesh( working ), options( opt ), field_triangles( triangles_and_segments( triangles, options.segments ) ),
           facets( mesh.tr.store(), triangles, options.triangle_facets, field ),
-          floor( mesh, options.size, options.feature_size_factor )
+          floor( mesh, options.size, options.feature_size_factor ), protected_vertices( mesh, protection )
     {
         if ( floor.has_local() || facets.grouped() ) field = feature_field( mesh.tr.store(), field_triangles );
     }
@@ -57,11 +57,13 @@ namespace tetramesh::refine
         options.progress.check();
         protection = protection_regions::build( mesh, triangles, options.triangle_facets, options.segments,
                                                 options.size, options.threads );
+        protected_vertices.look_up_all( options.threads );
     }
 
     std::vector<index_t> refinement_state::compact()
     {
         std::vector<index_t> new_id = mesh.compact();
+        protected_vertices = vertex_protection( mesh, protection );
         if ( floor.has_local() ) floor.rename_vertices( new_id );
         return new_id;
     }

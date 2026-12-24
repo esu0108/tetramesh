@@ -55,35 +55,34 @@ namespace tetramesh::optimize
             } );
     }
 
-    void smoother::rate_star()
+    void smoother::rate_star( index_t v )
     {
         m_rated.clear();
-        for ( index_t t : m_star ) m_rated.push_back( { m_measure.quality( m_mesh.tr.tet( t ).v ), t } );
+        for ( index_t t : m_star )
+        {
+            const tetrahedron_vertices& tet = m_mesh.tr.tet( t ).v;
+            const std::array<vec, 4> corners = m_mesh.corners( tet );
+            m_rated.push_back( { m_measure.quality( corners ), t, corners, support::place_of( tet, v ) } );
+        }
+        std::ranges::stable_sort( m_rated, {}, &star_member::quality );
         m_budget.reset();
     }
 
-    double smoother::star_quality( index_t v, const vec& p, double cutoff )
+    double smoother::star_quality( const vec& p, double cutoff )
     {
-        const auto moved = [ & ]( index_t t )
-        {
-            const auto& tv = m_mesh.tr.tet( t ).v;
-            auto c = m_mesh.corners( tv );
-            for ( std::size_t k = 0; k < 4; ++k )
-                if ( tv[ k ] == v ) c[ k ] = p;
-            return c;
-        };
         double worst = infinity;
-        for ( index_t t : m_star )
+        for ( star_member& s : m_rated )
         {
-            worst = std::min( worst, m_measure.quality( moved( t ), cutoff ) );
+            s.corners[ s.moving ] = p;
+            worst = std::min( worst, m_measure.quality( s.corners, cutoff ) );
             if ( worst <= cutoff ) return worst;
         }
         if ( !m_measure.has_limits() ) return worst;
         if ( !m_budget ) m_budget = m_measure.budget_of( m_star );
         limit_budget after;
-        for ( index_t t : m_star )
+        for ( const star_member& s : m_rated )
         {
-            after.add( m_measure.excess( moved( t ), m_mesh.region[ t ] ) );
+            after.add( m_measure.excess( s.corners, m_mesh.region[ s.t ] ) );
             if ( !after.within( *m_budget ) ) return -1;
         }
         return worst;
@@ -100,18 +99,12 @@ namespace tetramesh::optimize
                     sum = add( sum, m_mesh.position( x ) );
                     ++count;
                 }
-        const index_t worst = std::min_element( m_rated.begin(), m_rated.end(),
-                                                []( const rated_tetrahedron& a, const rated_tetrahedron& b )
-                                                {
-                                                    return a.quality < b.quality;
-                                                } )
-                                  ->t;
         std::vector<vec> targets{ scale( sum, 1.0 / static_cast<double>( count ) ) };
 
         // The apex of the regular tetrahedron on the face opposite v.
         std::array<vec, 3> f{};
         std::size_t k = 0;
-        for ( index_t x : m_mesh.tr.tet( worst ).v )
+        for ( index_t x : m_mesh.tr.tet( m_rated.front().t ).v )
             if ( x != v ) f[ k++ ] = m_mesh.position( x );
         const vec centroid = scale( add( add( f[ 0 ], f[ 1 ] ), f[ 2 ] ), 1.0 / 3.0 );
         const vec normal = cross( sub( f[ 1 ], f[ 0 ] ), sub( f[ 2 ], f[ 0 ] ) );
@@ -124,12 +117,6 @@ namespace tetramesh::optimize
             3.0;
         targets.push_back( add( centroid, scale( up, std::sqrt( 2.0 / 3.0 ) * edge ) ) );
         return targets;
-    }
-
-    void smoother::sort_worst_first()
-    {
-        std::sort( m_rated.begin(), m_rated.end() );
-        for ( std::size_t k = 0; k < m_rated.size(); ++k ) m_star[ k ] = m_rated[ k ].t;
     }
 
     bool smoother::star_is_positive() const
@@ -157,9 +144,8 @@ namespace tetramesh::optimize
     {
         if ( !interior_star( v ) ) return false;
         const vec from = m_mesh.position( v );
-        rate_star();
+        rate_star( v );
         const std::vector<vec> targets = smoothing_targets( v );
-        sort_worst_first();
         const double before = m_rated.front().quality;
         vec best = from;
         double best_quality = before;
@@ -167,7 +153,7 @@ namespace tetramesh::optimize
             for ( const double step : steps )
             {
                 const vec p = add( from, scale( sub( target, from ), step ) );
-                const double q = star_quality( v, p, best_quality );
+                const double q = star_quality( p, best_quality );
                 if ( q > best_quality )
                 {
                     best_quality = q;
@@ -280,9 +266,8 @@ namespace tetramesh::optimize
         if ( !boundary_star( v ) ) return false;
         const std::optional<boundary_chart> chart = chart_of( v );
         if ( !chart ) return false;
-        rate_star();
+        rate_star( v );
         const std::vector<vec> targets = smoothing_targets( v );
-        sort_worst_first();
         const double before = m_rated.front().quality;
         const triangle_parameters from = chart->now;
         triangle_parameters best = from;
@@ -294,7 +279,7 @@ namespace tetramesh::optimize
             {
                 triangle_parameters p{ from.t + step * ( to.t - from.t ), from.s + step * ( to.s - from.s ) };
                 if ( !chart->make_valid( p ) || ( p.t == from.t && p.s == from.s ) ) continue;
-                const double q = star_quality( v, chart->plane.position( p ), best_quality );
+                const double q = star_quality( chart->plane.position( p ), best_quality );
                 if ( q > best_quality )
                 {
                     best_quality = q;

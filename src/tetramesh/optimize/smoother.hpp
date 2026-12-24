@@ -23,6 +23,13 @@ namespace tetramesh::optimize
 
     private:
         struct boundary_chart;
+        struct star_member
+        {
+            double quality; ///< before the move
+            index_t t;
+            std::array<vec, 4> corners; ///< with the vertex where star_quality() put it
+            std::size_t moving;         ///< the corner at that vertex
+        };
 
         bool movable( index_t v ) const;
         bool smooth_vertex( index_t v );
@@ -36,13 +43,11 @@ namespace tetramesh::optimize
         // The centroid of the neighbors, and the apex that makes the worst tetrahedron
         // regular.
         std::vector<vec> smoothing_targets( index_t v ) const;
-        // Fills m_rated.
-        void rate_star();
-        // Orders m_rated and m_star so that star_quality() can stop early.
-        void sort_worst_first();
+        // Fills m_rated, the worst first, so that star_quality() can stop early.
+        void rate_star( index_t v );
         // Worst quality with v at p; -1 if the limits do not allow it. Exact only above
         // the cutoff.
-        double star_quality( index_t v, const vec& p, double cutoff );
+        double star_quality( const vec& p, double cutoff );
         // Whether all tetrahedra of the star are positive in exact arithmetic.
         bool star_is_positive() const;
 
@@ -53,8 +58,8 @@ namespace tetramesh::optimize
         // The tetrahedra around the vertex being smoothed: in the mesh, and outside it. The
         // latter must stay valid too.
         std::vector<index_t> m_star, m_unmeshed;
-        std::vector<rated_tetrahedron> m_rated; ///< the qualities of m_star
-        std::optional<limit_budget> m_budget;   ///< of m_star, once needed
+        std::vector<star_member> m_rated;     ///< m_star with its qualities
+        std::optional<limit_budget> m_budget; ///< of m_star, once needed
         std::vector<index_t> m_around;
     };
 } // namespace tetramesh::optimize

@@ -78,6 +78,15 @@ namespace tetramesh::optimize
         return worst;
     }
 
+    bool quality_measure::all_better( std::span<const tetrahedron_vertices> tets, double limit ) const
+    {
+        return std::all_of( tets.begin(), tets.end(),
+                            [ & ]( const tetrahedron_vertices& v )
+                            {
+                                return quality( v, limit ) > limit;
+                            } );
+    }
+
     limit_excess quality_measure::excess( const std::array<vec, 4>& corners, std::int32_t region ) const
     {
         if ( !has_limits() ) return {};

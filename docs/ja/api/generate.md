@@ -117,6 +117,7 @@ result<generate_result> generate( const surface_mesh_view& surface, const genera
 | `refinement` | `refinement_statistics` | 細分化 |
 | `optimization` | `optimization_statistics` | 最適化 |
 | `timings` | `generate_timings` | 段階ごとの時間 |
+| `exact_fallback` | `bool` | `coplanar_tolerance` の範囲でまとめると正しいメッシュを作れず、厳密に同じ平面にある三角形だけをまとめて作り直した。丸めでわずかにずれた平らな面に、つぶれた四面体が残ることがある |
 
 ### `recovery_statistics`
 

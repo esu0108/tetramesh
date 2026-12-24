@@ -217,6 +217,10 @@ namespace tetramesh
         refinement_statistics refinement;
         optimization_statistics optimization;
         generate_timings timings;
+        /// The merging within coplanar_tolerance gave no valid mesh, and the mesh was made
+        /// again with only exactly coplanar triangles merged. Flat faces that rounding tilted
+        /// may then have flat tetrahedra.
+        bool exact_fallback = false;
     };
 
     /// What the refinement left behind, for report_unmet() and visualization. Empty

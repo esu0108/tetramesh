@@ -19,7 +19,7 @@ CMake 3.25 以上と C++20 コンパイラ（GCC 11 以上、Clang 14 以上、M
 include(FetchContent)
 FetchContent_Declare(tetramesh
     GIT_REPOSITORY https://github.com/esu0108/tetramesh.git
-    GIT_TAG        v0.5.0)
+    GIT_TAG        v0.6.0)
 FetchContent_MakeAvailable(tetramesh)
 target_link_libraries(my_app PRIVATE tetramesh::tetramesh)
 ```
@@ -241,6 +241,8 @@ if ( !result && result.error().code == tetramesh::error_code::cancelled ) return
 
 - **自己交差のある入力**は、そのままでは扱わない。先に `repair_surface()` で直す。すべてを直せる保証はないので、残った問題を `remaining` で確認する。頂点の位置の乱れが大きく、多数の三角形が交差する表面では、修復に時間がかかる。
 - **小さな入力角**：鋭い角、小さい角度で接する 2 つの面、細長い三角形の近くでは、形の目標を満たさない四面体が残る。薄い層や、ほぼ直角の辺が密集した形状では、点の上限に達することがある。`max_radius_edge_ratio` を 2 より少し大きく（2.05 など）すると収まることがある。
+- **傾いた平らな面のまとめ**：まれに、わずかなずれを許すと正しいメッシュを作れず、厳密に平らな面だけをまとめて作り直す。この場合、`statistics.exact_fallback` が `true` になり、つぶれた四面体が多く残ることがある。
+- **ごく小さい段差**：全体の大きさに比べてごく小さい段差が長く続く形状では、四面体が増え、つぶれた四面体も残る。
 - **表面の頂点だけでできた四面体**は、最適化してもつぶれたまま残ることがある。
 - **丸め**：追加した表面の点の座標は double に丸めたもの。丸めで反転した四面体は修復するが、すべて修復できる保証はない。残った数は `statistics.rounding.inverted_after` に入る。
 - **面の復元の失敗**：入力の面を復元できず、`boundary_recovery_failure` を返す可能性がある（テストに使った入力では発生していない）。

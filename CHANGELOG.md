@@ -4,7 +4,9 @@
 
 Version numbers have the form `major.minor.patch`. While the version is 0.x, a new minor version may change the public API. In that case, this file describes how to migrate.
 
-## Unreleased
+## 0.6.0 (2026-12-24)
+
+Flat faces, tilted ones included, are now merged by default, so that the default options give well-shaped tetrahedra. Generating a mesh is also faster. The new default of `merge_coplanar_facets` may require a migration.
 
 **Changes**
 
@@ -12,7 +14,11 @@ Version numbers have the form `major.minor.patch`. While the version is 0.x, a n
 - **Flat faces are merged by default**: `merge_coplanar_facets` is now `true` by default. Surfaces from CAD, for example, give well-shaped tetrahedra without any setting.
   - Migration: set `merge_coplanar_facets = false` to keep the input edges inside flat faces, or to use `boundary_triangle_sources` as numbers of input triangles. The surface ids (`boundary_triangle_surface_ids`) work as before.
 - **Merging tilted planes**: `merge_coplanar_facets` now also merges triangles that rounding moved slightly off their plane. So far, it mainly worked for faces parallel to the axes. Tilted thin plates and cylinders have almost no flat tetrahedra any more, and often need far fewer tetrahedra. The new option `coplanar_tolerance` sets the largest distance; `0` gives the behavior of 0.5.0.
-- `tet_mesh` has a new member `coplanar_tolerance`.
+
+**New**
+
+- `generate_options::coplanar_tolerance` and `tet_mesh::coplanar_tolerance`: the distance allowed when tilted planes are merged (see above).
+- `generate_statistics::exact_fallback`: whether merging within that distance gave no valid mesh, so that the mesh was made again with only exactly flat faces merged.
 
 **Fixes**
 

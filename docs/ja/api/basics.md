@@ -125,6 +125,6 @@ using progress_callback = std::function<bool( const progress& )>;
 | 名前 | 意味 |
 |---|---|
 | `TETRAMESH_VERSION_MAJOR`、`TETRAMESH_VERSION_MINOR`、`TETRAMESH_VERSION_PATCH` | ヘッダのバージョン（整数のマクロ） |
-| `TETRAMESH_VERSION_STRING` | ヘッダのバージョン（`"0.5.0"` 形式の文字列） |
+| `TETRAMESH_VERSION_STRING` | ヘッダのバージョン（`"0.6.0"` 形式の文字列） |
 | `version_info version()` | ライブラリのバージョン。メンバーは `major`、`minor`、`patch` |
 | `std::string_view version_string()` | ライブラリのバージョンの文字列 |

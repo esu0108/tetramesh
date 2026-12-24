@@ -117,6 +117,7 @@ Improves tetrahedra with small dihedral angles by reconnecting them and moving p
 | `refinement` | `refinement_statistics` | Refinement |
 | `optimization` | `optimization_statistics` | Optimization |
 | `timings` | `generate_timings` | Time of each stage |
+| `exact_fallback` | `bool` | Merging within `coplanar_tolerance` gave no valid mesh, so the mesh was made again with only exactly coplanar triangles merged. Flat faces that rounding moved slightly may then have flat tetrahedra |
 
 ### `recovery_statistics`
 

@@ -474,7 +474,9 @@ namespace tetramesh
                                                   r.error().code == error_code::out_of_memory );
                 if ( r || other_reason ) return r;
             }
-            return generation( run, geometry::point_store( geometry::to_points( surface.coordinates ) ) ).run();
+            auto r = generation( run, geometry::point_store( geometry::to_points( surface.coordinates ) ) ).run();
+            if ( r ) r->statistics.exact_fallback = points.has_planes();
+            return r;
         }
     } // namespace
 

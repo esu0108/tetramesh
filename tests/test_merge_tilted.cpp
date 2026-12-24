@@ -107,6 +107,26 @@ namespace tetramesh
             EXPECT_TRUE( validate_mesh( r->mesh, m.view() ).is_valid() );
         }
 
+        TEST( MergeTilted, FallbackIsReported )
+        {
+            const auto m = tilted( test::stacked_slabs_mesh( 0, 2 ) );
+            generate_options o;
+            const auto merged = generate( m.view(), o );
+            ASSERT_TRUE( merged ) << merged.error().message;
+            EXPECT_FALSE( merged->statistics.exact_fallback );
+            EXPECT_GT( merged->mesh.coplanar_tolerance, 0 );
+            o.coplanar_tolerance = 1e-3; // far too large for this shape
+            const auto fallback = generate( m.view(), o );
+            ASSERT_TRUE( fallback ) << fallback.error().message;
+            EXPECT_TRUE( fallback->statistics.exact_fallback );
+            EXPECT_EQ( fallback->mesh.coplanar_tolerance, 0 );
+            // Exact from the start.
+            o.coplanar_tolerance = 0;
+            const auto exact = generate( m.view(), o );
+            ASSERT_TRUE( exact ) << exact.error().message;
+            EXPECT_FALSE( exact->statistics.exact_fallback );
+        }
+
         TEST( MergeTilted, InvalidTolerancesAreRejected )
         {
             const auto m = test::box_mesh();

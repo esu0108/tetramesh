@@ -7,6 +7,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <numeric>
 #include <utility>
 #include <vector>
@@ -29,17 +30,26 @@ namespace tetramesh::surface
             point3d normal; // unit length
         };
 
+        struct found_planes
+        {
+            std::vector<std::vector<index_t>> vertices; // of each plane with several triangles
+            double deviation = 0;                       // the largest distance of one from its plane
+            // The smallest bend between neighbors that are not in one plane, as the distance of a
+            // corner of one from the plane of the other.
+            double smallest_bend = std::numeric_limits<double>::infinity();
+        };
+
         class plane_finder
         {
         public:
-            plane_finder( const geometry::point_store& store, std::span<const index_t> triangles, double tolerance )
-                : m_store( store ), m_triangles( triangles ), m_tolerance( tolerance ),
-                  m_done( triangles.size() / 3, 0 )
+            plane_finder( const geometry::point_store& store, std::span<const index_t> triangles,
+                          double merge_tolerance )
+                : m_store( store ), m_triangles( triangles ), m_merge_tolerance( merge_tolerance )
             {
+                prepare();
             }
 
-            // The vertices of each plane.
-            std::vector<std::vector<index_t>> run();
+            found_planes run();
 
         private:
             void prepare();
@@ -47,24 +57,30 @@ namespace tetramesh::surface
             {
                 return support::edge_key( m_triangles[ e ], m_triangles[ e % 3 == 2 ? e - 2 : e + 1 ] );
             }
-            // The connected triangles in the plane, from the seed; those of other planes are
-            // left out.
+            // The largest triangles first: their normals are the most accurate.
+            [[nodiscard]] std::vector<index_t> by_area() const;
+            // The connected triangles in one plane, from the seed; those that have a plane already
+            // are left out.
+            std::vector<index_t> find_group( index_t seed, const point3d& normal );
             std::vector<index_t> grow( index_t seed, const plane& p );
-            [[nodiscard]] bool lies_in( index_t t, const plane& p ) const;
             // The average plane of the triangles.
             [[nodiscard]] plane fit( const std::vector<index_t>& members ) const;
+            // Of the farthest corner of the triangle.
+            [[nodiscard]] double distance( index_t t, const plane& p ) const;
             [[nodiscard]] std::vector<index_t> vertices_of( const std::vector<index_t>& members ) const;
+            [[nodiscard]] double smallest_bend() const;
 
             const geometry::point_store& m_store;
             std::span<const index_t> m_triangles;
-            double m_tolerance;
+            double m_merge_tolerance;
             std::vector<point3d> m_areas; // normals as long as twice the area
             // The edges of the triangles, 3 each. The first one of each edge, and the next one of
             // the same edge (invalid_index: none), in the order of the triangles.
             support::edge_hash_map<index_t> m_first_at_edge;
             std::vector<index_t> m_next_at_edge;
-            std::vector<char> m_done;
-            std::vector<index_t> m_seen; // per triangle: the last call of grow() that saw it
+            std::vector<plane> m_planes;
+            std::vector<index_t> m_plane_of; // per triangle; invalid_index: none yet
+            std::vector<index_t> m_seen;     // per triangle: the last call of grow() that saw it
             index_t m_call = 0;
         };
 
@@ -72,6 +88,7 @@ namespace tetramesh::surface
         {
             const std::size_t n = m_triangles.size() / 3;
             m_seen.assign( n, 0 );
+            m_plane_of.assign( n, invalid_index );
             m_areas.reserve( n );
             m_first_at_edge.reserve( 2 * n );
             for ( std::size_t t = 0; t < n; ++t )
@@ -90,15 +107,12 @@ namespace tetramesh::surface
             }
         }
 
-        bool plane_finder::lies_in( index_t t, const plane& p ) const
+        double plane_finder::distance( index_t t, const plane& p ) const
         {
-            if ( !( dot( m_areas[ t ], p.normal ) > 0 ) ) return false; // folded back
-            for ( std::size_t k = 0; k < 3; ++k )
-            {
-                const point3d& x = m_store.approx( m_triangles[ 3 * std::size_t{ t } + k ] );
-                if ( !( std::abs( dot( sub( x, p.origin ), p.normal ) ) <= m_tolerance ) ) return false;
-            }
-            return true;
+            double farthest = 0;
+            for ( const index_t v : m_triangles.subspan( 3 * std::size_t{ t }, 3 ) )
+                farthest = std::max( farthest, std::abs( dot( sub( m_store.approx( v ), p.origin ), p.normal ) ) );
+            return farthest;
         }
 
         std::vector<index_t> plane_finder::grow( index_t seed, const plane& p )
@@ -113,9 +127,10 @@ namespace tetramesh::surface
                     for ( ; e != invalid_index; e = m_next_at_edge[ e ] )
                     {
                         const index_t t = e / 3;
-                        if ( m_seen[ t ] == m_call || m_done[ t ] ) continue;
+                        if ( m_seen[ t ] == m_call || m_plane_of[ t ] != invalid_index ) continue;
                         m_seen[ t ] = m_call;
-                        if ( lies_in( t, p ) ) members.push_back( t );
+                        const bool folded_back = !( dot( m_areas[ t ], p.normal ) > 0 );
+                        if ( !folded_back && distance( t, p ) <= m_merge_tolerance ) members.push_back( t );
                     }
                 }
             return members;
@@ -146,36 +161,78 @@ namespace tetramesh::surface
             return vertices;
         }
 
-        std::vector<std::vector<index_t>> plane_finder::run()
+        std::vector<index_t> plane_finder::by_area() const
         {
-            prepare();
-            // The normals of large triangles are the most accurate.
-            std::vector<index_t> order( m_done.size() );
+            std::vector<index_t> order( m_areas.size() );
             std::iota( order.begin(), order.end(), index_t{ 0 } );
             std::stable_sort( order.begin(), order.end(),
                               [ & ]( index_t a, index_t b )
                               {
                                   return dot( m_areas[ a ], m_areas[ a ] ) > dot( m_areas[ b ], m_areas[ b ] );
                               } );
-            std::vector<std::vector<index_t>> planes;
-            for ( const index_t seed : order )
+            return order;
+        }
+
+        std::vector<index_t> plane_finder::find_group( index_t seed, const point3d& normal )
+        {
+            const point3d& corner = m_store.approx( m_triangles[ 3 * std::size_t{ seed } ] );
+            std::vector<index_t> members = grow( seed, { corner, normal } );
+            // The plane of one triangle is inaccurate far away from it.
+            for ( bool larger = members.size() > 1; larger; )
             {
-                if ( m_done[ seed ] ) continue;
+                std::vector<index_t> next = grow( seed, fit( members ) );
+                larger = next.size() > members.size();
+                if ( larger ) members = std::move( next );
+            }
+            return members;
+        }
+
+        found_planes plane_finder::run()
+        {
+            found_planes found;
+            for ( const index_t seed : by_area() )
+            {
+                if ( m_plane_of[ seed ] != invalid_index ) continue;
                 const auto normal = geometry::unit_vector( m_areas[ seed ] );
                 if ( !normal ) continue;
-                std::vector<index_t> members =
-                    grow( seed, { m_store.approx( m_triangles[ 3 * std::size_t{ seed } ] ), *normal } );
-                // The plane of one triangle is inaccurate far away from it.
-                for ( bool larger = members.size() > 1; larger; )
-                {
-                    std::vector<index_t> next = grow( seed, fit( members ) );
-                    larger = next.size() > members.size();
-                    if ( larger ) members = std::move( next );
-                }
-                for ( const index_t t : members ) m_done[ t ] = 1;
-                if ( members.size() > 1 ) planes.push_back( vertices_of( members ) );
+                const std::vector<index_t> members = find_group( seed, *normal );
+                for ( const index_t t : members ) m_plane_of[ t ] = static_cast<index_t>( m_planes.size() );
+                m_planes.push_back( fit( members ) );
+                if ( members.size() < 2 ) continue;
+                found.vertices.push_back( vertices_of( members ) );
+                for ( const index_t t : members )
+                    found.deviation = std::max( found.deviation, distance( t, m_planes.back() ) );
             }
-            return planes;
+            found.smallest_bend = smallest_bend();
+            return found;
+        }
+
+        double plane_finder::smallest_bend() const
+        {
+            double smallest = std::numeric_limits<double>::infinity();
+            for ( std::size_t e = 0; e < m_triangles.size(); ++e )
+                for ( index_t f = m_next_at_edge[ e ]; f != invalid_index; f = m_next_at_edge[ f ] )
+                {
+                    const auto t = static_cast<index_t>( e / 3 );
+                    const index_t u = f / 3;
+                    if ( m_plane_of[ t ] == m_plane_of[ u ] || m_plane_of[ t ] == invalid_index ||
+                         m_plane_of[ u ] == invalid_index )
+                        continue;
+                    const plane &p = m_planes[ m_plane_of[ t ] ], &q = m_planes[ m_plane_of[ u ] ];
+                    if ( !( dot( p.normal, q.normal ) > 0 ) ) continue; // folded back
+                    smallest = std::min( smallest, std::max( distance( u, p ), distance( t, q ) ) );
+                }
+            return smallest;
+        }
+
+        // The largest absolute coordinate of the points in the planes.
+        double largest_coordinate( const geometry::point_store& store, const std::vector<std::vector<index_t>>& planes )
+        {
+            double largest = 0;
+            for ( const std::vector<index_t>& points : planes )
+                for ( const index_t v : points )
+                    for ( const double x : store.approx( v ) ) largest = std::max( largest, std::abs( x ) );
+            return largest;
         }
 
         // points: at least three that are not collinear.
@@ -193,26 +250,39 @@ namespace tetramesh::surface
                                     return geometry::orient3d( store, a, b, *c, x ) == geometry::sign::zero;
                                 } );
         }
+
+        // Usually the merge tolerance. Neighbors with a bend slightly above it are separate faces,
+        // and small parts of them must not count as coplanar: then a fraction of the bend.
+        double sign_tolerance( const found_planes& found, double merge_tolerance, double largest_coordinate )
+        {
+            constexpr double smallest_part = 1e-3; // relative to the triangles
+            // Added points are rounded, too.
+            const double rounding = 4 * std::numeric_limits<double>::epsilon() * largest_coordinate;
+            const double below_bend = smallest_part * found.smallest_bend;
+            return std::min( merge_tolerance, std::max( { below_bend, found.deviation, rounding } ) );
+        }
     } // namespace
 
-    std::shared_ptr<const geometry::common_planes> find_planes( const geometry::point_store& store,
-                                                                std::span<const index_t> triangles, double tolerance )
+    std::shared_ptr<const geometry::common_planes>
+    find_planes( const geometry::point_store& store, std::span<const index_t> triangles, double merge_tolerance )
     {
-        const std::vector<std::vector<index_t>> planes = plane_finder( store, triangles, tolerance ).run();
-        const bool exact = std::all_of( planes.begin(), planes.end(),
+        const found_planes found = plane_finder( store, triangles, merge_tolerance ).run();
+        const bool exact = std::all_of( found.vertices.begin(), found.vertices.end(),
                                         [ & ]( const std::vector<index_t>& points )
                                         {
                                             return exactly_coplanar( store, points );
                                         } );
         if ( exact ) return nullptr;
-        return std::make_shared<const geometry::common_planes>( store.input_count(), planes, tolerance );
+        return std::make_shared<const geometry::common_planes>(
+            store.input_count(), found.vertices,
+            sign_tolerance( found, merge_tolerance, largest_coordinate( store, found.vertices ) ) );
     }
 
-    geometry::point_store points_with_planes( const surface_mesh_view& input, double tolerance )
+    geometry::point_store points_with_planes( const surface_mesh_view& input, double merge_tolerance )
     {
         const std::vector<point3d> points = geometry::to_points( input.coordinates );
         geometry::point_store exact( points );
-        if ( !( tolerance > 0 ) ) return exact;
-        return geometry::point_store( points, find_planes( exact, input.triangles, tolerance ) );
+        if ( !( merge_tolerance > 0 ) ) return exact;
+        return geometry::point_store( points, find_planes( exact, input.triangles, merge_tolerance ) );
     }
 } // namespace tetramesh::surface

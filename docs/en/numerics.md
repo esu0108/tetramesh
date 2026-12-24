@@ -4,7 +4,7 @@
 
 tetramesh evaluates all geometric predicates exactly, such as on which side of a face a point lies or whether it is inside a circumsphere. This page gives the assumptions behind them, and derives when floating-point arithmetic alone is enough.
 
-The only exception is `merge_coplanar_facets` with triangles that are slightly off a common plane. A sign then counts as 0 if moving each point by `coplanar_tolerance` can change it. This is estimated by the tolerance times the sum of the lengths of the gradients of the determinant with respect to the points. If such signs contradict each other, the mesh is made again with exact predicates only.
+The only exception is `merge_coplanar_facets` with triangles that are slightly off a common plane. A sign then counts as 0 if moving each point by δ can change it. δ is `coplanar_tolerance`. If neighboring faces have a bend that is only slightly larger, δ is reduced to 1/1000 of that bend, though not below the actual distances of the merged vertices from their planes and the size of the rounding errors. Otherwise, small parts of such faces would count as coplanar. Whether a sign can change is estimated by δ times the sum of the lengths of the gradients of the determinant with respect to the points. If such signs contradict each other, the mesh is made again with exact predicates only.
 
 ## 1. How predicates are evaluated
 
@@ -77,7 +77,7 @@ If other parts of the program are built with `-ffast-math`, GCC and some other c
 
 ## 6. Rough bounds for predicates with a tolerance
 
-Predicates that use `coplanar_tolerance` count as 0 if |determinant| ≤ δ G, where δ is the tolerance and G is the sum of the lengths of the gradients with respect to the points. Computing G takes time, so an upper bound Ḡ ≥ G that is easy to compute is tried first. If |determinant| > δ Ḡ, the predicate is not 0, and G is not needed.
+With merged planes, a predicate counts as 0 if |determinant| ≤ δ G, where G is the sum of the lengths of the gradients with respect to the points. Computing G takes time, so an upper bound Ḡ ≥ G that is easy to compute is tried first. If |determinant| > δ Ḡ, the predicate is not 0, and G is not needed.
 
 Take one of the points as the origin, and let M be the largest absolute coordinate of the others. Then |x| ≤ √3 M, and so |x × y| ≤ 3 M². The gradient with respect to the origin is the negative sum of the other gradients, so it is not longer than their lengths together.
 

@@ -146,6 +146,19 @@ namespace tetramesh
             }
         }
 
+        // The faces of the lowest slab are bent by 20 times the tolerance.
+        TEST( MergeTilted, AlmostFlatFacesDoNotMultiplyTheTetrahedra )
+        {
+            const auto m = test::stacked_slabs_mesh( 10, 4 );
+            generate_options o = merging();
+            o.refinement.size.global_size = 0.15;
+            const auto merged = generate( m.view(), o );
+            ASSERT_TRUE( merged ) << merged.error().message;
+            EXPECT_FALSE( merged->statistics.exact_fallback );
+            EXPECT_FALSE( merged->statistics.refinement.budget_exhausted );
+            EXPECT_LT( merged->statistics.tetrahedra, 30000u );
+        }
+
         TEST( MergeTilted, FallbackIsReported )
         {
             const auto m = tilted( test::stacked_slabs_mesh( 0, 2 ) );

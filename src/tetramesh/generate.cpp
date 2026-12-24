@@ -161,7 +161,8 @@ namespace tetramesh
             const generate_options& options;
             support::run_monitor monitor;
             support::stopwatch watch{};
-            double input_validation = 0; // seconds
+            double input_validation = 0;  // seconds
+            double coplanar_distance = 0; // the tolerance as a distance; 0 for exact signs
         };
 
         result<void> validate_input( run_context& run )
@@ -187,7 +188,8 @@ namespace tetramesh
             // points: the input vertices.
             generation( run_context& run, const geometry::point_store& points )
                 : m_surface( run.surface ), m_options( run.options ), m_monitor( run.monitor ), m_watch( run.watch ),
-                  m_input( points ), m_facets( points, run.surface, run.options.merge_coplanar_facets )
+                  m_coplanar_distance( run.coplanar_distance ), m_input( points ),
+                  m_facets( points, run.surface, run.options.merge_coplanar_facets )
             {
                 m_times.input_validation = run.input_validation;
             }
@@ -222,6 +224,7 @@ namespace tetramesh
             const generate_options& m_options;
             support::run_monitor& m_monitor;
             support::stopwatch& m_watch;
+            double m_coplanar_distance;
             generate_timings m_times;
 
             const geometry::point_store& m_input;
@@ -420,7 +423,7 @@ namespace tetramesh
                                              return is_edge_meshed( u, v );
                                          } );
             m_facets.store( out.mesh );
-            if ( m_input.has_planes() ) out.mesh.coplanar_tolerance = m_input.planes().tolerance();
+            if ( m_input.has_planes() ) out.mesh.coplanar_tolerance = m_coplanar_distance;
             out.statistics.recovery = m_recovered.recovery;
             for ( std::uint32_t c = 1; c < m_spaces.count; ++c )
                 out.statistics.hole_spaces += m_spaces.meshed[ c ] ? 0u : 1u;
@@ -468,8 +471,9 @@ namespace tetramesh
         {
             run_context run{ surface, options, { options.on_progress, stages( options ) } };
             if ( auto r = validate_input( run ); !r ) return r.error();
+            run.coplanar_distance = coplanar_distance( surface, options );
             const geometry::point_store points =
-                tetramesh::surface::points_with_planes( surface, coplanar_distance( surface, options ) );
+                tetramesh::surface::points_with_planes( surface, run.coplanar_distance );
             if ( points.has_planes() )
             {
                 auto r = generation( run, points ).run();

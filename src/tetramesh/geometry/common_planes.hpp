@@ -11,14 +11,14 @@ namespace tetramesh::geometry
 {
     /// Planes that input points are meant to lie in, although rounding moved them slightly.
     /// With them, the predicates of a point_store take a sign as 0 if moving the points by
-    /// the tolerance can change it.
+    /// the sign tolerance can change it.
     class common_planes
     {
     public:
         common_planes() = default;
         /// planes: the points of each plane.
-        common_planes( std::size_t point_count, std::span<const std::vector<index_t>> planes, double tolerance )
-            : m_begin( point_count + 1, 0 ), m_tolerance( tolerance )
+        common_planes( std::size_t point_count, std::span<const std::vector<index_t>> planes, double sign_tolerance )
+            : m_begin( point_count + 1, 0 ), m_sign_tolerance( sign_tolerance )
         {
             for ( const auto& points : planes )
                 for ( const index_t v : points ) ++m_begin[ std::size_t{ v } + 1 ];
@@ -29,8 +29,8 @@ namespace tetramesh::geometry
                 for ( const index_t v : planes[ p ] ) m_planes[ next[ v ]++ ] = static_cast<index_t>( p );
         }
 
-        /// Largest distance of a point from its planes.
-        [[nodiscard]] double tolerance() const noexcept { return m_tolerance; }
+        /// A distance. No point is farther from its planes, up to rounding.
+        [[nodiscard]] double sign_tolerance() const noexcept { return m_sign_tolerance; }
         /// Those of input point v, sorted.
         [[nodiscard]] std::span<const index_t> at( index_t v ) const noexcept
         {
@@ -45,6 +45,6 @@ namespace tetramesh::geometry
     private:
         std::vector<std::size_t> m_begin; // per point: where its planes begin in m_planes
         std::vector<index_t> m_planes;
-        double m_tolerance = 0;
+        double m_sign_tolerance = 0;
     };
 } // namespace tetramesh::geometry

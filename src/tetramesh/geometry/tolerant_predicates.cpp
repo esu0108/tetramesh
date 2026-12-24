@@ -132,7 +132,7 @@ namespace tetramesh::geometry
             const std::array<point3d, 3> x{ sub( s.approx( a ), origin ), sub( s.approx( b ), origin ),
                                             sub( s.approx( c ), origin ) };
             const double value = std::abs( volume( x ) );
-            const double tolerance = s.planes().tolerance();
+            const double tolerance = s.planes().sign_tolerance();
             // Points of one plane are not farther than this from each other's.
             const double in_plane = 4 * tolerance;
             if ( value > in_plane * max_volume_gradient( x ) ) return false;
@@ -148,7 +148,7 @@ namespace tetramesh::geometry
             const point3d& origin = s.approx( p );
             return circle( { sub( s.approx( a ), origin ), sub( s.approx( b ), origin ), sub( s.approx( c ), origin ) },
                            u, v )
-                .within( s.planes().tolerance() );
+                .within( s.planes().sign_tolerance() );
         }
 
         int widest_projection( const point_store& s, index_t a, index_t b, index_t c )
@@ -179,7 +179,7 @@ namespace tetramesh::geometry
             const std::array<point3d, 4> x{ sub( s.approx( a ), origin ), sub( s.approx( b ), origin ),
                                             sub( s.approx( c ), origin ), sub( s.approx( d ), origin ) };
             const double value = std::abs( sphere( x ) );
-            const double tolerance = s.planes().tolerance();
+            const double tolerance = s.planes().sign_tolerance();
             if ( value > tolerance * max_sphere_gradient( x ) ) return std::nullopt;
             if ( value <= tolerance * sphere_gradient( x ) ) return sign::zero;
             return std::nullopt;

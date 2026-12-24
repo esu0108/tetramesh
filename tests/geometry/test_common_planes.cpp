@@ -67,6 +67,25 @@ namespace tetramesh::geometry
             EXPECT_EQ( none, nullptr );
         }
 
+        TEST( CommonPlanes, SignToleranceIsSmallerNextToASlightBend )
+        {
+            // A triangle at the side 12 of the square, which ends `bend` above its plane.
+            const auto sign_tolerance_with = []( double bend )
+            {
+                std::vector<point3d> p = points;
+                p.push_back( { 2, 0.5, bend } );
+                std::vector<index_t> triangles = square;
+                triangles.insert( triangles.end(), { 1, 6, 2 } );
+                const auto planes = surface::find_planes( point_store( p ), triangles, 1e-12 );
+                return planes != nullptr ? planes->sign_tolerance() : 0;
+            };
+            EXPECT_EQ( sign_tolerance_with( 1 ), 1e-12 );
+            EXPECT_EQ( sign_tolerance_with( 0 ), 1e-12 ); // in the plane
+            const double slight = sign_tolerance_with( 2e-11 );
+            EXPECT_LT( slight, 1e-12 );
+            EXPECT_GE( slight, noise / 10 );
+        }
+
         TEST( CommonPlanes, AreNotNeededForExactlyFlatFaces )
         {
             std::vector<point3d> flat = points;

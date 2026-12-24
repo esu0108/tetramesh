@@ -24,7 +24,8 @@ namespace tetramesh
     struct refinement_options
     {
         bool enabled = false;
-        /// Largest circumradius / shortest edge of a tetrahedron (0: no limit).
+        /// Largest circumradius / shortest edge of a tetrahedron (0: no limit). The
+        /// optimization goes up to twice as far to remove flat tetrahedra.
         double max_radius_edge_ratio = 2.0;
         /// Tetrahedra whose longest edge exceeds the size at their centroid, or that of a
         /// ball, box or patch they meet, are split.

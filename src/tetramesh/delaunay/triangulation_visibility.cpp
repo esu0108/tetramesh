@@ -22,7 +22,8 @@ namespace tetramesh::delaunay
 
     void triangulation::make_star_shaped( index_t p, index_t start )
     {
-        for ( std::size_t changes = 0; fix_hidden_face( p ) || fix_enclosed_vertex( p ); ++changes )
+        m_removed.clear();
+        for ( std::size_t changes = 0; fix_hidden_face( p, start ) || fix_enclosed_vertex( p ); ++changes )
         {
             if ( changes == max_changes ) throw contradicting_signs();
             keep_connected_cavity( start );
@@ -44,7 +45,7 @@ namespace tetramesh::delaunay
         return true;
     }
 
-    bool triangulation::fix_hidden_face( index_t p )
+    bool triangulation::fix_hidden_face( index_t p, index_t start )
     {
         for ( const index_t c : m_cavity )
             for ( std::size_t i = 0; i < 4; ++i )
@@ -56,7 +57,12 @@ namespace tetramesh::delaunay
                 if ( support::place_of( v, infinite_vertex ) < 4 ||
                      geometry::orient3d( m_store, v[ 0 ], v[ 1 ], v[ 2 ], v[ 3 ] ) == sign::positive )
                     continue;
-                if ( is_ghost( c ) || contains( c, p ) )
+                // A ghost needs the tetrahedron below its hull face, because p is in the plane of the
+                // face. If that one was left out before, p is beside the face, and the ghost goes
+                // too: to take it back would never end.
+                const bool was_removed = std::ranges::find( m_removed, n ) != m_removed.end();
+                const bool must_stay = is_ghost( c ) ? c == start || !was_removed : contains( c, p );
+                if ( must_stay )
                 {
                     m_mark[ n ] = in_cavity();
                     m_cavity.push_back( n );
@@ -64,6 +70,7 @@ namespace tetramesh::delaunay
                 else
                 {
                     m_mark[ c ] = outside();
+                    m_removed.push_back( c );
                 }
                 return true;
             }
@@ -92,6 +99,7 @@ namespace tetramesh::delaunay
                              } );
             if ( all_there || is_ghost( c ) || contains( c, p ) ) continue;
             m_mark[ c ] = outside();
+            m_removed.push_back( c );
             return true;
         }
         return false;

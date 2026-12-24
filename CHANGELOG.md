@@ -10,6 +10,15 @@ Version numbers have the form `major.minor.patch`. While the version is 0.x, a n
 
 - **Improving a surface**: `improve_surface()` reduces the thin triangles of an input surface within a given tolerance. Used before generating a mesh, it greatly reduces the flat tetrahedra at thin triangles of curved surfaces. There are often fewer tetrahedra, and generating them is faster.
 
+**Changes**
+
+- **Optimization removes more flat tetrahedra**: to remove a tetrahedron with a dihedral angle below 10°, the ratio of circumradius to shortest edge around it may now exceed `max_radius_edge_ratio`, up to twice its value. Finely divided cylinders and curved surfaces with thin triangles have far fewer flat tetrahedra. In return, more tetrahedra are slightly above `max_radius_edge_ratio`. There are often fewer that are far above it.
+
+**Fixes**
+
+- **Needless second attempts at tilted flat faces**: with tilted flat faces, such as the caps of a cylinder, the mesh could be made again with only exactly flat faces merged, although merging was possible (`exact_fallback` was `true`). The many flat tetrahedra of these meshes are gone, and there are far fewer tetrahedra.
+- **Marking parts of tilted surfaces**: `imprint()` rounded the coordinates of the input, so tilted flat faces were no longer flat, and many flat tetrahedra remained. For some shapes, generating the mesh took so long that it did not seem to end. The coordinates of the input are no longer rounded. The parts of a triangle are no longer in exactly the same plane, except for faces parallel to the axes. This has no effect while `merge_coplanar_facets` is on (the default).
+
 ## 0.6.0 (2026-12-24)
 
 Flat faces, tilted ones included, are now merged by default, so that the default options give well-shaped tetrahedra. Generating a mesh is also faster. The new default of `merge_coplanar_facets` may require a migration.

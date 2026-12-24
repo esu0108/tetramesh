@@ -2,9 +2,9 @@
 // A surface whose triangles can be split and rearranged within the triangles of the input.
 //
 // Every new vertex is kept as a position in an input triangle or on an input edge, as a
-// multiple of 2^-25 of its sides. With the input coordinates rounded to 25 bits, its
-// coordinates are exact in double. So the parts of a triangle stay exactly coplanar, and
-// those on both sides of an edge fit together.
+// multiple of 2^-25 of its sides. So orientations within a triangle are exact, and the parts on
+// both sides of an edge fit together. The coordinates are rounded: the parts of a triangle that
+// is not parallel to an axis can be slightly off its plane.
 
 #include "tetramesh/geometry/point.hpp"
 
@@ -37,12 +37,13 @@ namespace tetramesh::surface
     public:
         using triangle = std::array<index_t, 3>;
 
+        /// coplanar_tolerance: as in generate_options, for separates().
         /// The coordinates must be finite and the indices in range. This and the splits throw
         /// std::length_error for too many elements.
-        explicit split_surface( const surface_mesh_view& input );
+        split_surface( const surface_mesh_view& input, double coplanar_tolerance );
 
-        /// All coordinates of the input are rounded to multiples of this.
-        [[nodiscard]] double grid() const noexcept { return m_grid; }
+        /// About how far a new vertex can be from where it was wanted.
+        [[nodiscard]] double rounding() const noexcept;
         [[nodiscard]] const geometry::point3d& point( index_t v ) const { return m_points[ v ]; }
         [[nodiscard]] const std::vector<triangle>& triangles() const noexcept { return m_triangles; }
         [[nodiscard]] std::size_t input_triangle_count() const noexcept { return m_input.size(); }
@@ -106,6 +107,8 @@ namespace tetramesh::surface
         // The parts of an input triangle, for surface::connect() and surface::improve().
         class part_triangulation;
 
+        // Within the tolerance.
+        [[nodiscard]] bool are_coplanar( const triangle& t, const triangle& u ) const;
         [[nodiscard]] std::optional<edge_part> shared_edge( index_t p, index_t q ) const;
         // a < b
         [[nodiscard]] std::optional<std::int64_t> place_on_edge( index_t v, index_t a, index_t b ) const;
@@ -124,7 +127,8 @@ namespace tetramesh::surface
         void set_corners( index_t t, const triangle& corners );
         [[nodiscard]] std::vector<index_t> split_segments() const;
 
-        double m_grid;
+        double m_largest;            ///< absolute coordinate
+        double m_coplanar_tolerance; ///< a distance
 
         // Per input triangle.
         std::vector<triangle> m_input;

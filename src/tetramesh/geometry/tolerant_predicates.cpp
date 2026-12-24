@@ -154,7 +154,7 @@ namespace tetramesh::geometry
         int widest_projection( const point_store& s, index_t a, index_t b, index_t c )
         {
             const point3d& origin = s.approx( a );
-            const point3d n = cross( sub( s.approx( b ), origin ), sub( s.approx( c ), origin ) );
+            const point3d n = triangle_normal( origin, s.approx( b ), s.approx( c ) );
             int widest = 2;
             for ( const int axis : { 1, 0 } )
                 if ( std::abs( n[ static_cast<std::size_t>( axis ) ] ) >

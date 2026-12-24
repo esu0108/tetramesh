@@ -112,7 +112,7 @@ namespace tetramesh
         void smallest_dihedral::include( const std::array<vec, 4>& p )
         {
             const double volume =
-                dot( sub( p[ 1 ], p[ 0 ] ), cross( sub( p[ 2 ], p[ 0 ] ), sub( p[ 3 ], p[ 0 ] ) ) ) / 6.0;
+                dot( sub( p[ 1 ], p[ 0 ] ), geometry::triangle_normal( p[ 0 ], p[ 2 ], p[ 3 ] ) ) / 6.0;
             if ( !( volume > 0 ) )
             {
                 m_degrees = 0;
@@ -175,7 +175,7 @@ namespace tetramesh
         double area = 0;
         static constexpr std::size_t faces[ 4 ][ 3 ] = { { 1, 2, 3 }, { 0, 2, 3 }, { 0, 1, 3 }, { 0, 1, 2 } };
         for ( const auto& f : faces )
-            area += 0.5 * length( cross( sub( p[ f[ 1 ] ], p[ f[ 0 ] ] ), sub( p[ f[ 2 ] ], p[ f[ 0 ] ] ) ) );
+            area += 0.5 * length( geometry::triangle_normal( p[ f[ 0 ] ], p[ f[ 1 ] ], p[ f[ 2 ] ] ) );
         const double inradius = 3.0 * q.volume / area;
 
         q.radius_edge_ratio = circumradius / q.shortest_edge;

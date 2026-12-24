@@ -65,7 +65,7 @@ namespace tetramesh::optimize
             m_rated.push_back( { m_measure.quality( corners ), t, corners, support::place_of( tet, v ) } );
         }
         std::ranges::stable_sort( m_rated, {}, &star_member::quality );
-        m_budget.reset();
+        m_allowed.reset();
     }
 
     double smoother::star_quality( const vec& p, double cutoff )
@@ -78,12 +78,12 @@ namespace tetramesh::optimize
             if ( worst <= cutoff ) return worst;
         }
         if ( !m_measure.has_limits() ) return worst;
-        if ( !m_budget ) m_budget = m_measure.budget_of( m_star );
+        if ( !m_allowed ) m_allowed = m_measure.allowed_for( m_star );
         limit_budget after;
         for ( const star_member& s : m_rated )
         {
             after.add( m_measure.excess( s.corners, m_mesh.region[ s.t ] ) );
-            if ( !after.within( *m_budget ) ) return -1;
+            if ( !after.within( *m_allowed ) ) return -1;
         }
         return worst;
     }
@@ -107,7 +107,7 @@ namespace tetramesh::optimize
         for ( index_t x : m_mesh.tr.tet( m_rated.front().t ).v )
             if ( x != v ) f[ k++ ] = m_mesh.position( x );
         const vec centroid = scale( add( add( f[ 0 ], f[ 1 ] ), f[ 2 ] ), 1.0 / 3.0 );
-        const vec normal = cross( sub( f[ 1 ], f[ 0 ] ), sub( f[ 2 ], f[ 0 ] ) );
+        const vec normal = geometry::triangle_normal( f[ 0 ], f[ 1 ], f[ 2 ] );
         const double l = length( normal );
         if ( !( l > 0 ) ) return targets;
         vec up = scale( normal, 1.0 / l );

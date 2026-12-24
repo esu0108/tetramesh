@@ -1,3 +1,4 @@
+#include <tetramesh/generate.hpp>
 #include <tetramesh/imprint.hpp>
 
 #include "tetramesh/geometry/vec3.hpp"
@@ -57,7 +58,7 @@ namespace tetramesh
             if ( auto r = check_surface( input ); !r ) return r.error();
             if ( !std::isfinite( options.tolerance ) || options.tolerance < 0 )
                 return invalid( "imprint: tolerance must be finite and not negative" );
-            surface::split_surface split( input );
+            surface::split_surface split( input, generate_options{}.coplanar_tolerance );
             for ( std::size_t i = 0; i < areas.size(); ++i )
             {
                 std::size_t marked = 0;

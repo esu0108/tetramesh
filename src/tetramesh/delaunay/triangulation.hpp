@@ -252,7 +252,7 @@ namespace tetramesh::delaunay
         // and every vertex stays on it. Throws contradicting_signs if it cannot.
         void make_star_shaped( index_t p, index_t start );
         // One change for a face that p does not see; false if there is none.
-        bool fix_hidden_face( index_t p );
+        bool fix_hidden_face( index_t p, index_t start );
         // One change for a vertex that is not on the boundary; false if there is none.
         bool fix_enclosed_vertex( index_t p );
         // Leaves out what is not connected to start.
@@ -282,6 +282,7 @@ namespace tetramesh::delaunay
         // Buffers of insert().
         std::vector<index_t> m_stack;
         std::vector<index_t> m_cavity;
+        std::vector<index_t> m_removed; // left out of the cavity by make_star_shaped()
         struct boundary_face
         {
             std::array<index_t, 4> v; // vertices of the tetrahedron, with p in place of the cavity vertex

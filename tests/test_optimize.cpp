@@ -169,5 +169,15 @@ namespace tetramesh
             EXPECT_LT( 8 * below( b.mesh, 5 ), below( a.mesh, 5 ) );
             EXPECT_GT( analyze( b.mesh, {} ).min_dihedral_deg.min, analyze( a.mesh, {} ).min_dihedral_deg.min );
         }
+
+        TEST( Optimize, FlatTetrahedraMayCostRadiusEdgeRatio )
+        {
+            // The long, narrow sides give flat tetrahedra across the edges between them. All that
+            // could replace these are above the limit of 2.
+            auto o = options( true, 0, true );
+            o.merge_coplanar_facets = true;
+            const auto g = generate_ok( test::cylinder_mesh( 128, 1, 2 ), o );
+            EXPECT_LE( below( g.mesh, 10 ), 3u );
+        }
     } // namespace
 } // namespace tetramesh

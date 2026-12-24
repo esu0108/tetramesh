@@ -57,7 +57,7 @@ result<generate_result> generate( const surface_mesh_view& surface, const genera
 | メンバー | 型 | 既定値 | 意味 |
 |---|---|---|---|
 | `enabled` | `bool` | `false` | 有効にする |
-| `max_radius_edge_ratio` | `double` | `2.0` | （外接球の半径 / 最短の辺）の上限。0 で制限なし。小さくするほど点が増え、点の上限に達しやすくなる |
+| `max_radius_edge_ratio` | `double` | `2.0` | （外接球の半径 / 最短の辺）の上限。0 で制限なし。小さくするほど点が増え、点の上限に達しやすくなる。最適化は、つぶれた四面体をなくすために、この 2 倍まで許す |
 | `size` | `size_field` | なし | 辺の長さの上限。四面体の最も長い辺を、[四面体に適用されるサイズ](quality.md#analyze_size)と比較する |
 | `max_points` | `std::size_t` | `0` | 挿入する点の数の上限。0 の場合、入力とサイズから自動で決める。実際の値は `statistics.refinement.point_budget` に入る |
 | `regions` | `std::size_t` | `0` | 並列に処理する区域の数。0 で自動、1 で逐次処理。出力に影響する |

@@ -2,6 +2,7 @@
 
 #include <tetramesh/adapt.hpp>
 #include <tetramesh/generate.hpp>
+#include <tetramesh/imprint.hpp>
 #include <tetramesh/mesh_validation.hpp>
 #include <tetramesh/quality.hpp>
 
@@ -105,6 +106,44 @@ namespace tetramesh
             const auto r = generate( m.view(), merging( 1e-3 ) );
             ASSERT_TRUE( r ) << r.error().message;
             EXPECT_TRUE( validate_mesh( r->mesh, m.view() ).is_valid() );
+        }
+
+        TEST( MergeTilted, PointsBesideAHullFaceInItsPlane )
+        {
+            // When such a point is inserted, the tetrahedra below the coplanar hull faces of a cap
+            // do not belong to the cavity.
+            struct shape
+            {
+                int segments;
+                double height;
+                double radius;
+            };
+            for ( const shape& s : { shape{ 16, 0.1, 0.04 }, shape{ 24, 0.5, 0.1 } } )
+            {
+                test::mesh m = test::cylinder_mesh( s.segments, 1, s.height );
+                // Marked circles on opposite sides.
+                std::vector<imprint_area> areas;
+                for ( const double side : { 1.0, -1.0 } )
+                {
+                    const double x = side * std::cos( 0.1 ), y = side * std::sin( 0.1 );
+                    const auto volume = cylinder_volume( { x, y, 0.5 * s.height }, { x, y, 0 }, s.radius, 0.3 );
+                    ASSERT_TRUE( volume );
+                    areas.push_back( { { *volume }, 1 } );
+                }
+                const auto marked = imprint( m.view(), areas );
+                ASSERT_TRUE( marked ) << marked.error().message;
+                m.coords = marked->surface.coordinates;
+                m.tris = marked->surface.triangles;
+                const auto t = tilted( m, true );
+                surface_mesh_view input = t.view();
+                input.surface_ids = marked->surface.surface_ids;
+                generate_options o;
+                o.coplanar_tolerance = 3e-7;
+                const auto r = generate( input, o );
+                ASSERT_TRUE( r ) << r.error().message;
+                EXPECT_FALSE( r->statistics.exact_fallback ) << s.segments;
+                EXPECT_TRUE( validate_mesh( r->mesh, input ).is_valid() );
+            }
         }
 
         TEST( MergeTilted, FallbackIsReported )

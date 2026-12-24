@@ -92,8 +92,7 @@ namespace tetramesh::surface
         const std::size_t n = ring.size();
         point3d sum{ 0, 0, 0 };
         for ( std::size_t i = 0; i < n; ++i )
-            sum = geometry::add( sum, geometry::cross( geometry::sub( ring[ i ], center ),
-                                                       geometry::sub( ring[ ( i + 1 ) % n ], center ) ) );
+            sum = geometry::add( sum, geometry::triangle_normal( center, ring[ i ], ring[ ( i + 1 ) % n ] ) );
         const auto normal = geometry::unit_vector( sum );
         if ( !normal ) return std::nullopt;
         const projection project( center, *normal );

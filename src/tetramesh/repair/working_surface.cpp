@@ -108,8 +108,7 @@ namespace tetramesh::repair
 
     geometry::point3d working_surface::normal( const triple& t ) const
     {
-        return geometry::cross( geometry::sub( points[ t[ 1 ] ], points[ t[ 0 ] ] ),
-                                geometry::sub( points[ t[ 2 ] ], points[ t[ 0 ] ] ) );
+        return geometry::triangle_normal( points[ t[ 0 ] ], points[ t[ 1 ] ], points[ t[ 2 ] ] );
     }
 
     edge_table::edge_table( const std::vector<triple>& triangles )

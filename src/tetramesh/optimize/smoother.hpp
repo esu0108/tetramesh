@@ -58,8 +58,8 @@ namespace tetramesh::optimize
         // The tetrahedra around the vertex being smoothed: in the mesh, and outside it. The
         // latter must stay valid too.
         std::vector<index_t> m_star, m_unmeshed;
-        std::vector<star_member> m_rated;     ///< m_star with its qualities
-        std::optional<limit_budget> m_budget; ///< of m_star, once needed
+        std::vector<star_member> m_rated;      ///< m_star with its qualities
+        std::optional<limit_budget> m_allowed; ///< for m_star, once needed
         std::vector<index_t> m_around;
     };
 } // namespace tetramesh::optimize

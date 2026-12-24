@@ -86,7 +86,7 @@ namespace tetramesh::remesh
             const point& a = p[ ( i + 1 ) % 4 ];
             const point& b = p[ ( i + 2 ) % 4 ];
             const point& q = p[ ( i + 3 ) % 4 ];
-            const point n = geometry::cross( geometry::sub( b, a ), geometry::sub( q, a ) );
+            const point n = geometry::triangle_normal( a, b, q );
             const double d = -geometry::dot( n, a );
             const double at = geometry::dot( n, p[ i ] ) + d;
             const double s = at != 0 ? 1.0 / at : 0.0;
@@ -160,7 +160,7 @@ namespace tetramesh::remesh
         static double signed_volume6( const std::array<point, 4>& p )
         {
             return geometry::dot( geometry::sub( p[ 1 ], p[ 0 ] ),
-                                  geometry::cross( geometry::sub( p[ 2 ], p[ 0 ] ), geometry::sub( p[ 3 ], p[ 0 ] ) ) );
+                                  geometry::triangle_normal( p[ 0 ], p[ 2 ], p[ 3 ] ) );
         }
         // With a small tolerance.
         bool contains( index_t t, const point& p ) const

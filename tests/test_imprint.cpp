@@ -1,5 +1,4 @@
 #include "meshes.hpp"
-#include "tetramesh/geometry/predicates.hpp"
 #include "tetramesh/geometry/vec3.hpp"
 
 #include <tetramesh/generate.hpp>
@@ -86,7 +85,7 @@ namespace tetramesh
             return sum;
         }
 
-        // The parts of each input triangle are exactly in its plane and have its orientation.
+        // The parts of each input triangle are in its plane up to rounding, and have its orientation.
         void expect_parts_of_the_input( const surface_mesh_view& input, const imprint_result& r )
         {
             const surface_mesh& m = r.surface;
@@ -94,7 +93,7 @@ namespace tetramesh
             ASSERT_EQ( m.surface_ids.size(), m.triangles.size() / 3 );
             ASSERT_GE( m.coordinates.size(), input.coordinates.size() );
             for ( std::size_t i = 0; i < input.coordinates.size(); ++i )
-                ASSERT_NEAR( m.coordinates[ i ], input.coordinates[ i ], 1e-7 );
+                ASSERT_EQ( m.coordinates[ i ], input.coordinates[ i ] );
             std::vector<double> areas( input.triangles.size() / 3 );
             for ( std::size_t t = 0; t < r.triangle_sources.size(); ++t )
             {
@@ -111,9 +110,10 @@ namespace tetramesh
                     return geometry::cross( geometry::sub( p[ 1 ], p[ 0 ] ), geometry::sub( p[ 2 ], p[ 0 ] ) );
                 };
                 ASSERT_GT( geometry::dot( normal( of_source ), normal( part ) ), 0 );
+                const point n = normal( of_source );
                 for ( const point& p : part )
-                    ASSERT_EQ( geometry::orient3d( of_source[ 0 ], of_source[ 1 ], of_source[ 2 ], p ),
-                               geometry::sign::zero );
+                    ASSERT_NEAR( geometry::dot( n, geometry::sub( p, of_source[ 0 ] ) ), 0,
+                                 1e-15 * geometry::length( n ) );
             }
             for ( std::size_t t = 0; t < areas.size(); ++t )
                 ASSERT_NEAR( areas[ t ], area_of( input.coordinates, input.triangles, t ), 1e-6 );
@@ -180,6 +180,35 @@ namespace tetramesh
             if ( g->mesh.boundary_triangle_surface_ids[ t ] == 7 )
                 area += area_of( g->mesh.coordinates, g->mesh.boundary_triangles, t );
         EXPECT_NEAR( area, polygon_area( 32, 0.1 ), 1e-7 );
+    }
+
+    TEST( Imprint, TiltedFlatFacesStayFlat )
+    {
+        // The caps consist of triangles that share a plane only up to rounding.
+        test::mesh m = test::cylinder_mesh( 24, 1, 0.5 );
+        const double c = std::cos( 0.5 ), s = std::sin( 0.5 );
+        const auto tilt = [ & ]( const point& p )
+        {
+            return point{ c * p[ 0 ] - s * p[ 2 ], p[ 1 ], s * p[ 0 ] + c * p[ 2 ] };
+        };
+        for ( std::size_t v = 0; v < m.coords.size() / 3; ++v )
+            std::ranges::copy( tilt( geometry::point_at( m.coords, v ) ),
+                               m.coords.begin() + static_cast<std::ptrdiff_t>( 3 * v ) );
+        const auto disc = cylinder_volume( tilt( { 0.3, 0.2, 0.5 } ), tilt( { 0, 0, 1 } ), 0.3, 0.1 );
+        ASSERT_TRUE( disc );
+        const auto r = imprint( m.view(), std::vector<imprint_area>{ { { *disc }, 1 } } );
+        ASSERT_TRUE( r ) << r.error().message;
+        generate_options o;
+        o.refinement.enabled = o.optimization.enabled = true;
+        const auto g = generate( r->surface.view(), o );
+        ASSERT_TRUE( g ) << g.error().message;
+        EXPECT_FALSE( g->statistics.exact_fallback );
+        // The sides, the caps, and the disc.
+        const std::set<index_t> groups( g->mesh.input_triangle_groups.begin(), g->mesh.input_triangle_groups.end() );
+        EXPECT_EQ( groups.size(), 24u + 2 + 1 );
+        quality_targets targets;
+        targets.min_dihedral_deg = 10;
+        EXPECT_EQ( analyze( g->mesh, targets ).min_dihedral_violations, 0u );
     }
 
     TEST( Imprint, OnlyTheNearSide )

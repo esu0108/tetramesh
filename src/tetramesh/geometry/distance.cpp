@@ -65,7 +65,7 @@ namespace tetramesh::geometry
         // (squared).
         bool beyond_plane( const tetrahedron_corners& t, const triangle_corners& triangle, double limit )
         {
-            const point3d n = cross( sub( triangle[ 1 ], triangle[ 0 ] ), sub( triangle[ 2 ], triangle[ 0 ] ) );
+            const point3d n = triangle_normal( triangle[ 0 ], triangle[ 1 ], triangle[ 2 ] );
             const double nn = dot( n, n );
             if ( !( nn > 0 ) ) return false;
             const auto above = [ & ]( const point3d& p )

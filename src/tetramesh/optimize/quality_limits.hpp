@@ -21,8 +21,7 @@ namespace tetramesh::optimize
         double size = 0;
     };
 
-    /// Per limit: the largest excess and the number of tetrahedra above it. New
-    /// tetrahedra may exceed neither.
+    /// Per limit: the largest excess and the number of tetrahedra above it.
     struct limit_budget
     {
         double max_ratio = 1, max_size = 1;
@@ -64,9 +63,11 @@ namespace tetramesh::optimize
 
         [[nodiscard]] bool has_limits() const { return m_max_ratio > 0 || m_target.has_lengths(); }
         [[nodiscard]] limit_excess excess( const std::array<vec, 4>& corners, std::int32_t region ) const;
-        /// Of the tetrahedra as they are.
-        [[nodiscard]] limit_budget budget_of( std::span<const index_t> tets ) const;
-        /// Whether `tets` may replace `old`.
+        /// What may replace the tetrahedra: nothing worse than they are. But if one of them is
+        /// flat, any number may be above the limit of the radius-edge ratio, up to twice as far:
+        /// that does less harm than a flat one.
+        [[nodiscard]] limit_budget allowed_for( std::span<const index_t> tets ) const;
+        /// Whether `tets` may replace `old`, by allowed_for().
         [[nodiscard]] bool keeps_limits( std::span<const index_t> old,
                                          std::span<const tetrahedron_vertices> tets ) const;
 

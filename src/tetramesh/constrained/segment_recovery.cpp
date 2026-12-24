@@ -40,7 +40,7 @@ namespace tetramesh::constrained
         // Infinite for collinear points.
         double circumradius( const point3d& p, const point3d& q, const point3d& r )
         {
-            const double area2 = length( cross( sub( q, p ), sub( r, p ) ) ); // twice the area
+            const double area2 = length( geometry::triangle_normal( p, q, r ) ); // twice the area
             if ( !( area2 > 0.0 ) ) return HUGE_VAL;
             return dist( p, q ) * dist( q, r ) * dist( r, p ) / ( 2.0 * area2 );
         }

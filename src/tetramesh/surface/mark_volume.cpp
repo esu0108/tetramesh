@@ -25,7 +25,7 @@ namespace tetramesh::surface
         {
         public:
             volume_marker( split_surface& surface, std::span<const half_space> sides, double tolerance )
-                : m_surface( surface ), m_sides( sides ), m_rounding( 4 * surface.grid() ),
+                : m_surface( surface ), m_sides( sides ), m_rounding( 4 * surface.rounding() ),
                   m_tolerance( std::max( tolerance, m_rounding ) )
             {
             }

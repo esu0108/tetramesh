@@ -1,6 +1,5 @@
 #include "tetramesh/surface/split_surface.hpp"
 
-#include "tetramesh/geometry/predicates.hpp"
 #include "tetramesh/geometry/vec3.hpp"
 #include "tetramesh/support/mesh_keys.hpp"
 #include "tetramesh/surface/edge_flips.hpp"
@@ -24,15 +23,11 @@ namespace tetramesh::surface
         constexpr int resolution_bits = 25;
         constexpr std::int64_t resolution = std::int64_t{ 1 } << resolution_bits;
 
-        // A power of two; no coordinate is larger than 2^25 times it.
-        double grid_of( std::span<const double> coordinates )
+        double largest_of( std::span<const double> coordinates )
         {
             double largest = 0;
             for ( const double c : coordinates ) largest = std::max( largest, std::fabs( c ) );
-            if ( largest == 0 ) return 1;
-            int exponent = 0;
-            ( void )std::frexp( largest, &exponent );
-            return std::ldexp( 1.0, exponent - resolution_bits );
+            return largest;
         }
 
         bool has( const split_surface::triangle& t, index_t v )
@@ -53,18 +48,21 @@ namespace tetramesh::surface
         }
     } // namespace
 
+    double split_surface::rounding() const noexcept
+    {
+        return m_largest / static_cast<double>( resolution );
+    }
+
     std::int64_t orientation( const triangle_position& a, const triangle_position& b, const triangle_position& c )
     {
         return ( b.t - a.t ) * ( c.s - a.s ) - ( b.s - a.s ) * ( c.t - a.t );
     }
 
-    split_surface::split_surface( const surface_mesh_view& input )
-        : m_grid( grid_of( input.coordinates ) ), m_input( input.triangles.size() / 3 ),
-          m_input_segments( input.segments.begin(), input.segments.end() ),
+    split_surface::split_surface( const surface_mesh_view& input, double coplanar_tolerance )
+        : m_largest( largest_of( input.coordinates ) ), m_coplanar_tolerance( coplanar_tolerance * m_largest ),
+          m_input( input.triangles.size() / 3 ), m_input_segments( input.segments.begin(), input.segments.end() ),
           m_points( geometry::to_points( input.coordinates ) )
     {
-        for ( point3d& p : m_points )
-            for ( double& c : p ) c = std::round( c / m_grid ) * m_grid;
         m_origins.resize( m_points.size() );
         m_around.resize( m_points.size() );
         for ( std::size_t t = 0; t < m_input.size(); ++t )
@@ -138,10 +136,25 @@ namespace tetramesh::surface
         if ( at_edge.size() != 2 ) return true;
         const index_t t = at_edge[ 0 ], other = at_edge[ 1 ];
         if ( m_surface_ids[ t ] != m_surface_ids[ other ] ) return true;
-        const auto& [ a, b, c ] = m_triangles[ t ];
-        return m_sources[ t ] != m_sources[ other ] &&
-               geometry::orient3d( m_points[ a ], m_points[ b ], m_points[ c ], m_points[ apex( other, p, q ) ] ) !=
-                   geometry::sign::zero;
+        if ( m_sources[ t ] == m_sources[ other ] ) return false;
+        // Not the parts, which can be too small for an exact normal.
+        return !are_coplanar( m_input[ m_sources[ t ] ], m_input[ m_sources[ other ] ] );
+    }
+
+    bool split_surface::are_coplanar( const triangle& t, const triangle& u ) const
+    {
+        const auto is_in_plane = [ & ]( const triangle& plane, const triangle& other )
+        {
+            const point3d& corner = m_points[ plane[ 0 ] ];
+            const auto normal = geometry::unit_vector(
+                geometry::triangle_normal( corner, m_points[ plane[ 1 ] ], m_points[ plane[ 2 ] ] ) );
+            const auto is_near = [ & ]( index_t v )
+            {
+                return std::fabs( geometry::dot( *normal, sub( m_points[ v ], corner ) ) ) <= m_coplanar_tolerance;
+            };
+            return normal && std::ranges::all_of( other, is_near );
+        };
+        return is_in_plane( t, u ) || is_in_plane( u, t );
     }
 
     std::optional<split_surface::edge_part> split_surface::shared_edge( index_t p, index_t q ) const

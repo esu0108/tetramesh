@@ -36,7 +36,7 @@ namespace tetramesh::optimize
             {
                 // The normal points into t.
                 const vec a = m_mesh.position( f[ 0 ] );
-                const vec n = cross( sub( m_mesh.position( f[ 1 ] ), a ), sub( m_mesh.position( f[ 2 ] ), a ) );
+                const vec n = geometry::triangle_normal( a, m_mesh.position( f[ 1 ] ), m_mesh.position( f[ 2 ] ) );
                 if ( const double l = length( n ); l > 0 ) inward = add( inward, scale( n, 1.0 / l ) );
             }
             else if ( m_mesh.usable( neighbor ) )

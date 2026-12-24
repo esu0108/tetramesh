@@ -122,7 +122,7 @@ namespace tetramesh::repair
                 std::sort( e.begin(), e.end() );
                 t = support::sorted( t );
                 const point3d &a = at( e[ 0 ] ), &b = at( e[ 1 ] ), &o = at( t[ 0 ] );
-                const point3d n = geometry::cross( geometry::sub( at( t[ 1 ] ), o ), geometry::sub( at( t[ 2 ] ), o ) );
+                const point3d n = geometry::triangle_normal( o, at( t[ 1 ] ), at( t[ 2 ] ) );
                 const double ha = geometry::dot( n, geometry::sub( a, o ) ),
                              hb = geometry::dot( n, geometry::sub( b, o ) );
                 const double share = ha == hb ? 0.5 : std::clamp( ha / ( ha - hb ), 0.0, 1.0 );

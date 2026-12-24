@@ -36,9 +36,8 @@ namespace tetramesh::repair
         {
             const auto& [ a, b, c ] = m_triangles[ m_order[ i ] ];
             const point3d& center = m_centers[ m_order[ i ] ];
-            const point3d normal = geometry::scale( geometry::cross( geometry::sub( m_points[ b ], m_points[ a ] ),
-                                                                     geometry::sub( m_points[ c ], m_points[ a ] ) ),
-                                                    0.5 );
+            const point3d normal =
+                geometry::scale( geometry::triangle_normal( m_points[ a ], m_points[ b ], m_points[ c ] ), 0.5 );
             const double size = geometry::length( normal );
             area += size;
             n.center = geometry::add( n.center, geometry::scale( center, size ) );

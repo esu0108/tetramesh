@@ -75,7 +75,7 @@ namespace tetramesh::repair
         // Along the largest coordinate of the normal.
         int steepest_axis( const point3d& a, const point3d& b, const point3d& c )
         {
-            const point3d n = geometry::cross( geometry::sub( b, a ), geometry::sub( c, a ) );
+            const point3d n = geometry::triangle_normal( a, b, c );
             int axis = 0;
             for ( int k = 1; k < 3; ++k )
                 if ( std::fabs( n[ static_cast<std::size_t>( k ) ] ) >

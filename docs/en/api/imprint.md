@@ -30,8 +30,8 @@ const auto result = tetramesh::generate( marked->surface.view(), options );
 
 - The id goes to the part of the input surface inside the volume, not to the surface of the volume. Choose the depth of the volume so that it does not reach the far side.
 - Where areas overlap, the last one counts. The ids outside the areas do not change.
-- The shape of the surface stays the same, except that all coordinates are rounded to steps of about 2⁻²⁵ (about 3 × 10⁻⁸) times the coordinate with the largest absolute value.
-- The parts of a triangle are in exactly the same plane. While [`merge_coplanar_facets`](generate.md#generate_options) is on (the default), the splits inside flat faces have no effect. Parts with different ids are not merged, so the outline stays.
+- The shape of the surface and the coordinates of the input vertices stay the same.
+- The parts of a triangle are in the same plane up to the rounding of double. While [`merge_coplanar_facets`](generate.md#generate_options) is on (the default), the splits inside flat faces have no effect. Parts with different ids are not merged, so the outline stays.
 - Constraint segments (`segments`) are split where the edges along them are.
 - Edges shared by three or more triangles and open surfaces are supported.
 

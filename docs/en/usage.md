@@ -119,7 +119,7 @@ If there are several closed surfaces, their nesting decides which part is meshed
 | Limit the number of points | `refinement.max_points` |
 
 - **Refinement** inserts points to split tetrahedra that are too large, or whose edges are too short for their circumradius. Flat tetrahedra (slivers) can remain.
-- **Optimization** improves tetrahedra with small dihedral angles by reconnecting them and moving points. This step reduces slivers.
+- **Optimization** improves tetrahedra with small dihedral angles by reconnecting them and moving points, and adds points where they are needed. This step reduces slivers. To remove a tetrahedron with a dihedral angle below 10°, it lets the ratio of circumradius to shortest edge around it grow up to twice `max_radius_edge_ratio`, or up to its value before if that was larger.
 - **`merge_coplanar_facets`** (on by default) retriangulates neighboring triangles in the same plane. This avoids the effects of thin triangles, which are common in surfaces from CAD. The shape does not change, but the original edges inside flat faces are not kept. To keep some of them, give the triangles on their two sides different surface ids, or list them in `segments`. Rounding moves the vertices of tilted faces slightly off their plane, so distances up to `coplanar_tolerance` still count as the same plane. If the coordinates were rounded to float, as in binary STL files, increase it to about `3e-7`.
 
 Where several sizes apply, the smallest is used.

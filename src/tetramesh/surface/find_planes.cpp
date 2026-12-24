@@ -78,7 +78,7 @@ namespace tetramesh::surface
             {
                 const index_t* v = &m_triangles[ 3 * t ];
                 const point3d& a = m_store.approx( v[ 0 ] );
-                m_areas.push_back( cross( sub( m_store.approx( v[ 1 ] ), a ), sub( m_store.approx( v[ 2 ] ), a ) ) );
+                m_areas.push_back( geometry::triangle_normal( a, m_store.approx( v[ 1 ] ), m_store.approx( v[ 2 ] ) ) );
             }
             m_next_at_edge.assign( 3 * n, invalid_index );
             for ( std::size_t e = 3 * n; e-- > 0; )

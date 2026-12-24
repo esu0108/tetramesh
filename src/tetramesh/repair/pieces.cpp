@@ -192,9 +192,8 @@ namespace tetramesh::repair
             // From a point near the surface, for accuracy.
             const auto& [ a, b, c ] = s.triangles[ t ];
             const auto& o = s.points[ s.triangles[ 0 ][ 0 ] ];
-            volume[ s.bodies[ t ] ] += geometry::dot(
-                geometry::sub( s.points[ a ], o ),
-                geometry::cross( geometry::sub( s.points[ b ], o ), geometry::sub( s.points[ c ], o ) ) );
+            volume[ s.bodies[ t ] ] += geometry::dot( geometry::sub( s.points[ a ], o ),
+                                                      geometry::triangle_normal( o, s.points[ b ], s.points[ c ] ) );
         }
         for ( std::size_t t = 0; t < s.triangles.size(); ++t )
         {

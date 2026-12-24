@@ -57,7 +57,7 @@ Inserts points to bring the tetrahedra closer to the size and shape targets.
 | Member | Type | Default | Meaning |
 |---|---|---|---|
 | `enabled` | `bool` | `false` | Enables refinement |
-| `max_radius_edge_ratio` | `double` | `2.0` | Upper bound of (circumradius / shortest edge); 0 for no limit. Smaller values add more points and make it more likely to reach the limit on points |
+| `max_radius_edge_ratio` | `double` | `2.0` | Upper bound of (circumradius / shortest edge); 0 for no limit. Smaller values add more points and make it more likely to reach the limit on points. The optimization goes up to twice as far to remove flat tetrahedra |
 | `size` | `size_field` | none | Upper bound of the edge length. The longest edge of a tetrahedron is compared with [the size that applies to it](quality.md#analyze_size) |
 | `max_points` | `std::size_t` | `0` | Upper bound on the number of inserted points; 0 chooses it from the input and the size. `statistics.refinement.point_budget` holds the value used |
 | `regions` | `std::size_t` | `0` | Number of areas processed in parallel; 0 for automatic, 1 for sequential. Affects the output |

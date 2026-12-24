@@ -1,23 +1,28 @@
 #include <tetramesh/mesh_validation.hpp>
 
+#include "tetramesh/support/equal_run.hpp"
 #include "tetramesh/support/mesh_maps.hpp"
 #include "tetramesh/support/parallel.hpp"
-
 #include "tetramesh/geometry/point_store.hpp"
 #include "tetramesh/geometry/predicates.hpp"
 #include "tetramesh/surface/coplanar.hpp"
 #include "tetramesh/surface/find_planes.hpp"
+#include "tetramesh/validation/retriangulation_check.hpp"
 
 #include <algorithm>
+#include <compare>
+#include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <map>
 #include <memory>
-#include <span>
+#include <numeric>
 #include <optional>
+#include <span>
 #include <string>
-#include <tuple>
 #include <unordered_map>
 #include <utility>
+#include <vector>
 
 namespace tetramesh
 {
@@ -93,6 +98,7 @@ namespace tetramesh
             {
                 if ( check_arrays() && check_steiner_points() && check_tetrahedra() && index_faces() )
                 {
+                    index_members();
                     check_neighbors();
                     check_boundary_triangles();
                     check_coverage();
@@ -120,6 +126,7 @@ namespace tetramesh
             bool check_steiner_points();
             bool check_tetrahedra();
             bool index_faces();
+            void index_members();
             void check_neighbors();
             void check_boundary_triangles();
             void check_coverage();
@@ -138,8 +145,23 @@ namespace tetramesh
                 return { m_mesh.boundary_triangles[ 3 * b ], m_mesh.boundary_triangles[ 3 * b + 1 ],
                          m_mesh.boundary_triangles[ 3 * b + 2 ] };
             }
+            // A boundary triangle on its source.
+            struct placed_triangle
+            {
+                index_t source;
+                int side; ///< +1: oriented as the source
+                index_t id;
+                auto operator<=>( const placed_triangle& ) const = default;
+            };
+            // The source of an input triangle: itself, or the first one of its group.
+            index_t source_of( index_t t ) const { return m_by_group ? m_facet_of[ t ] : t; }
+            // The input triangles of a source.
+            std::span<const index_t> members( index_t src ) const;
+            // The correct boundary triangles, divided by source and side.
+            std::vector<std::span<const placed_triangle>> placed_by_side() const;
             std::vector<directed_edge> outline( index_t src ) const;
-            bool tiles( index_t src, int side, const std::vector<triple>& tris ) const;
+            // The triangles have the same source and side.
+            bool tiles( std::span<const placed_triangle> tris ) const;
             bool segment_arrays_consistent() const;
             std::unordered_map<std::uint64_t, bool> listed_edges() const;
             double parameter( index_t v, index_t p, index_t q ) const;
@@ -163,13 +185,13 @@ namespace tetramesh
             std::vector<std::size_t> m_owner_start; ///< per vertex: of the faces that start with it
             // Faces that need a boundary triangle, oriented outward -> their tetrahedron.
             support::face_hash_map<index_t> m_expected_boundary;
-            // Boundary triangles: all, those inside a region, and those per source and
-            // side (+1: oriented as the source).
+            // Boundary triangles: all, those inside a region, and the correct ones, sorted.
             support::face_hash_set m_seen;
             std::vector<triple> m_inner_listed;
-            std::map<std::pair<index_t, int>, std::vector<triple>> m_groups;
-            // The input triangles of each group, at its first one.
-            std::vector<std::vector<index_t>> m_members;
+            std::vector<placed_triangle> m_placed;
+            // The input triangles sorted by source, and where those of each start.
+            std::vector<index_t> m_members;
+            std::vector<std::size_t> m_members_start;
         };
 
         bool mesh_checker::check_arrays()
@@ -360,10 +382,7 @@ namespace tetramesh
         // Also counts the input triangles without one.
         void mesh_checker::check_boundary_triangles()
         {
-            m_members.resize( m_by_group ? m_nf : 0 );
-            for ( std::size_t t = 0; t < m_members.size(); ++t )
-                m_members[ m_facet_of[ t ] ].push_back( static_cast<index_t>( t ) );
-            std::vector<char> covered( m_nf, 0 );
+            std::vector<char> covered( m_nf, 0 ); // per source
             const std::size_t count = m_mesh.boundary_triangles.size() / 3;
             std::vector<source_match> matches( count );
             support::parallel_for( count, grain, m_threads,
@@ -382,12 +401,10 @@ namespace tetramesh
                     continue;
                 }
                 const index_t src = m_mesh.boundary_triangle_sources[ b ];
-                m_groups[ { src, matches[ b ].side } ].push_back( f );
-                if ( m_by_group )
-                    for ( index_t t : m_members[ src ] ) covered[ t ] = 1;
-                else
-                    covered[ src ] = 1;
+                m_placed.push_back( { src, matches[ b ].side, static_cast<index_t>( b ) } );
+                covered[ src ] = 1;
             }
+            support::parallel_sort( m_placed, std::less<>(), m_threads );
             for ( const triple& k : m_inner_listed )
             {
                 if ( !m_seen.contains( oriented_key( reversed( k ) ) ) )
@@ -400,7 +417,8 @@ namespace tetramesh
             if ( m_seen.size() != m_expected_boundary.size() + m_inner_listed.size() )
                 m_rep.add( mesh_issue_kind::wrong_boundary_triangle, invalid_index,
                            "a boundary face has no boundary triangle" );
-            for ( const char c : covered ) m_report.uncovered_facets += c ? 0u : 1u;
+            for ( index_t t = 0; t < m_nf; ++t )
+                if ( covered[ source_of( t ) ] == 0 ) ++m_report.uncovered_facets;
         }
 
         // Returns what is wrong, or nullptr.
@@ -428,7 +446,7 @@ namespace tetramesh
             if ( f[ 0 ] >= m_nv || f[ 1 ] >= m_nv || f[ 2 ] >= m_nv ) return { "vertex out of range" };
             const point_store& s = *m_store;
             const index_t src = m_mesh.boundary_triangle_sources[ b ];
-            if ( src >= m_nf || ( m_by_group && m_facet_of[ src ] != src ) ) return { "source triangle out of range" };
+            if ( src >= m_nf || source_of( src ) != src ) return { "source triangle out of range" };
             const std::int32_t expected_id = m_input.surface_ids.empty() ? 0 : m_input.surface_ids[ src ];
             if ( m_mesh.boundary_triangle_surface_ids[ b ] != expected_id )
                 return { "boundary id differs from the source's surface id" };
@@ -444,32 +462,57 @@ namespace tetramesh
             return { nullptr, sf * so };
         }
 
+        std::vector<std::span<const mesh_checker::placed_triangle>> mesh_checker::placed_by_side() const
+        {
+            const auto source_and_side = []( const placed_triangle& p )
+            {
+                return std::pair( p.source, p.side );
+            };
+            std::vector<std::span<const placed_triangle>> out;
+            for ( std::size_t i = 0; i < m_placed.size(); i += out.back().size() )
+                out.push_back( support::equal_run( std::span( m_placed ), i, source_and_side ) );
+            return out;
+        }
+
         void mesh_checker::check_coverage()
         {
-            const std::vector<std::pair<std::pair<index_t, int>, std::vector<triple>>> groups( m_groups.begin(),
-                                                                                               m_groups.end() );
+            const auto groups = placed_by_side();
             std::vector<char> covered( groups.size(), 0 );
             support::parallel_for( groups.size(), 256, m_threads,
                                    [ & ]( std::size_t begin, std::size_t end )
                                    {
-                                       for ( std::size_t g = begin; g < end; ++g )
-                                       {
-                                           const auto& [ source, tris ] = groups[ g ];
-                                           covered[ g ] = tiles( source.first, source.second, tris );
-                                       }
+                                       for ( std::size_t g = begin; g < end; ++g ) covered[ g ] = tiles( groups[ g ] );
                                    } );
             for ( std::size_t g = 0; g < groups.size(); ++g )
                 if ( !covered[ g ] )
-                    m_rep.add( mesh_issue_kind::facet_not_covered, groups[ g ].first.first,
+                    m_rep.add( mesh_issue_kind::facet_not_covered, groups[ g ].front().source,
                                "boundary triangles do not tile the input triangle" );
+        }
+
+        void mesh_checker::index_members()
+        {
+            m_members.resize( m_nf );
+            std::iota( m_members.begin(), m_members.end(), index_t{ 0 } );
+            m_members_start = support::bucket_sort(
+                m_members, m_nf,
+                [ & ]( index_t t )
+                {
+                    return source_of( t );
+                },
+                std::less<>(), m_threads );
+        }
+
+        std::span<const index_t> mesh_checker::members( index_t src ) const
+        {
+            const std::size_t start = m_members_start[ src ];
+            return std::span( m_members ).subspan( start, m_members_start[ std::size_t{ src } + 1 ] - start );
         }
 
         // The outline of a triangle or of a group.
         std::vector<directed_edge> mesh_checker::outline( index_t src ) const
         {
             std::map<directed_edge, int> net;
-            const std::vector<index_t> one{ src };
-            for ( index_t t : m_by_group ? m_members[ src ] : one )
+            for ( const index_t t : members( src ) )
             {
                 const index_t* v = &m_input.triangles[ 3 * std::size_t{ t } ];
                 for ( std::size_t k = 0; k < 3; ++k ) cancel_or_count( net, v[ k ], v[ ( k + 1 ) % 3 ] );
@@ -481,11 +524,16 @@ namespace tetramesh
 
         // The edges of the triangles must cancel except for a chain along each side of
         // the source.
-        bool mesh_checker::tiles( index_t src, int side, const std::vector<triple>& tris ) const
+        bool mesh_checker::tiles( std::span<const placed_triangle> tris ) const
         {
+            const index_t src = tris.front().source;
+            const int side = tris.front().side;
             std::map<directed_edge, int> edges; // directed edge -> multiplicity
-            for ( const triple& f : tris )
+            for ( const placed_triangle& p : tris )
+            {
+                const triple f = boundary_triangle( p.id );
                 for ( std::size_t e = 0; e < 3; ++e ) cancel_or_count( edges, f[ e ], f[ ( e + 1 ) % 3 ] );
+            }
             const std::vector<directed_edge> sides = outline( src );
             std::vector<std::vector<interval>> on_side( sides.size() );
             for ( const auto& [ e, mult ] : edges )
@@ -593,97 +641,6 @@ namespace tetramesh
                                "the segment edges do not run from one end of the segment to the other" );
             }
         }
-
-        struct input_groups
-        {
-            std::vector<index_t> ref;
-            std::vector<int> axis;
-            std::vector<geometry::sign> orient;
-            std::vector<std::size_t> count;
-            std::vector<std::vector<index_t>> vertices;
-        };
-
-        input_groups describe_groups( const point_store& s, std::span<const index_t> triangles,
-                                      const std::vector<index_t>& group_of, std::size_t groups )
-        {
-            input_groups ig{ std::vector<index_t>( groups, invalid_index ), std::vector<int>( groups, -1 ),
-                             std::vector<geometry::sign>( groups, geometry::sign::zero ),
-                             std::vector<std::size_t>( groups, 0 ), std::vector<std::vector<index_t>>( groups ) };
-            for ( std::size_t t = 0; t < group_of.size(); ++t )
-            {
-                const index_t g = group_of[ t ];
-                const index_t* tri = &triangles[ 3 * t ];
-                if ( ig.ref[ g ] == invalid_index )
-                {
-                    ig.ref[ g ] = static_cast<index_t>( t );
-                    ig.axis[ g ] = geometry::projection_axis( s, tri[ 0 ], tri[ 1 ], tri[ 2 ] );
-                    ig.orient[ g ] = ig.axis[ g ] < 0
-                                         ? geometry::sign::zero
-                                         : geometry::orient2d_dropped( s, tri[ 0 ], tri[ 1 ], tri[ 2 ], ig.axis[ g ] );
-                }
-                ++ig.count[ g ];
-                ig.vertices[ g ].insert( ig.vertices[ g ].end(), tri, tri + 3 );
-            }
-            for ( auto& v : ig.vertices )
-            {
-                std::sort( v.begin(), v.end() );
-                v.erase( std::unique( v.begin(), v.end() ), v.end() );
-            }
-            return ig;
-        }
-
-        struct retriangulation_issue
-        {
-            index_t element = invalid_index;
-            const char* message = nullptr;
-        };
-
-        // The triangles of each group must have the plane, vertices, orientation and
-        // outline of the input's. Changes ig.count.
-        std::optional<retriangulation_issue>
-        check_retriangulation( const tet_mesh& mesh, const surface_mesh_view& input, const point_store& s,
-                               const std::vector<index_t>& group_of, input_groups ig )
-        {
-            const std::size_t nf = group_of.size();
-            const std::size_t groups = ig.ref.size();
-            std::map<std::tuple<index_t, index_t, index_t>, int> net;
-            auto add_edges = [ & ]( index_t g, const index_t* tri, int w )
-            {
-                for ( std::size_t k = 0; k < 3; ++k )
-                {
-                    const index_t a = tri[ k ], b = tri[ ( k + 1 ) % 3 ];
-                    net[ { g, std::min( a, b ), std::max( a, b ) } ] += a < b ? w : -w;
-                }
-            };
-            for ( std::size_t t = 0; t < nf; ++t ) add_edges( group_of[ t ], &input.triangles[ 3 * t ], 1 );
-            for ( std::size_t t = 0; t < nf; ++t )
-            {
-                const index_t g = mesh.surface_triangle_groups[ t ];
-                const index_t* tri = &mesh.surface_triangles[ 3 * t ];
-                const auto id = static_cast<index_t>( t );
-                if ( g >= groups || ig.count[ g ] == 0 )
-                    return retriangulation_issue{ id, "group out of range or over-full" };
-                --ig.count[ g ];
-                const index_t* r = &input.triangles[ 3 * std::size_t{ ig.ref[ g ] } ];
-                for ( std::size_t k = 0; k < 3; ++k )
-                {
-                    if ( !std::binary_search( ig.vertices[ g ].begin(), ig.vertices[ g ].end(), tri[ k ] ) ||
-                         geometry::orient3d( s, r[ 0 ], r[ 1 ], r[ 2 ], tri[ k ] ) != geometry::sign::zero )
-                        return retriangulation_issue{ id, "vertex not in its group's plane / vertex set" };
-                }
-                if ( ig.axis[ g ] < 0 ||
-                     geometry::orient2d_dropped( s, tri[ 0 ], tri[ 1 ], tri[ 2 ], ig.axis[ g ] ) != ig.orient[ g ] ||
-                     ig.orient[ g ] == geometry::sign::zero )
-                    return retriangulation_issue{ id, "degenerate or reversed triangle" };
-                add_edges( g, tri, -1 );
-            }
-            for ( const auto& [ key, w ] : net )
-            {
-                if ( w != 0 )
-                    return retriangulation_issue{ std::get<0>( key ), "a group's outline differs from the input" };
-            }
-            return std::nullopt;
-        }
     } // namespace
 
     // First checks surface_triangles against the input, then the mesh against
@@ -716,16 +673,7 @@ namespace tetramesh
             }
         }
         const point_store s = tetramesh::surface::points_with_planes( input, mesh.coplanar_tolerance );
-        std::size_t groups = 0;
-        const auto expected = tetramesh::surface::coplanar_groups( s, input.triangles, input.surface_ids, groups );
-        if ( expected != mesh.input_triangle_groups )
-        {
-            rep.add( mesh_issue_kind::surface_retriangulation, invalid_index,
-                     "coplanar groups of the input are wrong" );
-            return bad;
-        }
-        input_groups ig = describe_groups( s, input.triangles, expected, groups );
-        if ( const auto issue = check_retriangulation( mesh, input, s, expected, ig ) )
+        if ( const auto issue = validation::check_retriangulation( mesh, input, s, threads ) )
         {
             rep.add( mesh_issue_kind::surface_retriangulation, issue->element, issue->message );
             return bad;

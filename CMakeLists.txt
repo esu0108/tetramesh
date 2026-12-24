@@ -118,6 +118,7 @@ add_library(tetramesh STATIC
     src/tetramesh/adapt/splitter.cpp
     src/tetramesh/metric.cpp
     src/tetramesh/validation/mesh_validation.cpp
+    src/tetramesh/validation/retriangulation_check.cpp
     src/tetramesh/support/parallel.cpp
 )
 add_library(tetramesh::tetramesh ALIAS tetramesh)

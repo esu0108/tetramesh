@@ -38,6 +38,7 @@ add_executable(tetramesh_tests
     test_merge.cpp
     test_merge_tilted.cpp
     test_flat_hash_map.cpp
+    test_equal_run.cpp
     test_small_sort.cpp
     test_support_sets.cpp
     test_io.cpp

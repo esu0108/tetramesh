@@ -174,6 +174,8 @@ namespace tetramesh::constrained
             [[nodiscard]] double split_parameter( const segment_chain& ch, std::size_t k );
             result<void> split( std::uint32_t c, std::size_t k );
             void enqueue( std::uint32_t c );
+            // Enqueues the chains that may have lost an edge to the insertion of v.
+            void enqueue_changed( index_t v );
             [[nodiscard]] error budget_exhausted() const;
 
             delaunay::triangulation& m_tr;
@@ -183,10 +185,11 @@ namespace tetramesh::constrained
             unsigned m_threads;
             support::progress_scope m_progress;
             segment_recovery_result m_out;
-            // Per chain: known to be recovered, and nothing at its vertices has changed since.
+            // Per chain: known to be recovered, and none of its edges can have been lost since.
             std::vector<char> m_recovered;
             std::vector<std::vector<std::uint32_t>> m_vertex_chains; ///< per vertex
-            std::vector<char> m_acute;                               ///< per input vertex
+            std::vector<index_t> m_last_cavity; ///< per vertex: the last insertion with it at its cavity
+            std::vector<char> m_acute;          ///< per input vertex
             walk_scratch m_walk;
             // Chains to check: new ones, and those that may have lost an edge to an
             // insertion.
@@ -223,6 +226,7 @@ namespace tetramesh::constrained
             m_out.statistics.segments = m_segments.size();
             m_out.chains.reserve( m_segments.size() );
             m_vertex_chains.resize( m_store.size() );
+            m_last_cavity.assign( m_store.size(), invalid_index );
             std::vector<std::vector<point3d>> directions( n );
             for ( std::size_t i = 0; i < m_segments.size(); ++i )
             {
@@ -350,16 +354,31 @@ namespace tetramesh::constrained
             ch.vertices.insert( ch.vertices.begin() + at, v );
             ch.params.insert( ch.params.begin() + at, t );
             m_vertex_chains.emplace_back( 1, c );
+            m_last_cavity.push_back( invalid_index );
             ++st.steiner_points;
             st.max_subsegments_per_segment = std::max( st.max_subsegments_per_segment, ch.vertices.size() - 1 );
-            for ( index_t u : m_tr.last_cavity_vertices() )
-                for ( std::uint32_t other : m_vertex_chains[ u ] )
-                {
-                    m_recovered[ other ] = 0;
-                    enqueue( other );
-                }
+            enqueue_changed( v );
             enqueue( c );
             return {};
+        }
+
+        void segment_recovery::enqueue_changed( index_t v )
+        {
+            const std::span<const index_t> around = m_tr.last_cavity_vertices();
+            for ( const index_t u : around ) m_last_cavity[ u ] = v;
+            // Only edges between two of these vertices can be lost.
+            const auto lies_between = [ & ]( index_t a, index_t b )
+            {
+                return m_last_cavity[ a ] == v && m_last_cavity[ b ] == v;
+            };
+            for ( const index_t u : around )
+                for ( const std::uint32_t c : m_vertex_chains[ u ] )
+                {
+                    const std::vector<index_t>& chain = m_out.chains[ c ].vertices;
+                    if ( std::ranges::adjacent_find( chain, lies_between ) == chain.end() ) continue;
+                    m_recovered[ c ] = 0;
+                    enqueue( c );
+                }
         }
 
         void segment_recovery::enqueue( std::uint32_t c )

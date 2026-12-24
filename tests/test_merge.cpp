@@ -22,10 +22,13 @@ namespace tetramesh
             return o;
         }
 
-        TEST( Merge, OffByDefault )
+        TEST( Merge, CanBeTurnedOff )
         {
             const auto m = test::star_prism_mesh();
-            const auto r = generate( m.view() ).value();
+            EXPECT_FALSE( generate( m.view() ).value().mesh.surface_triangles.empty() );
+            generate_options o;
+            o.merge_coplanar_facets = false;
+            const auto r = generate( m.view(), o ).value();
             EXPECT_TRUE( r.mesh.surface_triangles.empty() );
             EXPECT_TRUE( r.mesh.surface_triangle_groups.empty() );
             EXPECT_TRUE( r.mesh.input_triangle_groups.empty() );

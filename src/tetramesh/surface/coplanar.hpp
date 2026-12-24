@@ -26,7 +26,8 @@ namespace tetramesh::surface
     };
 
     /// Two triangles at an edge are in one group if they are exactly coplanar, have the
-    /// same surface id and orientation, and no other triangle is at the edge.
+    /// same surface id and orientation, and no other triangle is at the edge. If the store
+    /// has common planes, coplanar means in one of them.
     [[nodiscard]] std::vector<index_t> coplanar_groups( const geometry::point_store& store,
                                                         std::span<const index_t> triangles,
                                                         std::span<const std::int32_t> surface_ids,
@@ -36,6 +37,13 @@ namespace tetramesh::surface
                                                           std::span<const index_t> triangles,
                                                           std::span<const std::int32_t> surface_ids,
                                                           std::span<const index_t> fixed_segments = {} );
+
+    /// The first triangle of the group of each triangle.
+    [[nodiscard]] std::vector<index_t> first_triangles( std::span<const index_t> triangle_groups );
+    /// The surface id of each retriangulated triangle; empty if the input has none.
+    [[nodiscard]] std::vector<std::int32_t> group_surface_ids( std::span<const index_t> triangle_groups,
+                                                               std::span<const index_t> input_groups,
+                                                               std::span<const std::int32_t> surface_ids );
 
     /// Edges with exactly two triangles, both in the same facet (edge keys).
     [[nodiscard]] std::unordered_set<std::uint64_t> inner_edges( std::span<const index_t> triangles,

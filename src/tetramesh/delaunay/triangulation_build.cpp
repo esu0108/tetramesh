@@ -1,3 +1,4 @@
+#include "tetramesh/geometry/vec3.hpp"
 #include "tetramesh/support/mesh_keys.hpp"
 #include "tetramesh/delaunay/triangulation_detail.hpp"
 
@@ -161,6 +162,10 @@ namespace tetramesh::delaunay
         {
             return error{ error_code::unsupported_geometry, "tetrahedron count exceeds the 32-bit index range" };
         }
+        catch ( const contradicting_signs& )
+        {
+            return error{ error_code::internal_error, "signs within the tolerance contradict each other" };
+        }
     }
 
     result<triangulation> triangulation::from_tetrahedra( geometry::point_store store,
@@ -220,6 +225,26 @@ namespace tetramesh::delaunay
             return order.size() == n;
         }
 
+        // The point farthest from the line through a and b.
+        index_t farthest_from_line( const geometry::point_store& s, index_t a, index_t b )
+        {
+            const point3d& origin = s.approx( a );
+            const point3d line = geometry::sub( s.approx( b ), origin );
+            index_t farthest = a;
+            double largest = 0;
+            for ( index_t v = 0; v < s.size(); ++v )
+            {
+                const double distance =
+                    geometry::length( geometry::cross( line, geometry::sub( s.approx( v ), origin ) ) );
+                if ( distance > largest )
+                {
+                    largest = distance;
+                    farthest = v;
+                }
+            }
+            return farthest;
+        }
+
         // Empty if there are none.
         std::vector<index_t> independent_points( const geometry::point_store& s, std::span<const index_t> order )
         {
@@ -231,6 +256,8 @@ namespace tetramesh::delaunay
                     ( v.size() == 2 && geometry::projection_axis( s, v[ 0 ], v[ 1 ], i ) >= 0 ) ||
                     ( v.size() == 3 && geometry::orient3d( s, v[ 0 ], v[ 1 ], v[ 2 ], i ) != sign::zero );
                 if ( independent ) v.push_back( i );
+                // Within a tolerance, nearly collinear points are coplanar with every other one.
+                if ( v.size() == 3 && s.has_planes() ) v[ 2 ] = farthest_from_line( s, v[ 0 ], v[ 1 ] );
                 if ( v.size() == 4 ) return v;
             }
             return {};
@@ -249,7 +276,7 @@ namespace tetramesh::delaunay
                                                    ? spatial::brio_order( points, options.seed, options.threads )
                                                    : options.insertion_order;
             triangulation tr;
-            tr.m_store = geometry::point_store( points );
+            tr.m_store = geometry::point_store( points, options.planes );
             tr.m_vertex_of_point.assign( n, invalid_index );
             tr.m_vertex_tet.assign( n, invalid_index );
             tr.m_rng = options.seed;
@@ -277,6 +304,10 @@ namespace tetramesh::delaunay
         catch ( const capacity_exceeded& )
         {
             return error{ error_code::unsupported_geometry, "tetrahedron count exceeds the 32-bit index range" };
+        }
+        catch ( const contradicting_signs& )
+        {
+            return error{ error_code::internal_error, "signs within the tolerance contradict each other" };
         }
     }
 } // namespace tetramesh::delaunay

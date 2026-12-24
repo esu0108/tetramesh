@@ -85,9 +85,10 @@ namespace tetramesh::geometry
         return true;
     }
 
-    point_store::point_store( std::span<const point3d> input_points )
+    point_store::point_store( std::span<const point3d> input_points, std::shared_ptr<const common_planes> planes )
         : m_approx( input_points.begin(), input_points.end() ), m_kind( input_points.size(), point_kind::input ),
-          m_slot( input_points.size(), invalid_index ), m_input_count( input_points.size() )
+          m_slot( input_points.size(), invalid_index ), m_input_count( input_points.size() ),
+          m_planes( std::move( planes ) )
     {
     }
 

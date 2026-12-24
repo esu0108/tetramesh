@@ -4,6 +4,7 @@
 // After Attene 2020 (doi:10.1016/j.cad.2020.102856) and Diazzi et al. 2023
 // (arXiv:2309.09805).
 
+#include "tetramesh/geometry/common_planes.hpp"
 #include "tetramesh/geometry/point.hpp"
 #include "tetramesh/geometry/predicates.hpp"
 #include "tetramesh/numeric/expansion.hpp"
@@ -12,6 +13,7 @@
 #include <tetramesh/index.hpp>
 
 #include <array>
+#include <memory>
 #include <span>
 #include <vector>
 
@@ -76,10 +78,16 @@ namespace tetramesh::geometry
     {
     public:
         point_store() = default;
-        explicit point_store( std::span<const point3d> input_points );
+        /// planes: nullptr if every sign is to be exact.
+        explicit point_store( std::span<const point3d> input_points,
+                              std::shared_ptr<const common_planes> planes = nullptr );
 
         [[nodiscard]] std::size_t size() const noexcept { return m_approx.size(); }
         [[nodiscard]] std::size_t input_count() const noexcept { return m_input_count; }
+        [[nodiscard]] bool has_planes() const noexcept { return m_planes != nullptr; }
+        /// Only if has_planes().
+        [[nodiscard]] const common_planes& planes() const noexcept { return *m_planes; }
+        [[nodiscard]] const std::shared_ptr<const common_planes>& shared_planes() const noexcept { return m_planes; }
         [[nodiscard]] point_kind kind( index_t v ) const noexcept { return m_kind[ v ]; }
         /// Input or interior.
         [[nodiscard]] bool is_explicit( index_t v ) const noexcept
@@ -151,12 +159,14 @@ namespace tetramesh::geometry
         std::vector<lnc_point> m_segment;
         std::vector<facet_point> m_facet;
         std::size_t m_input_count = 0;
+        std::shared_ptr<const common_planes> m_planes;
     };
 
     /// The nearest valid parameters; false if there are none.
     [[nodiscard]] bool quantize_facet_parameters( double& t, double& s ) noexcept;
 
-    // Exact predicates, with the signs of predicates.hpp.
+    // Exact predicates, with the signs of predicates.hpp. If the store has common planes,
+    // orient3d, insphere and incircle_coplanar are 0 within their tolerance.
     [[nodiscard]] sign orient3d( const point_store& s, index_t a, index_t b, index_t c, index_t d );
     [[nodiscard]] sign insphere( const point_store& s, index_t a, index_t b, index_t c, index_t d, index_t e );
     [[nodiscard]] sign orient3d( const point_store& s, index_t a, index_t b, index_t c, const point3d& d );

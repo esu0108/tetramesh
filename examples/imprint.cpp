@@ -56,7 +56,6 @@ int main()
     }
 
     tetramesh::generate_options options;
-    options.merge_coplanar_facets = true; // the splits inside flat faces do not matter
     options.refinement.enabled = true;
     options.refinement.size.global_size = 0.2;
     options.refinement.size.gradation = 0.5;

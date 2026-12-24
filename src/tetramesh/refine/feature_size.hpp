@@ -26,8 +26,8 @@ namespace tetramesh::refine
         /// for a vertex of no triangle).
         [[nodiscard]] std::vector<double> at_input_vertices( unsigned threads ) const;
 
-        /// The distance to the nearest triangle that shares no vertex with the one
-        /// nearest to p; infinity from `limit` on. Safe for concurrent use.
+        /// The radius of the smallest ball at p that meets two triangles without a common
+        /// vertex; infinity from `limit` on. Safe for concurrent use.
         [[nodiscard]] double at( const vec& p, double limit ) const;
 
         /// Nearest among the accepted triangles; invalid_index if there are none.
@@ -36,6 +36,12 @@ namespace tetramesh::refine
     private:
         const vec& point( index_t v ) const { return m_store->approx( v ); }
         double distance2( const vec& p, index_t triangle ) const;
+        bool share_vertex( index_t s, index_t t ) const;
+        // The squared radius up to which the nearest triangle and one without a common
+        // vertex are met; infinity from `limit` on.
+        double pair_with_nearest( const vec& p, double limit ) const;
+        // Those with a squared distance below limit2, from the nearest on.
+        std::vector<index_t> triangles_within( const vec& p, double limit2 ) const;
 
         const geometry::point_store* m_store = nullptr;
         std::span<const index_t> m_triangles;

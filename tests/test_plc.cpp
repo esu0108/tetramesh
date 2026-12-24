@@ -111,6 +111,7 @@ namespace tetramesh
             generate_options o;
             o.plc = true;
             o.threads = 2;
+            o.merge_coplanar_facets = false;
             if ( refine )
             {
                 o.refinement.enabled = true;

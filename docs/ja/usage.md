@@ -113,13 +113,13 @@ STL は三角形ごとに頂点を持つ形式なので、読み込み時に座�
 | 要素の大きさを決める | `refinement.enabled = true`、`refinement.size.global_size`（辺の長さの上限） |
 | 一部だけ細かくする | `refinement.size` の `balls`・`boxes`・`regions`・`patches`・`function` |
 | 有限要素法に使える形にする | `refinement.enabled` と `optimization.enabled` を両方 `true` |
-| 平らな面が細長い三角形に分かれた入力（CAD など） | `merge_coplanar_facets = true` |
+| 平らな面の中にある入力の辺も残す | `merge_coplanar_facets = false` |
 | 境界条件を付ける面を区別する | 入力の `surface_ids`、出力の `boundary_triangle_surface_ids`。三角形の分割と合わない範囲には [`imprint()`](api/imprint.md) で番号を付ける |
 | 点の数を抑える | `refinement.max_points` |
 
 - **細分化**は、大きすぎる四面体と、外接球の半径に対して辺が短すぎる四面体を、点を挿入して分割する。つぶれた四面体（sliver）は残ることがある。
 - **最適化**は、二面角の小さい四面体を、つなぎ替えと点の移動によって改善する。sliver はこの処理で減る。
-- **`merge_coplanar_facets`** は、同じ平面上で隣り合う三角形を分割し直す。形は変わらないが、平らな面の内部にある元の辺は残らない。面の番号が異なる三角形は対象にならない。
+- **`merge_coplanar_facets`**（既定で有効）は、同じ平面上で隣り合う三角形を分割し直す。CAD の表面などにある細長い三角形の影響を防ぐ。形は変わらないが、平らな面の内部にある元の辺は残らない。一部の辺だけを残すには、両側の面の番号を変えるか、`segments` で指定する。傾いた面は、座標の丸めで平面からわずかにずれるので、`coplanar_tolerance` 以内のずれを同じ平面とみなす。バイナリ STL のように座標が float に丸められている場合は、`3e-7` 程度に大きくする。
 
 サイズの指定が重なる場合は、最も小さい値を使う。
 

@@ -8,6 +8,7 @@
 #include "tetramesh/mesh_output.hpp"
 #include "tetramesh/support/mesh_keys.hpp"
 #include "tetramesh/surface/coplanar.hpp"
+#include "tetramesh/surface/find_planes.hpp"
 
 #include <algorithm>
 #include <array>
@@ -17,7 +18,6 @@
 #include <limits>
 #include <span>
 #include <string>
-#include <unordered_map>
 #include <unordered_set>
 #include <utility>
 #include <vector>
@@ -90,7 +90,7 @@ namespace tetramesh::remesh
 
         result<geometry::point_store> domain_builder::points() const
         {
-            geometry::point_store store( geometry::to_points( m_input.coordinates ) );
+            geometry::point_store store = tetramesh::surface::points_with_planes( m_input, m_mesh.coplanar_tolerance );
             const std::size_t n = m_mesh.input_vertex_count;
             for ( std::size_t v = n; v < n + m_mesh.steiner_points.size(); ++v )
             {
@@ -145,17 +145,9 @@ namespace tetramesh::remesh
                 return;
             }
             m_out.triangles = m_mesh.surface_triangles;
-            std::unordered_map<index_t, index_t> first; // group -> its first triangle
-            for ( const index_t group : m_mesh.surface_triangle_groups )
-            {
-                const auto t = static_cast<index_t>( m_out.triangle_facets.size() );
-                m_out.triangle_facets.push_back( first.emplace( group, t ).first->second );
-            }
-            if ( m_input.surface_ids.empty() ) return;
-            std::unordered_map<index_t, std::int32_t> group_id;
-            for ( std::size_t t = 0; t < m_mesh.input_triangle_groups.size(); ++t )
-                group_id[ m_mesh.input_triangle_groups[ t ] ] = m_input.surface_ids[ t ];
-            for ( const index_t group : m_mesh.surface_triangle_groups ) m_out.facet_ids.push_back( group_id[ group ] );
+            m_out.triangle_facets = tetramesh::surface::first_triangles( m_mesh.surface_triangle_groups );
+            m_out.facet_ids = tetramesh::surface::group_surface_ids(
+                m_mesh.surface_triangle_groups, m_mesh.input_triangle_groups, m_input.surface_ids );
         }
 
         void domain_builder::find_constraint_faces()
@@ -327,6 +319,7 @@ namespace tetramesh::remesh
             out.surface_triangles = mesh.surface_triangles;
             out.surface_triangle_groups = mesh.surface_triangle_groups;
             out.input_triangle_groups = mesh.input_triangle_groups;
+            out.coplanar_tolerance = mesh.coplanar_tolerance;
         }
         detail::store_optimization_results( built->statistics, improved );
         std::vector<index_t> parents = parents_of( out, locator );

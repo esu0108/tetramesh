@@ -1,0 +1,156 @@
+#include "meshes.hpp"
+
+#include <tetramesh/adapt.hpp>
+#include <tetramesh/generate.hpp>
+#include <tetramesh/mesh_validation.hpp>
+#include <tetramesh/quality.hpp>
+
+#include <gtest/gtest.h>
+
+#include <array>
+#include <cmath>
+#include <cstddef>
+#include <set>
+#include <vector>
+
+namespace tetramesh
+{
+    namespace
+    {
+        // Flat faces are then flat only up to rounding.
+        test::mesh tilted( test::mesh m, bool as_float = false )
+        {
+            const double c1 = std::cos( 0.5 ), s1 = std::sin( 0.5 ), c2 = std::cos( 0.7 ), s2 = std::sin( 0.7 );
+            for ( std::size_t i = 0; i < m.coords.size(); i += 3 )
+            {
+                const double x = m.coords[ i ], y = m.coords[ i + 1 ], z = m.coords[ i + 2 ];
+                const double x1 = c1 * x - s1 * y, y1 = s1 * x + c1 * y;
+                m.coords[ i ] = x1;
+                m.coords[ i + 1 ] = c2 * y1 - s2 * z;
+                m.coords[ i + 2 ] = s2 * y1 + c2 * z;
+            }
+            if ( as_float )
+                for ( double& x : m.coords ) x = static_cast<double>( static_cast<float>( x ) );
+            return m;
+        }
+
+        generate_options merging( double tolerance = 1e-12 )
+        {
+            generate_options o;
+            o.merge_coplanar_facets = true;
+            o.coplanar_tolerance = tolerance;
+            o.refinement.enabled = true;
+            o.optimization.enabled = true;
+            return o;
+        }
+
+        std::size_t group_count( const tet_mesh& mesh )
+        {
+            return std::set<index_t>( mesh.input_triangle_groups.begin(), mesh.input_triangle_groups.end() ).size();
+        }
+
+        std::size_t flat_tetrahedra( const tet_mesh& mesh )
+        {
+            quality_targets targets;
+            targets.min_dihedral_deg = 10;
+            return analyze( mesh, targets ).min_dihedral_violations;
+        }
+
+        TEST( MergeTilted, FacesOfAPlateAreMerged )
+        {
+            const auto m = tilted( test::box_mesh( 0, 0, 0, 1, 1, 0.05 ) );
+            generate_options unrefined = merging( 0 );
+            unrefined.refinement.enabled = false;
+            const auto exact = generate( m.view(), unrefined );
+            ASSERT_TRUE( exact ) << exact.error().message;
+            EXPECT_GT( group_count( exact->mesh ), 6u );
+            EXPECT_EQ( exact->mesh.coplanar_tolerance, 0 );
+
+            const auto r = generate( m.view(), merging() );
+            ASSERT_TRUE( r ) << r.error().message;
+            EXPECT_EQ( group_count( r->mesh ), 6u );
+            EXPECT_GT( r->mesh.coplanar_tolerance, 0 );
+            EXPECT_TRUE( validate_mesh( r->mesh, m.view() ).is_valid() );
+            EXPECT_EQ( flat_tetrahedra( r->mesh ), 0u );
+            EXPECT_LT( r->statistics.tetrahedra, 1000u );
+            EXPECT_EQ( analyze( r->mesh, {} ).negative_jacobian, 0u );
+        }
+
+        TEST( MergeTilted, FloatCoordinatesNeedALargerTolerance )
+        {
+            const auto m = tilted( test::cylinder_mesh( 32, 1, 0.5 ), true );
+            const auto r = generate( m.view(), merging( 3e-7 ) );
+            ASSERT_TRUE( r ) << r.error().message;
+            EXPECT_EQ( group_count( r->mesh ), 34u );
+            EXPECT_TRUE( validate_mesh( r->mesh, m.view() ).is_valid() );
+            EXPECT_EQ( flat_tetrahedra( r->mesh ), 0u );
+        }
+
+        TEST( MergeTilted, ExactlyFlatFacesUseNoTolerance )
+        {
+            const auto m = test::cylinder_mesh( 32, 1, 0.5 );
+            const auto r = generate( m.view(), merging() );
+            const auto exact = generate( m.view(), merging( 0 ) );
+            ASSERT_TRUE( r );
+            ASSERT_TRUE( exact );
+            EXPECT_EQ( r->mesh.coplanar_tolerance, 0 );
+            EXPECT_EQ( r->mesh.tetrahedra, exact->mesh.tetrahedra );
+            EXPECT_EQ( r->mesh.coordinates, exact->mesh.coordinates );
+        }
+
+        TEST( MergeTilted, ATooLargeToleranceStillGivesAValidMesh )
+        {
+            // The tolerance is as large as the triangles near the poles are high.
+            const auto m = tilted( test::uv_sphere_mesh( 24, 48 ) );
+            const auto r = generate( m.view(), merging( 1e-3 ) );
+            ASSERT_TRUE( r ) << r.error().message;
+            EXPECT_TRUE( validate_mesh( r->mesh, m.view() ).is_valid() );
+        }
+
+        TEST( MergeTilted, InvalidTolerancesAreRejected )
+        {
+            const auto m = test::box_mesh();
+            for ( const double tolerance : { -1e-12, 0.1, std::nan( "" ) } )
+            {
+                const auto r = generate( m.view(), merging( tolerance ) );
+                ASSERT_FALSE( r );
+                EXPECT_EQ( r.error().code, error_code::invalid_input );
+            }
+        }
+
+        TEST( MergeTilted, MeshesCanBeAdapted )
+        {
+            const auto m = tilted( test::cylinder_mesh( 24, 1, 0.5 ) );
+            const auto g = generate( m.view(), merging() );
+            ASSERT_TRUE( g ) << g.error().message;
+            const auto check = [ & ]( const auto& r )
+            {
+                ASSERT_TRUE( r ) << r.error().message;
+                EXPECT_EQ( r->mesh.coplanar_tolerance, g->mesh.coplanar_tolerance );
+                EXPECT_EQ( group_count( r->mesh ), 26u );
+                EXPECT_TRUE( validate_mesh( r->mesh, m.view() ).is_valid() );
+            };
+            adapt_options finer;
+            finer.refinement.size.global_size = 0.2;
+            check( refine_mesh( g->mesh, m.view(), finer ) );
+            coarsen_options coarser;
+            coarser.size.global_size = 1;
+            check( coarsen_mesh( g->mesh, m.view(), coarser ) );
+            anisotropic_options stretched;
+            stretched.metric.function = []( const std::array<double, 3>& )
+            {
+                return metric_tensor{ 25, 4, 4, 0, 0, 0 };
+            };
+            check( adapt_anisotropic( g->mesh, m.view(), stretched ) );
+        }
+
+        TEST( MergeTilted, ValidatorChecksTheTolerance )
+        {
+            const auto m = tilted( test::box_mesh( 0, 0, 0, 1, 1, 0.3 ) );
+            auto r = generate( m.view(), merging() );
+            ASSERT_TRUE( r );
+            r->mesh.coplanar_tolerance = 0;
+            EXPECT_FALSE( validate_mesh( r->mesh, m.view() ).is_valid() );
+        }
+    } // namespace
+} // namespace tetramesh

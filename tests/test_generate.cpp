@@ -122,13 +122,16 @@ namespace tetramesh
             const std::size_t nb = out.boundary_triangles.size() / 3;
             ASSERT_EQ( out.boundary_triangle_sources.size(), nb );
             ASSERT_EQ( out.boundary_triangle_tetrahedra.size(), nb );
+            const std::vector<index_t>& sources = out.surface_triangles.empty() ? m.tris : out.surface_triangles;
             double area = 0;
             for ( std::size_t b = 0; b < nb; ++b )
             {
                 const index_t src = out.boundary_triangle_sources[ b ];
-                for ( int k = 0; k < 3; ++k )
+                // Groups that are only nearly coplanar have no exact plane.
+                for ( int k = 0; k < 3 && out.coplanar_tolerance == 0; ++k )
                 {
-                    ASSERT_EQ( geometry::orient3d( s, m.tris[ 3 * src ], m.tris[ 3 * src + 1 ], m.tris[ 3 * src + 2 ],
+                    ASSERT_EQ( geometry::orient3d( s, sources[ 3 * src ], sources[ 3 * src + 1 ],
+                                                   sources[ 3 * src + 2 ],
                                                    out.boundary_triangles[ 3 * b + static_cast<std::size_t>( k ) ] ),
                                sign::zero )
                         << name;
@@ -231,14 +234,17 @@ namespace tetramesh
 
         TEST( Generate, TestShapesDefaultRule )
         {
-            for ( const auto& s : shapes() )
-            {
-                auto r = generate( s.m.view() );
-                ASSERT_TRUE( r ) << s.name << ": " << r.error().message;
-                check_mesh( s.m, r.value(), s.name );
-                if ( HasFatalFailure() ) return;
-                EXPECT_EQ( r.value().statistics.regions, 1u ) << s.name;
-            }
+            for ( const bool merge : { false, true } )
+                for ( const auto& s : shapes() )
+                {
+                    generate_options o;
+                    o.merge_coplanar_facets = merge;
+                    auto r = generate( s.m.view(), o );
+                    ASSERT_TRUE( r ) << s.name << ": " << r.error().message;
+                    check_mesh( s.m, r.value(), s.name );
+                    if ( HasFatalFailure() ) return;
+                    EXPECT_EQ( r.value().statistics.regions, 1u ) << s.name;
+                }
         }
 
         TEST( Generate, HollowBoxLeavesTheCavityEmpty )
@@ -342,7 +348,9 @@ namespace tetramesh
                                     shape{ "star 40", test::star_prism_mesh( 40, 2.0, 1.6, 1.0 ) },
                                     shape{ "slabs 20", test::stacked_slabs_mesh( 1, 20 ) } } )
             {
-                auto r = generate( s.m.view() );
+                generate_options o;
+                o.merge_coplanar_facets = false;
+                auto r = generate( s.m.view(), o );
                 ASSERT_TRUE( r ) << s.name << ": " << r.error().message;
                 check_mesh( s.m, r.value(), s.name );
                 if ( HasFatalFailure() ) return;
@@ -360,7 +368,9 @@ namespace tetramesh
         TEST( ValidateMesh, DetectsCorruptions )
         {
             const auto m = test::star_prism_mesh(); // has added points
-            auto gen = generate( m.view() );
+            generate_options o;
+            o.merge_coplanar_facets = false;
+            auto gen = generate( m.view(), o );
             ASSERT_TRUE( gen );
             const tet_mesh good = gen.value().mesh;
             ASSERT_FALSE( good.steiner_points.empty() );
@@ -451,7 +461,9 @@ namespace tetramesh
         TEST( ValidateMesh, DetectsWrongFacetAssignmentInTheSamePlane )
         {
             const auto m = test::box_mesh();
-            auto gen = generate( m.view() );
+            generate_options o;
+            o.merge_coplanar_facets = false;
+            auto gen = generate( m.view(), o );
             ASSERT_TRUE( gen );
             tet_mesh bad = gen.value().mesh;
             geometry::point_store s( points_of( m ) );

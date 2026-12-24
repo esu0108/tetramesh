@@ -70,8 +70,9 @@ namespace tetramesh
         /// Retriangulate groups of adjacent coplanar input triangles with the same
         /// surface id, so that thin triangles in flat parts force no small angles. The
         /// boundary triangles then need not follow the edges inside a group (see
-        /// tet_mesh::surface_triangles).
-        bool merge_coplanar_facets = false;
+        /// tet_mesh::surface_triangles). To keep an edge in a flat part, use different surface
+        /// ids or a constraint segment, or turn this off.
+        bool merge_coplanar_facets = true;
         /// Repair tetrahedra that are inverted by the rounding of the output coordinates.
         /// What remains is counted in statistics.rounding.inverted_after.
         bool repair_rounding = true;
@@ -83,6 +84,12 @@ namespace tetramesh
         unsigned threads = 0;
         /// Reports the progress, and can stop the run.
         progress_callback on_progress;
+        /// For merge_coplanar_facets: triangles are coplanar if their vertices are not
+        /// farther from a plane than this, relative to the largest coordinate. The default
+        /// allows for the rounding of double; use about 3e-7 for coordinates that were
+        /// rounded to float, as in binary STL files. If a larger value does not give a valid
+        /// mesh, only exactly coplanar triangles are merged. 0: always do so.
+        double coplanar_tolerance = 1e-12;
     };
 
     enum class steiner_kind : std::uint8_t
@@ -265,12 +272,15 @@ namespace tetramesh
 
         mesh_diagnostics diagnostics;
 
-        /// With merge_coplanar_facets only: the triangles meshed in place of the input
-        /// triangles, the coplanar group of each of them, and the group of each input
-        /// triangle.
+        /// The triangles meshed in place of the input triangles, the coplanar group of each
+        /// of them, and the group of each input triangle. Empty without
+        /// merge_coplanar_facets.
         std::vector<index_t> surface_triangles;
         std::vector<index_t> surface_triangle_groups;
         std::vector<index_t> input_triangle_groups;
+        /// Largest distance of the vertices of a coplanar group from its plane. 0: the
+        /// groups are exactly coplanar.
+        double coplanar_tolerance = 0;
     };
 
     struct generate_result

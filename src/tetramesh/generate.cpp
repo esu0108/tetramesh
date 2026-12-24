@@ -7,6 +7,7 @@
 #include "tetramesh/geometry/predicates.hpp"
 #include "tetramesh/improvement.hpp"
 #include "tetramesh/mesh_output.hpp"
+#include "tetramesh/surface_facets.hpp"
 #include "tetramesh/internal_options.hpp"
 #include "tetramesh/refine/refiner.hpp"
 #include "tetramesh/editing/working_mesh.hpp"
@@ -15,7 +16,7 @@
 #include "tetramesh/support/guard.hpp"
 #include "tetramesh/support/run_monitor.hpp"
 #include "tetramesh/support/stopwatch.hpp"
-#include "tetramesh/surface/coplanar.hpp"
+#include "tetramesh/surface/find_planes.hpp"
 
 #include <tetramesh/generate.hpp>
 #include <tetramesh/mesh_validation.hpp>
@@ -24,10 +25,13 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <optional>
+#include <span>
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
+#include <utility>
 #include <vector>
 
 namespace tetramesh
@@ -88,25 +92,6 @@ namespace tetramesh
             return list;
         }
 
-        // A merged group is one facet, named by its first triangle, and the edges inside
-        // it are no constraints.
-        std::vector<index_t> group_facets( const tetramesh::surface::coplanar_facets& merged,
-                                           std::span<const index_t> triangles, editing::face_map& faces,
-                                           std::unordered_set<std::uint64_t>& flat_edges )
-        {
-            std::vector<index_t> first( merged.group_count, invalid_index );
-            std::vector<index_t> triangle_facets( merged.triangle_groups.size() );
-            for ( std::size_t t = 0; t < triangle_facets.size(); ++t )
-            {
-                index_t& f = first[ merged.triangle_groups[ t ] ];
-                if ( f == invalid_index ) f = static_cast<index_t>( t );
-                triangle_facets[ t ] = f;
-            }
-            for ( auto& [ f, facet ] : faces ) facet = triangle_facets[ facet ];
-            flat_edges = tetramesh::surface::inner_edges( triangles, triangle_facets );
-            return triangle_facets;
-        }
-
         editing::edge_map subsegment_edges( const std::vector<constrained::segment_chain>& chains,
                                             const std::unordered_set<std::uint64_t>& flat_edges,
                                             const std::unordered_map<std::uint64_t, index_t>& given )
@@ -131,17 +116,6 @@ namespace tetramesh
             for ( const auto& [ s, key ] : by_index )
                 for ( const index_t v : editing::edge_vertices( key ) ) pairs.push_back( v );
             return pairs;
-        }
-
-        std::vector<std::int32_t> group_surface_ids( const tetramesh::surface::coplanar_facets& merged,
-                                                     std::span<const std::int32_t> surface_ids )
-        {
-            std::vector<std::int32_t> group_id( merged.group_count, 0 );
-            for ( std::size_t t = 0; t < merged.input_groups.size(); ++t )
-                group_id[ merged.input_groups[ t ] ] = surface_ids[ t ];
-            std::vector<std::int32_t> ids;
-            for ( index_t g : merged.triangle_groups ) ids.push_back( group_id[ g ] );
-            return ids;
         }
 
         // Takes the lists out of the result to free them.
@@ -170,22 +144,56 @@ namespace tetramesh
             return {};
         }
 
-        // The stages of generate().
+        support::run_monitor::stages stages( const generate_options& options )
+        {
+            return { { progress_stage::input_validation, 0.04 },
+                     { progress_stage::tetrahedralization, 0.03 },
+                     { progress_stage::boundary_recovery, 0.08 },
+                     { progress_stage::refinement, options.refinement.enabled ? 0.55 : 0.0 },
+                     { progress_stage::optimization, options.optimization.enabled ? 0.2 : 0.0 },
+                     { progress_stage::output, 0.1 } };
+        }
+
+        // What all attempts share.
+        struct run_context
+        {
+            const surface_mesh_view& surface;
+            const generate_options& options;
+            support::run_monitor monitor;
+            support::stopwatch watch{};
+            double input_validation = 0; // seconds
+        };
+
+        result<void> validate_input( run_context& run )
+        {
+            run.monitor.begin( progress_stage::input_validation );
+            const double tolerance = run.options.coplanar_tolerance;
+            if ( !( tolerance >= 0 && tolerance <= 1e-3 ) )
+                return invalid_options( "coplanar_tolerance must be in [0, 1e-3]" );
+            validation_options vo;
+            vo.plc = run.options.plc;
+            const auto report = validate_surface( run.surface, vo );
+            if ( !report ) return with_stage( report.error(), failure_stage::input_validation );
+            if ( !report->is_valid() ) return input_error( *report );
+            run.watch.lap( run.input_validation );
+            return {};
+        }
+
+        // The stages of generate() after the validation of the input.
         class generation
         {
         public:
-            generation( const surface_mesh_view& surface, const generate_options& options )
-                : m_surface( surface ), m_options( options ), m_monitor( options.on_progress, stages( options ) )
+            // points: the input vertices.
+            generation( run_context& run, const geometry::point_store& points )
+                : m_surface( run.surface ), m_options( run.options ), m_monitor( run.monitor ), m_watch( run.watch ),
+                  m_input( points ), m_facets( points, run.surface, run.options.merge_coplanar_facets )
             {
+                m_times.input_validation = run.input_validation;
             }
 
             result<generate_result> run();
 
         private:
-            static support::run_monitor::stages stages( const generate_options& options );
-            result<void> validate_input();
-            // Replaces m_triangles and m_facet_ids by the merged groups.
-            void merge_coplanar();
             result<void> tetrahedralize();
             result<void> recover_boundary();
             // Connected spaces, their nesting and the regions.
@@ -211,20 +219,16 @@ namespace tetramesh
 
             const surface_mesh_view& m_surface;
             const generate_options& m_options;
-            support::run_monitor m_monitor;
-            support::stopwatch m_watch;
+            support::run_monitor& m_monitor;
+            support::stopwatch& m_watch;
             generate_timings m_times;
 
-            std::vector<point3d> m_points;
-            tetramesh::surface::coplanar_facets m_merged;
-            std::vector<std::int32_t> m_merged_ids;
-            std::span<const index_t> m_triangles;
-            std::span<const std::int32_t> m_facet_ids; // surface id per triangle (may be empty)
+            const geometry::point_store& m_input;
+            detail::surface_facets m_facets;
 
             std::optional<triangulation> m_tr;
             editing::face_map m_faces;
             editing::edge_map m_edges;
-            std::vector<index_t> m_triangle_facets;                      // empty: each triangle its own
             std::unordered_map<std::uint64_t, index_t> m_given_segments; // edge key -> first input segment
             detail::space_classification m_spaces;
 
@@ -233,67 +237,37 @@ namespace tetramesh
             detail::improvement m_improved;
         };
 
-        support::run_monitor::stages generation::stages( const generate_options& options )
-        {
-            return { { progress_stage::input_validation, 0.04 },
-                     { progress_stage::tetrahedralization, 0.03 },
-                     { progress_stage::boundary_recovery, 0.08 },
-                     { progress_stage::refinement, options.refinement.enabled ? 0.55 : 0.0 },
-                     { progress_stage::optimization, options.optimization.enabled ? 0.2 : 0.0 },
-                     { progress_stage::output, 0.1 } };
-        }
-
-        result<void> generation::validate_input()
-        {
-            m_monitor.begin( progress_stage::input_validation );
-            validation_options vo;
-            vo.plc = m_options.plc;
-            const auto report = validate_surface( m_surface, vo );
-            if ( !report ) return with_stage( report.error(), failure_stage::input_validation );
-            if ( !report->is_valid() ) return input_error( *report );
-            m_points = geometry::to_points( m_surface.coordinates );
-            m_triangles = m_surface.triangles;
-            m_facet_ids = m_surface.surface_ids;
-            return {};
-        }
-
-        void generation::merge_coplanar()
-        {
-            const geometry::point_store input( m_points );
-            m_merged = tetramesh::surface::retriangulate_coplanar( input, m_surface.triangles, m_surface.surface_ids,
-                                                                   m_surface.segments );
-            m_triangles = m_merged.triangles;
-            if ( m_surface.surface_ids.empty() ) return;
-            m_merged_ids = group_surface_ids( m_merged, m_surface.surface_ids );
-            m_facet_ids = m_merged_ids;
-        }
-
         result<void> generation::tetrahedralize()
         {
             delaunay::delaunay_options dopt;
             dopt.threads = m_options.threads;
             dopt.progress = m_monitor.begin( progress_stage::tetrahedralization );
-            auto built = triangulation::build( m_points, dopt );
+            dopt.planes = m_input.shared_planes();
+            const std::vector<point3d> points = geometry::to_points( m_surface.coordinates );
+            auto built = triangulation::build( points, dopt );
             if ( !built ) return with_stage( built.error(), failure_stage::delaunay );
             m_tr.emplace( std::move( *built ) );
-            return {};
+            // Only signs that are not exact can contradict each other.
+            return m_input.has_planes() ? check_structure( "the first tetrahedralization" ) : result<void>();
         }
 
         result<void> generation::recover_boundary()
         {
             const support::progress_scope progress = m_monitor.begin( progress_stage::boundary_recovery );
             // Take the diagonals the tetrahedralization already has.
-            if ( m_options.merge_coplanar_facets ) tetramesh::surface::match_inner_edges( *m_tr, m_merged );
+            m_facets.match_edges( *m_tr );
             const std::vector<constrained::segment> list =
-                constraint_segments( m_triangles, m_surface.segments, m_given_segments );
+                constraint_segments( m_facets.triangles(), m_surface.segments, m_given_segments );
             constrained::segment_recovery_options segment_options;
             segment_options.progress = progress.part( 0, 0.5 );
+            // Signs that contradict each other can ask for more and more points.
+            if ( m_input.has_planes() ) segment_options.max_steiner_points = 8 * list.size() + 1024;
             const auto segments = constrained::recover_segments( *m_tr, list, segment_options );
             if ( !segments ) return with_stage( segments.error(), failure_stage::segment_recovery );
             m_watch.lap( m_times.segment_recovery );
             constrained::facet_recovery_options facet_options;
             facet_options.progress = progress.part( 0.5, 1 );
-            auto facets = constrained::recover_facets( *m_tr, m_triangles, *segments, facet_options );
+            auto facets = constrained::recover_facets( *m_tr, m_facets.triangles(), *segments, facet_options );
             if ( !facets ) return with_stage( facets.error(), failure_stage::facet_recovery );
             m_watch.lap( m_times.facet_recovery );
             if ( auto r = check_structure( "boundary recovery" ); !r ) return r;
@@ -302,10 +276,8 @@ namespace tetramesh
             m_recovered.recovery.missing_facets = facets->statistics.initially_missing;
             m_recovered.recovery.cavity_expansions = facets->statistics.expansions;
             m_faces = take_faces( *facets );
-            std::unordered_set<std::uint64_t> flat_edges;
-            if ( m_options.merge_coplanar_facets )
-                m_triangle_facets = group_facets( m_merged, m_triangles, m_faces, flat_edges );
-            m_edges = subsegment_edges( segments->chains, flat_edges, m_given_segments );
+            m_facets.name_facets( m_faces );
+            m_edges = subsegment_edges( segments->chains, m_facets.flat_edges(), m_given_segments );
             return {};
         }
 
@@ -399,10 +371,10 @@ namespace tetramesh
             {
                 const std::vector<index_t> segments = segment_pairs( m_given_segments );
                 refine::refine_options ro = detail::refiner_options( refinement, &size, m_options.threads );
-                ro.triangle_facets = m_triangle_facets;
+                ro.triangle_facets = m_facets.facet_of_triangle();
                 ro.segments = segments;
                 ro.progress = m_monitor.begin( progress_stage::refinement );
-                auto r = refine::refine( mesh, m_triangles, ro );
+                auto r = refine::refine( mesh, m_facets.triangles(), ro );
                 if ( !r ) return r.error();
                 m_refined = std::move( *r );
                 m_watch.lap( m_times.refinement );
@@ -429,7 +401,7 @@ namespace tetramesh
                 {
                     return space( t );
                 },
-                m_faces, m_facet_ids, m_options.plc );
+                m_faces, m_facets.surface_ids(), m_options.plc );
             if ( !built )
                 return error{ error_code::internal_error,
                               "generate: " + built.error().message,
@@ -441,12 +413,8 @@ namespace tetramesh
                                          {
                                              return is_edge_meshed( u, v );
                                          } );
-            if ( m_options.merge_coplanar_facets )
-            {
-                out.mesh.surface_triangles = std::move( m_merged.triangles );
-                out.mesh.surface_triangle_groups = std::move( m_merged.triangle_groups );
-                out.mesh.input_triangle_groups = std::move( m_merged.input_groups );
-            }
+            m_facets.store( out.mesh );
+            if ( m_input.has_planes() ) out.mesh.coplanar_tolerance = m_input.planes().tolerance();
             out.statistics.recovery = m_recovered.recovery;
             for ( std::uint32_t c = 1; c < m_spaces.count; ++c )
                 out.statistics.hole_spaces += m_spaces.meshed[ c ] ? 0u : 1u;
@@ -469,8 +437,6 @@ namespace tetramesh
 
         result<generate_result> generation::run()
         {
-            if ( auto r = validate_input(); !r ) return r.error();
-            if ( m_options.merge_coplanar_facets ) merge_coplanar();
             m_watch.lap( m_times.input_validation );
             if ( auto r = tetrahedralize(); !r ) return r.error();
             m_watch.lap( m_times.delaunay );
@@ -482,6 +448,31 @@ namespace tetramesh
             m_watch.lap( m_times.regions );
             return output();
         }
+
+        // The tolerance as a distance; 0 if exact signs are to be used.
+        double coplanar_distance( const surface_mesh_view& surface, const generate_options& options )
+        {
+            if ( !options.merge_coplanar_facets ) return 0;
+            double largest = 0;
+            for ( const double x : surface.coordinates ) largest = std::max( largest, std::abs( x ) );
+            return options.coplanar_tolerance * largest;
+        }
+
+        result<generate_result> generate_checked( const surface_mesh_view& surface, const generate_options& options )
+        {
+            run_context run{ surface, options, { options.on_progress, stages( options ) } };
+            if ( auto r = validate_input( run ); !r ) return r.error();
+            const geometry::point_store points =
+                tetramesh::surface::points_with_planes( surface, coplanar_distance( surface, options ) );
+            if ( points.has_planes() )
+            {
+                auto r = generation( run, points ).run();
+                const bool other_reason = !r && ( r.error().code == error_code::invalid_input ||
+                                                  r.error().code == error_code::out_of_memory );
+                if ( r || other_reason ) return r;
+            }
+            return generation( run, geometry::point_store( geometry::to_points( surface.coordinates ) ) ).run();
+        }
     } // namespace
 
     result<generate_result> generate( const surface_mesh_view& surface, const generate_options& options )
@@ -489,7 +480,7 @@ namespace tetramesh
         return support::guard( "generate",
                                [ & ]
                                {
-                                   return generation( surface, options ).run();
+                                   return generate_checked( surface, options );
                                } );
     }
 } // namespace tetramesh

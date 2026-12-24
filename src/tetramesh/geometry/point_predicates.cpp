@@ -1,6 +1,7 @@
 #include "tetramesh/geometry/point_store.hpp"
 
 #include "tetramesh/geometry/projection.hpp"
+#include "tetramesh/geometry/tolerant_predicates.hpp"
 #include "tetramesh/numeric/interval.hpp"
 
 #include <algorithm>
@@ -333,6 +334,7 @@ namespace tetramesh::geometry
 
     sign orient3d( const point_store& s, index_t a, index_t b, index_t c, index_t d )
     {
+        if ( s.has_planes() && detail::nearly_coplanar( s, a, b, c, d ) ) return sign::zero;
         if ( s.is_explicit( a ) && s.is_explicit( b ) && s.is_explicit( c ) && s.is_explicit( d ) )
         {
             return orient3d( s.approx( a ), s.approx( b ), s.approx( c ), s.approx( d ) );
@@ -362,6 +364,8 @@ namespace tetramesh::geometry
 
     sign insphere( const point_store& s, index_t a, index_t b, index_t c, index_t d, index_t e )
     {
+        if ( s.has_planes() )
+            if ( const auto decided = detail::insphere_by_planes( s, a, b, c, d, e ) ) return *decided;
         if ( s.is_explicit( a ) && s.is_explicit( b ) && s.is_explicit( c ) && s.is_explicit( d ) &&
              s.is_explicit( e ) )
         {
@@ -393,6 +397,11 @@ namespace tetramesh::geometry
 
     int projection_axis( const point_store& s, index_t a, index_t b, index_t c )
     {
+        // The projection along a plane is only rounding.
+        if ( s.has_planes() )
+            if ( const int axis = detail::widest_projection( s, a, b, c );
+                 orient2d_dropped( s, a, b, c, axis ) != sign::zero )
+                return axis;
         for ( int axis = 2; axis >= 0; --axis )
         {
             if ( orient2d_dropped( s, a, b, c, axis ) != sign::zero ) return axis;
@@ -405,6 +414,7 @@ namespace tetramesh::geometry
         const int axis = projection_axis( s, a, b, c );
         assert( axis >= 0 );
         const auto [ u, v ] = kept_axes( axis );
+        if ( s.has_planes() && detail::nearly_cocircular( s, a, b, c, p, u, v ) ) return sign::zero;
         const int o2 = static_cast<int>( orient2d_dropped( s, a, b, c, axis ) );
         const auto combine = [ o2 ]( int det_sign )
         {

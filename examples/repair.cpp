@@ -47,7 +47,6 @@ int main( int argc, char** argv )
     }
 
     tetramesh::generate_options options;
-    options.merge_coplanar_facets = true; // the splits inside flat faces do not matter
     options.refinement.enabled = true;
     options.refinement.size.global_size = argc > 4 ? std::atof( argv[ 4 ] ) : 0;
     options.optimization.enabled = true;

@@ -36,7 +36,7 @@
 | メンバー | 型 | 大きさ | 意味 |
 |---|---|---|---|
 | `boundary_triangles` | `std::vector<index_t>` | 3b | 頂点番号。法線は、属する四面体の外を向く |
-| `boundary_triangle_sources` | `std::vector<index_t>` | b | 対応する入力の三角形。`merge_coplanar_facets` を使った場合は、`surface_triangles` の中で、同じグループの最初の三角形 |
+| `boundary_triangle_sources` | `std::vector<index_t>` | b | 対応する入力の三角形。`merge_coplanar_facets` が有効（既定）の場合は、`surface_triangles` の中で、同じグループの最初の三角形 |
 | `boundary_triangle_tetrahedra` | `std::vector<index_t>` | b | 属する四面体 |
 | `boundary_triangle_surface_ids` | `std::vector<std::int32_t>` | b | 対応する入力の三角形の `surface_ids`。指定がなければ 0 |
 
@@ -47,13 +47,14 @@
 | `segment_edges` | `std::vector<index_t>` | 2e | 線分に沿ったメッシュの辺。線分ごとに、端から順に並ぶ |
 | `segment_edge_sources` | `std::vector<index_t>` | e | 対応する入力の線分 |
 
-**分割し直した表面**（`merge_coplanar_facets` を使った場合だけ。それ以外は空）
+**分割し直した表面**（`merge_coplanar_facets` を `false` にした場合は空）
 
 | メンバー | 型 | 意味 |
 |---|---|---|
 | `surface_triangles` | `std::vector<index_t>` | 分割し直した後の三角形。数は入力と同じ |
 | `surface_triangle_groups` | `std::vector<index_t>` | `surface_triangles` の三角形ごとの、グループの番号。グループは、同じ平面上でつながった三角形の集まり |
 | `input_triangle_groups` | `std::vector<index_t>` | 入力の三角形ごとの、グループの番号 |
+| `coplanar_tolerance` | `double` | グループの頂点と平面との距離の上限（座標と同じ単位）。0 の場合、グループは厳密に同じ平面にある |
 
 **その他**
 

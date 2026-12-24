@@ -29,6 +29,7 @@ namespace tetramesh
             o.refinement.max_radius_edge_ratio = max_ratio;
             o.refinement.size.global_size = h;
             o.refinement.max_points = max_points;
+            o.merge_coplanar_facets = false;
             return o;
         }
 
@@ -76,7 +77,9 @@ namespace tetramesh
             EXPECT_EQ( q.radius_edge_violations, 0u );
             EXPECT_EQ( q.non_positive_volume, 0u );
             EXPECT_NEAR( q.total_volume, 1.0, 1e-12 );
-            const auto base = generate_ok( m, {} );
+            generate_options unrefined = refined( 2.0, 0.2 );
+            unrefined.refinement.enabled = false;
+            const auto base = generate_ok( m, unrefined );
             EXPECT_EQ( r.mesh.steiner_points.size(), base.mesh.steiner_points.size() + st.refinement.segment_points +
                                                          st.refinement.facet_points + st.refinement.interior_points );
             std::size_t interior = 0;
@@ -349,6 +352,7 @@ namespace tetramesh
             {
                 auto o = refined( 2.0, 0.4 );
                 o.merge_coplanar_facets = merge;
+                o.coplanar_tolerance = 0; // with a tolerance, no tetrahedron is that flat
                 o.repair_rounding = false;
                 const auto off = generate_ok( m, o );
                 ASSERT_GT( off.statistics.rounding.inverted_after, 0u ); // some are inverted
@@ -366,6 +370,7 @@ namespace tetramesh
             // This one needs the insertion of points.
             auto o = refined( 2.0, 0.25 );
             o.merge_coplanar_facets = true;
+            o.coplanar_tolerance = 0;
             const auto fine = generate_ok( test::ellipsoid_mesh( 15, 30, 2.0, 1.0, 0.3 ), o );
             EXPECT_GT( fine.statistics.rounding.inverted_before_repair, 0u );
             EXPECT_GT( fine.statistics.rounding.repair_points, 0u );

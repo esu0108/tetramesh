@@ -36,11 +36,12 @@ result<generate_result> generate( const surface_mesh_view& surface, const genera
 | `region_seeds` | `std::span<const region_seed>` | 空 | 空の場合、最も外側の面の内側から、その中にある面の内側を除いた部分をメッシュにする。指定した場合、シードのある空間だけをメッシュにする |
 | `refinement` | `refinement_options` | 無効 | 細分化 |
 | `optimization` | `optimization_options` | 無効 | 最適化 |
-| `merge_coplanar_facets` | `bool` | `false` | 同じ平面上で隣り合い、面の番号も同じ三角形を分割し直す。平らな面に含まれる細長い三角形の影響を防ぐ。結果は [`tet_mesh::surface_triangles`](mesh.md#tet_mesh) に入る |
+| `merge_coplanar_facets` | `bool` | `true` | 同じ平面上（`coplanar_tolerance` 以内）で隣り合い、面の番号も同じ三角形を分割し直す。平らな面に含まれる細長い三角形の影響を防ぐ。結果は [`tet_mesh::surface_triangles`](mesh.md#tet_mesh) に入る |
 | `repair_rounding` | `bool` | `true` | 座標の丸めで反転した四面体を修復する |
 | `plc` | `bool` | `false` | 開いた面と、3 枚以上の三角形が共有する辺を許可する。三角形の向きは問わない |
 | `threads` | `unsigned` | `0` | スレッド数。0 ですべて使う。出力には影響しない |
 | `on_progress` | [`progress_callback`](basics.md#progress) | なし | 進み具合を受け取る関数。`false` を返すと中断する |
+| `coplanar_tolerance` | `double` | `1e-12` | `merge_coplanar_facets` で、同じ平面とみなす頂点のずれ。座標の絶対値の最大に対する比で、0〜0.001。既定値は double の丸めに合わせてある。float に丸めた座標（バイナリ STL など）では `3e-7` 程度にする。0 の場合と、許容誤差を使って正しいメッシュを作れなかった場合は、厳密に同じ平面にある三角形だけをまとめる |
 
 ## `region_seed`
 

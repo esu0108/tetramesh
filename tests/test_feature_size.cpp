@@ -62,6 +62,32 @@ namespace tetramesh
             }
         }
 
+        TEST( FeatureSize, OnTheEdgeOfAThinPlate )
+        {
+            // Top and side are both at distance 0 there, and only the side touches the bottom.
+            // The result must not depend on which of them counts as the nearest.
+            const auto m = test::box_mesh( 0, 0, 0, 4, 4, 0.1 );
+            for ( const double tilt : { 0.0, 0.3, 0.7, 1.1 } )
+            {
+                const auto place = [ & ]( const geometry::point3d& p ) -> geometry::point3d
+                {
+                    return { std::cos( tilt ) * p[ 0 ] - std::sin( tilt ) * p[ 2 ], p[ 1 ],
+                             std::sin( tilt ) * p[ 0 ] + std::cos( tilt ) * p[ 2 ] };
+                };
+                std::vector<geometry::point3d> points = points_of( m );
+                for ( auto& p : points ) p = place( p );
+                const geometry::point_store s( points );
+                const refine::feature_field f( s, m.tris );
+                const double inf = std::numeric_limits<double>::infinity();
+                for ( const double x : { 1.0, 1.7, 2.9 } )
+                    for ( const double y : { 0.0, 4.0 } )
+                        for ( const double z : { 0.0, 0.1 } )
+                            for ( const double limit : { inf, 0.15 } )
+                                EXPECT_NEAR( f.at( place( { x, y, z } ), limit ), 0.1, 1e-9 )
+                                    << tilt << " " << x << " " << y;
+            }
+        }
+
         TEST( FeatureSize, AVertexNextToTheOppositeEdgeOfItsOwnTriangle )
         {
             // The obtuse vertex is close to the opposite edge.

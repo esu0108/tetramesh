@@ -22,6 +22,7 @@ add_library(tetramesh STATIC
     src/tetramesh/geometry/intersection.cpp
     src/tetramesh/geometry/point_store.cpp
     src/tetramesh/geometry/point_predicates.cpp
+    src/tetramesh/geometry/tolerant_predicates.cpp
     src/tetramesh/validation/surface_validation.cpp
     src/tetramesh/spatial/insertion_order.cpp
     src/tetramesh/spatial/box_tree.cpp
@@ -30,6 +31,7 @@ add_library(tetramesh STATIC
     src/tetramesh/delaunay/triangulation.cpp
     src/tetramesh/delaunay/triangulation_replace.cpp
     src/tetramesh/delaunay/triangulation_star.cpp
+    src/tetramesh/delaunay/triangulation_visibility.cpp
     src/tetramesh/delaunay/triangulation_cavity.cpp
     src/tetramesh/delaunay/triangulation_build.cpp
     src/tetramesh/delaunay/validate.cpp
@@ -42,6 +44,7 @@ add_library(tetramesh STATIC
     src/tetramesh/generate.cpp
     src/tetramesh/spaces.cpp
     src/tetramesh/improvement.cpp
+    src/tetramesh/surface_facets.cpp
     src/tetramesh/mesh_output.cpp
     src/tetramesh/io/surface.cpp
     src/tetramesh/io/text.cpp
@@ -72,6 +75,7 @@ add_library(tetramesh STATIC
     src/tetramesh/report.cpp
     src/tetramesh/surface/check_arrays.cpp
     src/tetramesh/surface/coplanar.cpp
+    src/tetramesh/surface/find_planes.cpp
     src/tetramesh/surface/mark_volume.cpp
     src/tetramesh/surface/split_surface.cpp
     src/tetramesh/surface/triangle_conflict.cpp

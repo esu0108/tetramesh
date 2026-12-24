@@ -153,6 +153,10 @@ namespace tetramesh::delaunay
         struct capacity_exceeded
         {
         };
+        /// Signs that are 0 within a tolerance contradict each other.
+        struct contradicting_signs
+        {
+        };
 
         inline std::uint64_t next_random( std::uint64_t& state ) noexcept
         {

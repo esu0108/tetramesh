@@ -332,21 +332,13 @@ namespace tetramesh::delaunay
                 ++m_stats.walk_fallbacks;
                 for ( index_t s = 0; s < m_tets.size(); ++s )
                 {
-                    if ( !alive( s ) || is_ghost( s ) ) continue;
-                    const tetrahedron& st = m_tets[ s ];
-                    bool inside = true;
-                    for ( std::size_t i = 0; i < 4 && inside; ++i )
-                    {
-                        std::array<index_t, 4> w = st.v;
-                        w[ i ] = p;
-                        inside = geometry::orient3d( m_store, w[ 0 ], w[ 1 ], w[ 2 ], w[ 3 ] ) != sign::negative;
-                    }
-                    if ( inside ) return s;
+                    if ( alive( s ) && !is_ghost( s ) && contains( s, p ) ) return s;
                 }
                 for ( index_t s = 0; s < m_tets.size(); ++s )
                 {
                     if ( alive( s ) && is_ghost( s ) && in_conflict( s, p ) ) return s;
                 }
+                if ( m_store.has_planes() ) throw contradicting_signs();
                 assert( false && "point location failed" );
                 return t;
             }
@@ -371,6 +363,7 @@ namespace tetramesh::delaunay
             }
         }
         grow_cavity( p, start );
+        if ( m_store.has_planes() ) make_star_shaped( p, start );
         fill_cavity( p );
         m_vertex_of_point[ p ] = p;
         ++m_stats.inserted_points;
@@ -385,13 +378,11 @@ namespace tetramesh::delaunay
             m_epoch = 0;
         }
         m_epoch += 2;
-        const std::uint32_t in_cavity = m_epoch;
-        const std::uint32_t outside = m_epoch + 1;
         m_cavity.clear();
         m_boundary.clear();
         m_stack.clear();
         m_stack.push_back( start );
-        m_mark[ start ] = in_cavity;
+        m_mark[ start ] = in_cavity();
         while ( !m_stack.empty() )
         {
             const index_t c = m_stack.back();
@@ -399,23 +390,27 @@ namespace tetramesh::delaunay
             m_cavity.push_back( c );
             for ( std::size_t i = 0; i < 4; ++i )
             {
-                const index_t e = m_tets[ c ].adj[ i ];
-                const index_t n = tet_of( e );
-                if ( m_mark[ n ] == in_cavity ) continue;
-                if ( m_mark[ n ] != outside && in_conflict( n, p ) )
+                const index_t n = m_tets[ c ].neighbor( i );
+                if ( m_mark[ n ] == in_cavity() ) continue;
+                if ( m_mark[ n ] != outside() && in_conflict( n, p ) )
                 {
-                    m_mark[ n ] = in_cavity;
+                    m_mark[ n ] = in_cavity();
                     m_stack.push_back( n );
                     continue;
                 }
-                m_mark[ n ] = outside;
-                boundary_face b{ m_tets[ c ].v, i, e };
-                b.v[ i ] = p;
-                m_boundary.push_back( b );
+                m_mark[ n ] = outside();
+                add_boundary_face( c, i, p );
             }
         }
         m_stats.cavity_tetrahedra += m_cavity.size();
         m_stats.max_cavity_tetrahedra = std::max( m_stats.max_cavity_tetrahedra, m_cavity.size() );
+    }
+
+    void triangulation::add_boundary_face( index_t c, std::size_t i, index_t p )
+    {
+        boundary_face b{ m_tets[ c ].v, i, m_tets[ c ].adj[ i ] };
+        b.v[ i ] = p;
+        m_boundary.push_back( b );
     }
 
     void triangulation::fill_cavity( index_t p )

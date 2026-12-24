@@ -1,10 +1,12 @@
 #include "tetramesh/surface/coplanar.hpp"
 
+#include "tetramesh/geometry/tolerant_predicates.hpp"
 #include "tetramesh/support/mesh_keys.hpp"
 #include "tetramesh/support/union_find.hpp"
 
 #include <algorithm>
 #include <unordered_map>
+#include <utility>
 
 namespace tetramesh::surface
 {
@@ -54,7 +56,9 @@ namespace tetramesh::surface
                     const index_t x = triangles[ 3 * u + j ];
                     if ( x != a && x != b ) d = x;
                 }
-                if ( geometry::orient3d( store, a, b, c, d ) == sign::zero ) uf.unite( t, u );
+                const bool coplanar = store.has_planes() ? geometry::share_plane( store, a, b, c, d )
+                                                         : geometry::orient3d( store, a, b, c, d ) == sign::zero;
+                if ( coplanar ) uf.unite( t, u );
             }
         }
         // In the order of their smallest triangle.
@@ -147,6 +151,30 @@ namespace tetramesh::surface
                                       directed_edge_key( c, a ) } )
                 stack.push_back( x );
         }
+        return out;
+    }
+
+    std::vector<index_t> first_triangles( std::span<const index_t> triangle_groups )
+    {
+        std::vector<index_t> first( triangle_groups.size(), invalid_index ), out;
+        out.reserve( triangle_groups.size() );
+        for ( const index_t group : triangle_groups )
+        {
+            if ( first[ group ] == invalid_index ) first[ group ] = static_cast<index_t>( out.size() );
+            out.push_back( first[ group ] );
+        }
+        return out;
+    }
+
+    std::vector<std::int32_t> group_surface_ids( std::span<const index_t> triangle_groups,
+                                                 std::span<const index_t> input_groups,
+                                                 std::span<const std::int32_t> surface_ids )
+    {
+        if ( surface_ids.empty() ) return {};
+        std::vector<std::int32_t> of_group( input_groups.size(), 0 ), out;
+        for ( std::size_t t = 0; t < input_groups.size(); ++t ) of_group[ input_groups[ t ] ] = surface_ids[ t ];
+        out.reserve( triangle_groups.size() );
+        for ( const index_t group : triangle_groups ) out.push_back( of_group[ group ] );
         return out;
     }
 

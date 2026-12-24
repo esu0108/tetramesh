@@ -50,6 +50,8 @@ namespace tetramesh::delaunay
         /// For the default order only; the insertion is sequential.
         unsigned threads = 1;
         support::progress_scope progress;
+        /// See geometry::point_store.
+        std::shared_ptr<const geometry::common_planes> planes;
     };
 
     struct delaunay_statistics
@@ -241,6 +243,21 @@ namespace tetramesh::delaunay
         void grow_cavity( index_t p, index_t start );
         // Joins p to every face of m_boundary.
         void fill_cavity( index_t p );
+        // For signs with a tolerance: changes the cavity so that p sees all of its boundary
+        // and every vertex stays on it. Throws contradicting_signs if it cannot.
+        void make_star_shaped( index_t p, index_t start );
+        // One change for a face that p does not see; false if there is none.
+        bool fix_hidden_face( index_t p );
+        // One change for a vertex that is not on the boundary; false if there is none.
+        bool fix_enclosed_vertex( index_t p );
+        // Leaves out what is not connected to start.
+        void keep_connected_cavity( index_t start );
+        void add_boundary_face( index_t c, std::size_t i, index_t p );
+        // Whether tetrahedron t contains p, also on its boundary.
+        [[nodiscard]] bool contains( index_t t, index_t p ) const;
+        // The marks of the current cavity.
+        [[nodiscard]] std::uint32_t in_cavity() const { return m_epoch; }
+        [[nodiscard]] std::uint32_t outside() const { return m_epoch + 1; }
         index_t locate( index_t p );
         void collect_star( index_t u, std::vector<index_t>& out, bool include_ghosts ) const;
         index_t allocate( region_context* in_round = nullptr );
@@ -249,8 +266,8 @@ namespace tetramesh::delaunay
         geometry::point_store m_store;
         std::vector<tetrahedron> m_tets;
         std::vector<index_t> m_free;
-        std::vector<std::uint32_t> m_mark;
-        std::uint32_t m_epoch = 0;
+        std::vector<std::uint32_t> m_mark; // per tetrahedron: in_cavity(), outside() or an older mark
+        std::uint32_t m_epoch = 0;         // increased by 2 for every cavity
         std::vector<index_t> m_vertex_of_point;
         std::vector<index_t> m_vertex_tet; // one tetrahedron at each vertex
         index_t m_hint = 0;

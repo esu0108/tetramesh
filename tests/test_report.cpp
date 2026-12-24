@@ -20,6 +20,7 @@ namespace tetramesh
             o.refinement.max_points = max_points;
             o.optimization.enabled = min_dihedral > 0;
             o.optimization.min_dihedral_deg = min_dihedral;
+            o.merge_coplanar_facets = false;
             return o;
         }
 

@@ -4,6 +4,19 @@
 
 Version numbers have the form `major.minor.patch`. While the version is 0.x, a new minor version may change the public API. In that case, this file describes how to migrate.
 
+## Unreleased
+
+**Changes**
+
+- **Flat faces are merged by default**: `merge_coplanar_facets` is now `true` by default. Surfaces from CAD, for example, give well-shaped tetrahedra without any setting.
+  - Migration: set `merge_coplanar_facets = false` to keep the input edges inside flat faces, or to use `boundary_triangle_sources` as numbers of input triangles. The surface ids (`boundary_triangle_surface_ids`) work as before.
+- **Merging tilted planes**: `merge_coplanar_facets` now also merges triangles that rounding moved slightly off their plane. So far, it mainly worked for faces parallel to the axes. Tilted thin plates and cylinders have almost no flat tetrahedra any more, and often need far fewer tetrahedra. The new option `coplanar_tolerance` sets the largest distance; `0` gives the behavior of 0.5.0.
+- `tet_mesh` has a new member `coplanar_tolerance`.
+
+**Fixes**
+
+- **Refinement near small steps and thin walls**: necessary splits on the edges of small steps and thin walls could be refused. The mesh then became fine far away from them, and flat tetrahedra remained. Shapes with small steps often need far fewer tetrahedra now, with better quality. For such shapes, the mesh differs from that of 0.5.0 also without `merge_coplanar_facets`.
+
 ## 0.5.0 (2026-12-24)
 
 Adds progress reports and stopping for long runs, and refines the sides of thin plates again. Code written for the public API of 0.4.0 still works.

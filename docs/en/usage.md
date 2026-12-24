@@ -113,13 +113,13 @@ If there are several closed surfaces, their nesting decides which part is meshed
 | Control the element size | `refinement.enabled = true`, `refinement.size.global_size` (upper bound of the edge length) |
 | Refine only some parts | `balls`, `boxes`, `regions`, `patches` and `function` of `refinement.size` |
 | A mesh for the finite element method | Both `refinement.enabled` and `optimization.enabled` set to `true` |
-| Input whose flat faces are split into thin triangles (CAD, for example) | `merge_coplanar_facets = true` |
+| Also keep the input edges inside flat faces | `merge_coplanar_facets = false` |
 | Distinguish faces for boundary conditions | `surface_ids` of the input, `boundary_triangle_surface_ids` of the output. For areas that do not match the triangles, make the ids with [`imprint()`](api/imprint.md) |
 | Limit the number of points | `refinement.max_points` |
 
 - **Refinement** inserts points to split tetrahedra that are too large, or whose edges are too short for their circumradius. Flat tetrahedra (slivers) can remain.
 - **Optimization** improves tetrahedra with small dihedral angles by reconnecting them and moving points. This step reduces slivers.
-- **`merge_coplanar_facets`** retriangulates neighboring triangles in the same plane. The shape does not change, but the original edges inside flat faces are not kept. Triangles with different surface ids are not merged.
+- **`merge_coplanar_facets`** (on by default) retriangulates neighboring triangles in the same plane. This avoids the effects of thin triangles, which are common in surfaces from CAD. The shape does not change, but the original edges inside flat faces are not kept. To keep some of them, give the triangles on their two sides different surface ids, or list them in `segments`. Rounding moves the vertices of tilted faces slightly off their plane, so distances up to `coplanar_tolerance` still count as the same plane. If the coordinates were rounded to float, as in binary STL files, increase it to about `3e-7`.
 
 Where several sizes apply, the smallest is used.
 

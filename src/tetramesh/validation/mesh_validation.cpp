@@ -6,10 +6,12 @@
 #include "tetramesh/geometry/point_store.hpp"
 #include "tetramesh/geometry/predicates.hpp"
 #include "tetramesh/surface/coplanar.hpp"
+#include "tetramesh/surface/find_planes.hpp"
 
 #include <algorithm>
 #include <cstdint>
 #include <map>
+#include <memory>
 #include <span>
 #include <optional>
 #include <string>
@@ -79,12 +81,13 @@ namespace tetramesh
         public:
             // facet_of: with merged coplanar groups, the first triangle of the group of
             // each input triangle; else empty.
+            // planes: see geometry::point_store.
             mesh_checker( const tet_mesh& mesh, const surface_mesh_view& input, unsigned threads,
-                          std::span<const index_t> facet_of )
+                          std::span<const index_t> facet_of, std::shared_ptr<const geometry::common_planes> planes )
                 : m_mesh( mesh ), m_input( input ), m_threads( threads ), m_facet_of( facet_of ),
-                  m_n( input.coordinates.size() / 3 ), m_nf( input.triangles.size() / 3 ),
-                  m_nv( m_n + mesh.steiner_points.size() ), m_nt( mesh.tetrahedra.size() / 4 ),
-                  m_by_group( facet_of.size() == m_nf )
+                  m_planes( std::move( planes ) ), m_n( input.coordinates.size() / 3 ),
+                  m_nf( input.triangles.size() / 3 ), m_nv( m_n + mesh.steiner_points.size() ),
+                  m_nt( mesh.tetrahedra.size() / 4 ), m_by_group( facet_of.size() == m_nf )
             {
             }
 
@@ -137,6 +140,7 @@ namespace tetramesh
             const surface_mesh_view& m_input;
             unsigned m_threads;
             std::span<const index_t> m_facet_of;
+            std::shared_ptr<const geometry::common_planes> m_planes;
             std::size_t m_n;  ///< input vertices
             std::size_t m_nf; ///< input triangles
             std::size_t m_nv; ///< vertices
@@ -188,7 +192,7 @@ namespace tetramesh
 
         bool mesh_checker::check_steiner_points()
         {
-            point_store& s = m_store.emplace( geometry::to_points( m_input.coordinates ) );
+            point_store& s = m_store.emplace( geometry::to_points( m_input.coordinates ), m_planes );
             for ( std::size_t k = 0; k < m_mesh.steiner_points.size(); ++k )
             {
                 const auto& sp = m_mesh.steiner_points[ k ];
@@ -664,7 +668,7 @@ namespace tetramesh
         if ( mesh.surface_triangles.empty() && mesh.surface_triangle_groups.empty() &&
              mesh.input_triangle_groups.empty() )
         {
-            return mesh_checker( mesh, input, threads, {} ).run();
+            return mesh_checker( mesh, input, threads, {}, nullptr ).run();
         }
         mesh_validation_report bad;
         reporter rep( bad );
@@ -686,7 +690,7 @@ namespace tetramesh
                 return bad;
             }
         }
-        const point_store s( geometry::to_points( input.coordinates ) );
+        const point_store s = tetramesh::surface::points_with_planes( input, mesh.coplanar_tolerance );
         std::size_t groups = 0;
         const auto expected = tetramesh::surface::coplanar_groups( s, input.triangles, input.surface_ids, groups );
         if ( expected != mesh.input_triangle_groups )
@@ -701,21 +705,10 @@ namespace tetramesh
             rep.add( mesh_issue_kind::surface_retriangulation, issue->element, issue->message );
             return bad;
         }
-        std::vector<std::int32_t> ids;
-        if ( !input.surface_ids.empty() )
-        {
-            for ( std::size_t t = 0; t < nf; ++t )
-                ids.push_back( input.surface_ids[ ig.ref[ mesh.surface_triangle_groups[ t ] ] ] );
-        }
+        const std::vector<std::int32_t> ids = tetramesh::surface::group_surface_ids(
+            mesh.surface_triangle_groups, mesh.input_triangle_groups, input.surface_ids );
         const surface_mesh_view retriangulated{ input.coordinates, mesh.surface_triangles, ids, input.segments };
-        // Each group is named by its first triangle.
-        std::vector<index_t> first( groups, invalid_index ), facet_of( nf );
-        for ( std::size_t t = 0; t < nf; ++t )
-        {
-            index_t& f = first[ mesh.surface_triangle_groups[ t ] ];
-            if ( f == invalid_index ) f = static_cast<index_t>( t );
-            facet_of[ t ] = f;
-        }
-        return mesh_checker( mesh, retriangulated, threads, facet_of ).run();
+        const std::vector<index_t> facet_of = tetramesh::surface::first_triangles( mesh.surface_triangle_groups );
+        return mesh_checker( mesh, retriangulated, threads, facet_of, s.shared_planes() ).run();
     }
 } // namespace tetramesh

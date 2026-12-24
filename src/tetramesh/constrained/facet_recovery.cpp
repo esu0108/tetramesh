@@ -126,7 +126,8 @@ namespace tetramesh::constrained
 
         // The vertex in front of f, visible past the walls, whose circumsphere with f
         // contains no other such vertex. Repeated until stable, because visibility
-        // depends on the current choice.
+        // depends on the current choice, or until every candidate had its turn: signs within
+        // a tolerance can prefer each of them to another.
         index_t delaunay_apex( const point_store& s, const triple& f, const std::vector<index_t>& candidates,
                                const std::vector<triple>& walls = {} )
         {
@@ -140,7 +141,7 @@ namespace tetramesh::constrained
                 in_front[ k ] = geometry::orient3d( s, f[ 0 ], f[ 1 ], f[ 2 ], w ) == sign::positive;
             }
             bool changed = true;
-            while ( changed )
+            for ( std::size_t pass = 0; changed && pass <= candidates.size(); ++pass )
             {
                 changed = false;
                 for ( std::size_t k = 0; k < candidates.size(); ++k )

@@ -39,8 +39,8 @@ namespace tetramesh
     /// Splits the triangles of a surface along the outlines of the areas, and gives the
     /// triangles in them their surface ids. Where areas overlap, the last one counts. The
     /// shape stays the same, except that all coordinates are rounded to 2^-25 of the largest
-    /// one. The parts of a triangle are exactly coplanar; with
-    /// generate_options::merge_coplanar_facets, thin ones do not affect the mesh.
+    /// one. The parts of a triangle are exactly coplanar, so thin ones do not affect the mesh
+    /// unless generate_options::merge_coplanar_facets is turned off.
     /// Errors: invalid_input (an index or value out of range, an area without triangles),
     /// unsupported_geometry (too many elements), out_of_memory.
     [[nodiscard]] result<imprint_result> imprint( const surface_mesh_view& input, std::span<const imprint_area> areas,

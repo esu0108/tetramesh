@@ -36,7 +36,7 @@ The boundary triangles are the outer faces of the mesh, the faces between region
 | Member | Type | Size | Meaning |
 |---|---|---|---|
 | `boundary_triangles` | `std::vector<index_t>` | 3b | Vertex indices. The normal points out of the tetrahedron the triangle belongs to |
-| `boundary_triangle_sources` | `std::vector<index_t>` | b | The corresponding input triangle. With `merge_coplanar_facets`, the first triangle of the same group in `surface_triangles` |
+| `boundary_triangle_sources` | `std::vector<index_t>` | b | The corresponding input triangle. If `merge_coplanar_facets` is on (the default), the first triangle of the same group in `surface_triangles` |
 | `boundary_triangle_tetrahedra` | `std::vector<index_t>` | b | The tetrahedron it belongs to |
 | `boundary_triangle_surface_ids` | `std::vector<std::int32_t>` | b | The `surface_ids` entry of the corresponding input triangle; 0 if none was given |
 
@@ -47,13 +47,14 @@ The boundary triangles are the outer faces of the mesh, the faces between region
 | `segment_edges` | `std::vector<index_t>` | 2e | Edges of the mesh along the segments, in order from one end of each segment to the other |
 | `segment_edge_sources` | `std::vector<index_t>` | e | The corresponding input segment |
 
-**Retriangulated surface** (only with `merge_coplanar_facets`; empty otherwise)
+**Retriangulated surface** (empty if `merge_coplanar_facets` is `false`)
 
 | Member | Type | Meaning |
 |---|---|---|
 | `surface_triangles` | `std::vector<index_t>` | The triangles after retriangulation, as many as in the input |
 | `surface_triangle_groups` | `std::vector<index_t>` | The group of each triangle in `surface_triangles`. A group is a set of connected triangles in the same plane |
 | `input_triangle_groups` | `std::vector<index_t>` | The group of each input triangle |
+| `coplanar_tolerance` | `double` | Upper bound of the distance between the vertices of a group and its plane, in the unit of the coordinates. If 0, the groups lie in exactly the same plane |
 
 **Other**
 

@@ -4,6 +4,8 @@
 
 tetramesh evaluates all geometric predicates exactly, such as on which side of a face a point lies or whether it is inside a circumsphere. This page gives the assumptions behind them, and derives when floating-point arithmetic alone is enough.
 
+The only exception is `merge_coplanar_facets` with triangles that are slightly off a common plane. A sign then counts as 0 if moving each point by `coplanar_tolerance` can change it. This is estimated by the tolerance times the sum of the lengths of the gradients of the determinant with respect to the points. If such signs contradict each other, the mesh is made again with exact predicates only.
+
 ## 1. How predicates are evaluated
 
 1. The determinant is computed in double. If its absolute value is larger than the error bound, its sign is returned (the filter).

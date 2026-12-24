@@ -29,6 +29,7 @@ namespace tetramesh
             o.refinement.enabled = refine;
             o.refinement.size.global_size = h;
             o.optimization.enabled = optimize;
+            o.merge_coplanar_facets = false;
             return o;
         }
 

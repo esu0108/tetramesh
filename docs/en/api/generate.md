@@ -36,11 +36,12 @@ Generates a tetrahedral mesh from a triangle surface. The returned mesh has pass
 | `region_seeds` | `std::span<const region_seed>` | empty | If empty, the inside of the outermost surfaces is meshed, except the inside of surfaces nested in them. Otherwise, only the spaces that contain a seed are meshed |
 | `refinement` | `refinement_options` | disabled | Refinement |
 | `optimization` | `optimization_options` | disabled | Optimization |
-| `merge_coplanar_facets` | `bool` | `false` | Retriangulates neighboring triangles in the same plane that have the same surface id, to avoid the effects of thin triangles in flat faces. The result is in [`tet_mesh::surface_triangles`](mesh.md#tet_mesh) |
+| `merge_coplanar_facets` | `bool` | `true` | Retriangulates neighboring triangles in the same plane (within `coplanar_tolerance`) that have the same surface id, to avoid the effects of thin triangles in flat faces. The result is in [`tet_mesh::surface_triangles`](mesh.md#tet_mesh) |
 | `repair_rounding` | `bool` | `true` | Repairs tetrahedra inverted by the rounding of coordinates |
 | `plc` | `bool` | `false` | Allows open surfaces and edges shared by three or more triangles, with any orientation of the triangles |
 | `threads` | `unsigned` | `0` | Number of threads; 0 uses all. Does not affect the output |
 | `on_progress` | [`progress_callback`](basics.md#progress) | none | Receives the progress; returns `false` to stop |
+| `coplanar_tolerance` | `double` | `1e-12` | For `merge_coplanar_facets`: how far vertices may be from a common plane, relative to the largest absolute coordinate, from 0 to 0.001. The default allows for the rounding of double. Use about `3e-7` for coordinates that were rounded to float, as in binary STL files. With 0, or if no valid mesh can be made with the tolerance, only triangles in exactly the same plane are merged |
 
 ## `region_seed`
 

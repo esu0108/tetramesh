@@ -19,6 +19,7 @@ add_executable(tetramesh_tests
     geometry/test_predicates_random.cpp
     geometry/test_location.cpp
     geometry/test_intersection.cpp
+    geometry/test_common_planes.cpp
     geometry/test_point_store.cpp
     test_validation.cpp
     delaunay/test_delaunay.cpp
@@ -35,6 +36,7 @@ add_executable(tetramesh_tests
     test_optimize.cpp
     test_report.cpp
     test_merge.cpp
+    test_merge_tilted.cpp
     test_flat_hash_map.cpp
     test_small_sort.cpp
     test_support_sets.cpp

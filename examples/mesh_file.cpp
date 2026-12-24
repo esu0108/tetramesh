@@ -36,7 +36,6 @@ int main( int argc, char** argv )
     if ( !report->is_valid() ) return 1;
 
     tetramesh::generate_options options;
-    options.merge_coplanar_facets = true;
     options.refinement.enabled = true;
     options.refinement.size.global_size = argc > 3 ? std::atof( argv[ 3 ] ) : 0;
     options.optimization.enabled = true;

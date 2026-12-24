@@ -4,7 +4,9 @@
 
 Version numbers have the form `major.minor.patch`. While the version is 0.x, a new minor version may change the public API. In that case, this file describes how to migrate.
 
-## Unreleased
+## 0.7.0 (2026-12-24)
+
+Far fewer flat tetrahedra remain on tilted and curved surfaces. The new `improve_surface()` prepares input surfaces for this. The public API of 0.6.0 can be used as before, but optimized meshes differ from those of 0.6.0.
 
 **New**
 

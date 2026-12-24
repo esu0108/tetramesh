@@ -38,7 +38,7 @@ Main features:
 - Parallel processing on the CPU, with results that do not depend on the number of threads
 - Progress reports, and stopping a run
 
-> **The latest version is 0.6.0.** The public API may change while the version is 0.x. See [CHANGELOG.md](CHANGELOG.md) for changes and [docs/en/usage.md](docs/en/usage.md#8-known-limitations) for known limitations.
+> **The latest version is 0.7.0.** The public API may change while the version is 0.x. See [CHANGELOG.md](CHANGELOG.md) for changes and [docs/en/usage.md](docs/en/usage.md#8-known-limitations) for known limitations.
 
 ## Usage
 
@@ -48,7 +48,7 @@ Integrate it with CMake's `FetchContent`. CMake 3.25 or later and a C++20 compil
 include(FetchContent)
 FetchContent_Declare(tetramesh
     GIT_REPOSITORY https://github.com/esu0108/tetramesh.git
-    GIT_TAG        v0.6.0)
+    GIT_TAG        v0.7.0)
 FetchContent_MakeAvailable(tetramesh)
 
 target_link_libraries(my_app PRIVATE tetramesh::tetramesh)

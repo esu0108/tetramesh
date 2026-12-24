@@ -63,6 +63,7 @@ const auto result = tetramesh::generate( repaired->surface.view(), options );
 | `fill_holes` | `bool` | `true` | 残った穴を塞ぐ |
 | `hole_surface_id` | `std::int32_t` | `0` | 穴を塞ぐ三角形の面の番号 |
 | `min_piece_size` | `double` | `0` | 外接箱の対角線がこれより短い、つながった部分を取り除く。0 の場合は取り除かない |
+| `threads` | `unsigned` | `0` | スレッド数。0 ならすべてのハードウェアスレッドを使う。結果は変わらない |
 
 ## `repair_result`
 

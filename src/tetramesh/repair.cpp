@@ -136,12 +136,12 @@ namespace tetramesh
             std::vector<std::array<index_t, 2>> intersections;
             std::vector<char> marked; // per triangle
         };
-        contacts find_contacts( const repair::working_surface& s, double size )
+        contacts find_contacts( const repair::working_surface& s, double size, unsigned threads )
         {
             contacts out{ s, {}, {} };
             repair::align_coordinates( out.surface, coordinate_rounding * size );
             repair::merge_equal_vertices( out.surface );
-            out.intersections = repair::find_intersections( out.surface );
+            out.intersections = repair::find_intersections( out.surface, threads );
             std::vector<index_t> meeting;
             for ( const auto& p : out.intersections ) meeting.insert( meeting.end(), p.begin(), p.end() );
             for ( std::size_t t = 0; t < s.triangles.size(); ++t )
@@ -157,14 +157,14 @@ namespace tetramesh
         void resolve_intersections( repair::working_surface& s, const repair_options& options, repair_counts& counts )
         {
             const double size = s.extent();
-            contacts found = find_contacts( s, size );
+            contacts found = find_contacts( s, size, options.threads );
             if ( found.marked.empty() ) return;
             s = std::move( found.surface );
             const double tolerance = std::max( point_rounding * size, options.tolerance );
             if ( !options.plc ) repair::turn_outward( s, found.marked );
             const std::size_t before = found.intersections.size();
-            const std::size_t left =
-                repair::split_intersections( s, std::move( found.intersections ), tolerance, found.marked );
+            const std::size_t left = repair::split_intersections( s, std::move( found.intersections ), tolerance,
+                                                                  found.marked, options.threads );
             counts.resolved_intersections = before - std::min( before, left );
             if ( !options.plc ) repair::keep_boundary( s, found.marked );
             // Where points were moved onto edges, their triangles no longer fit exactly.
@@ -194,6 +194,7 @@ namespace tetramesh
             write( s, input.coordinates.size() / 3, out );
             validation_options check_options;
             check_options.plc = options.plc;
+            check_options.threads = options.threads;
             auto remaining = validate_surface( out.surface.view(), check_options );
             if ( !remaining ) return remaining.error();
             out.remaining = std::move( *remaining );

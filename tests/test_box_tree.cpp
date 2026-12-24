@@ -1,6 +1,7 @@
 #include "tetramesh/geometry/bounding_box.hpp"
 #include "tetramesh/geometry/vec3.hpp"
 #include "tetramesh/spatial/box_tree.hpp"
+#include "tetramesh/spatial/overlapping_pairs.hpp"
 
 #include <gtest/gtest.h>
 
@@ -83,6 +84,42 @@ namespace tetramesh::spatial
                 }
             }
             EXPECT_GT( none, 0u );
+        }
+
+        // Of every size, so that all shapes of the tree occur.
+        TEST( BoxTree, OverlappingPairsAreThoseOfAllBoxes )
+        {
+            std::mt19937 rng( 9 );
+            std::uniform_real_distribution<double> coordinate( 0, 10 );
+            std::vector<geometry::bounding_box> boxes;
+            for ( std::size_t n = 0; n < 1200; n += n < 40 ? 1 : 387 )
+            {
+                while ( boxes.size() < n )
+                {
+                    const point3d p{ coordinate( rng ), coordinate( rng ), coordinate( rng ) };
+                    geometry::bounding_box box;
+                    box.include( p );
+                    box.include( point3d{ p[ 0 ] + 1, p[ 1 ] + 1, p[ 2 ] + 1 } );
+                    boxes.push_back( box );
+                }
+                const auto accept = []( index_t i, index_t j )
+                {
+                    return ( i + j ) % 3 != 0;
+                };
+                std::vector<index_pair> expected;
+                for ( index_t i = 0; i < n; ++i )
+                    for ( index_t j = i + 1; j < n; ++j )
+                        if ( accept( i, j ) && boxes[ i ].overlaps( boxes[ j ] ) ) expected.push_back( { i, j } );
+                auto pairs = overlapping_pairs( boxes, 1, accept );
+                EXPECT_EQ( pairs, overlapping_pairs( boxes, 4, accept ) );
+                EXPECT_TRUE( std::ranges::is_sorted( pairs, {},
+                                                     []( const index_pair& p )
+                                                     {
+                                                         return p[ 0 ];
+                                                     } ) );
+                std::ranges::sort( pairs );
+                EXPECT_EQ( pairs, expected ) << n;
+            }
         }
 
         TEST( BoxTree, AnEmptyTreeHasNoNearestItem )

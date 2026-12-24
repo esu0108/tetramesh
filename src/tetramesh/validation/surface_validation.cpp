@@ -6,6 +6,7 @@
 #include "tetramesh/geometry/projection.hpp"
 #include "tetramesh/support/guard.hpp"
 #include "tetramesh/support/mesh_keys.hpp"
+#include "tetramesh/support/parallel.hpp"
 #include "tetramesh/support/union_find.hpp"
 #include "tetramesh/spatial/overlapping_pairs.hpp"
 #include "tetramesh/surface/check_arrays.hpp"
@@ -15,6 +16,7 @@
 #include <array>
 #include <cmath>
 #include <cstddef>
+#include <functional>
 #include <numeric>
 #include <string>
 #include <string_view>
@@ -264,7 +266,7 @@ namespace tetramesh
                     keys[ i ] = { elements[ i ], static_cast<index_t>( i ) };
                     std::ranges::sort( keys[ i ].first );
                 }
-                std::ranges::sort( keys );
+                support::parallel_sort( keys, std::less<>(), m_options.threads );
                 for ( std::size_t i = 1; i < keys.size(); ++i )
                     if ( keys[ i ].first == keys[ i - 1 ].first )
                         m_issues.add( kind, keys[ i - 1 ].second, keys[ i ].second );
@@ -278,22 +280,36 @@ namespace tetramesh
                     return;
                 }
                 m_geometry_ok = !m_repeated;
-                for ( std::size_t t = 0; t < m_triangles.size(); ++t )
-                {
-                    const tri& tr = m_triangles[ t ];
-                    if ( has_repeated_vertex( tr ) ) continue;
-                    if ( !geometry::collinear( m_points[ tr[ 0 ] ], m_points[ tr[ 1 ] ], m_points[ tr[ 2 ] ] ) )
-                        continue;
-                    m_issues.add( issue_kind::degenerate_triangle, static_cast<index_t>( t ) );
-                    m_geometry_ok = false;
-                }
+                const auto degenerate = support::map_chunks<std::vector<index_t>>(
+                    m_triangles.size(), 1024, m_options.threads,
+                    [ & ]( std::size_t begin, std::size_t end )
+                    {
+                        std::vector<index_t> part;
+                        for ( std::size_t t = begin; t < end; ++t )
+                        {
+                            const auto& [ a, b, c ] = m_triangles[ t ];
+                            if ( !has_repeated_vertex( m_triangles[ t ] ) &&
+                                 geometry::collinear( m_points[ a ], m_points[ b ], m_points[ c ] ) )
+                                part.push_back( static_cast<index_t>( t ) );
+                        }
+                        return part;
+                    } );
+                for ( const auto& part : degenerate )
+                    for ( const index_t t : part )
+                    {
+                        m_issues.add( issue_kind::degenerate_triangle, t );
+                        m_geometry_ok = false;
+                    }
                 std::vector<index_t> order( m_points.size() );
                 std::iota( order.begin(), order.end(), index_t{ 0 } );
-                std::sort( order.begin(), order.end(),
-                           [ this ]( index_t a, index_t b )
-                           {
-                               return geometry::lex_less( m_points[ a ], m_points[ b ] );
-                           } );
+                support::parallel_sort(
+                    order,
+                    [ this ]( index_t a, index_t b )
+                    {
+                        if ( geometry::lex_less( m_points[ a ], m_points[ b ] ) ) return true;
+                        return a < b && !geometry::lex_less( m_points[ b ], m_points[ a ] );
+                    },
+                    m_options.threads );
                 for ( std::size_t i = 1; i < order.size(); ++i )
                 {
                     if ( m_points[ order[ i ] ] != m_points[ order[ i - 1 ] ] ) continue;
@@ -321,11 +337,13 @@ namespace tetramesh
                         edges.push_back( { std::min( a, b ), std::max( a, b ), static_cast<index_t>( t ), a < b } );
                     }
                 }
-                std::sort( edges.begin(), edges.end(),
-                           []( const edge_rec& x, const edge_rec& y )
-                           {
-                               return std::tie( x.lo, x.hi, x.triangle ) < std::tie( y.lo, y.hi, y.triangle );
-                           } );
+                support::parallel_sort(
+                    edges,
+                    []( const edge_rec& x, const edge_rec& y )
+                    {
+                        return std::tie( x.lo, x.hi, x.triangle ) < std::tie( y.lo, y.hi, y.triangle );
+                    },
+                    m_options.threads );
                 for ( std::size_t i = 0; i < edges.size(); )
                 {
                     std::size_t j = i;
@@ -516,15 +534,20 @@ namespace tetramesh
                     boxes[ m_triangles.size() + s ] = box_of( m_segments[ s ] );
                 for ( std::size_t i = 0; i < lone.size(); ++i )
                     boxes[ m_triangles.size() + m_segments.size() + i ] = box_of( std::array{ lone[ i ] } );
-                spatial::for_each_overlapping_pair(
-                    boxes,
+                const auto pairs = spatial::overlapping_pairs(
+                    boxes, m_options.threads,
                     [ & ]( index_t i, index_t j )
                     {
-                        if ( j >= m_triangles.size() )
-                            check_mixed_pair( lone, i, j );
-                        else if ( surface::triangles_conflict( m_triangles[ i ], m_triangles[ j ], m_points ) )
-                            m_issues.add( issue_kind::self_intersection, i, j );
+                        return j >= m_triangles.size() ||
+                               surface::triangles_conflict( m_triangles[ i ], m_triangles[ j ], m_points );
                     } );
+                for ( const auto& [ i, j ] : pairs )
+                {
+                    if ( j >= m_triangles.size() )
+                        check_mixed_pair( lone, i, j );
+                    else
+                        m_issues.add( issue_kind::self_intersection, i, j );
+                }
             }
 
             const surface_mesh_view& m_mesh;

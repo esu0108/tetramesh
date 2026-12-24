@@ -117,7 +117,7 @@ namespace tetramesh::optimize
         std::size_t optimizer::run_pass()
         {
             ++m_stats.passes;
-            m_context.attempts.forget_stale();
+            m_context.attempts.forget_stale( m_options.threads );
             const std::vector<rated_tetrahedron> work = poor_tetrahedra();
             m_options.progress.pass( m_stats.passes - 1 ).expect( work.size() );
             std::vector<std::size_t> pending( work.size() );
@@ -184,12 +184,14 @@ namespace tetramesh::optimize
                 } );
             round.end();
 
+            std::vector<const attempt_memory*> attempts;
             for ( const region_part& part : parts )
             {
                 m_context.counts += part.worker->context().counts;
-                m_context.attempts.merge( part.worker->context().attempts );
+                attempts.push_back( &part.worker->context().attempts );
                 m_stats.round_changes += part.changes;
             }
+            m_context.attempts.merge( attempts, m_options.threads );
             std::vector<std::size_t> next = rounds::left_items( shares );
             std::erase_if( next,
                            [ & ]( std::size_t j )

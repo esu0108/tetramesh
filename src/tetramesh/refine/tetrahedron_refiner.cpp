@@ -50,8 +50,7 @@ namespace tetramesh::refine
         std::vector<candidate> pending = take_waiting();
         // There is no point left for these.
         leave_sequential( split_off_after( pending, m_steps.budget_left() ) );
-        const std::size_t regions = m_runner.region_count( pending.size() );
-        if ( regions < 2 )
+        if ( m_runner.region_count( pending.size() ) < 2 )
         {
             leave_sequential( std::move( pending ) );
             leave_sequential( flat );
@@ -60,17 +59,20 @@ namespace tetramesh::refine
         leave_sequential( flat );
         const double radius = largest_usual_radius( pending );
         large = split_off_larger( pending, radius );
-        if ( large.empty() ) return refine_in_rounds( std::move( pending ), regions );
+        if ( large.empty() ) return refine_in_rounds( std::move( pending ) );
         leave_sequential( std::move( large ) );
         m_waiting.hold( std::move( pending ), radius );
         return {};
     }
 
-    result<void> tetrahedron_refiner::refine_in_rounds( std::vector<candidate> candidates, std::size_t regions )
+    result<void> tetrahedron_refiner::refine_in_rounds( std::vector<candidate> candidates )
     {
         std::vector<candidate> left_over;
-        for ( std::size_t k = 0; k < m_state.options.max_rounds && candidates.size() >= m_runner.threshold(); ++k )
+        std::size_t regions = 0;
+        for ( std::size_t k = 0; k < m_state.options.max_rounds; ++k )
         {
+            regions = m_runner.region_count( candidates.size(), regions );
+            if ( regions < 2 ) break;
             auto left = m_rounds.run( candidates, regions, m_steps.budget_left(),
                                       []( std::size_t, refinement_steps& steps, const candidate& c )
                                       {

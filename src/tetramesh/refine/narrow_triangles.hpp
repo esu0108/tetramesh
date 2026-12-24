@@ -8,12 +8,20 @@
 #include "tetramesh/sizing/size_evaluator.hpp"
 
 #include <cstdint>
-#include <map>
+#include <vector>
 
 namespace tetramesh::refine
 {
-    /// The radii of the regions to protect around their long edges. size: nullptr if there
-    /// is none.
-    [[nodiscard]] std::map<std::uint64_t, double>
-    narrow_triangle_radii( const input_triangles& input, const working_mesh& mesh, const sizing::size_evaluator* size );
+    struct edge_radius
+    {
+        std::uint64_t edge;
+        double radius;
+    };
+
+    /// The radii of the regions to protect around their long edges. An edge of two such
+    /// triangles is listed twice. size: nullptr if there is none.
+    [[nodiscard]] std::vector<edge_radius> narrow_triangle_radii( const input_triangles& input,
+                                                                  const working_mesh& mesh,
+                                                                  const sizing::size_evaluator* size,
+                                                                  unsigned threads );
 } // namespace tetramesh::refine

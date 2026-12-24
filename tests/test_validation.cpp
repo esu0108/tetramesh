@@ -303,6 +303,28 @@ namespace tetramesh
             EXPECT_GE( r.count( issue_kind::open_boundary_edge ), 1u );
         }
 
+        TEST( ValidateSurface, TheReportDoesNotDependOnTheThreads )
+        {
+            mesh m = test::uv_sphere_mesh( 60, 120, 1 );
+            m.append( test::uv_sphere_mesh( 50, 90, 1.0005 ) );                     // intersections
+            for ( std::size_t k = 0; k < 30; ++k ) m.tris.push_back( m.tris[ k ] ); // duplicates
+            m.tris.resize( m.tris.size() - 3 );
+            validation_options opt;
+            opt.threads = 1;
+            const auto one = run( m, opt );
+            opt.threads = 4;
+            const auto four = run( m, opt );
+            EXPECT_GT( one.count( issue_kind::self_intersection ), 0u );
+            EXPECT_GT( one.count( issue_kind::duplicate_triangle ), 0u );
+            EXPECT_EQ( one.error_count, four.error_count );
+            ASSERT_EQ( one.issues.size(), four.issues.size() );
+            for ( std::size_t i = 0; i < one.issues.size(); ++i )
+            {
+                EXPECT_EQ( one.issues[ i ].kind, four.issues[ i ].kind );
+                EXPECT_EQ( one.issues[ i ].elements, four.issues[ i ].elements );
+            }
+        }
+
         TEST( ValidateSurface, SpheresAtManyResolutionsHaveNoFalsePositives )
         {
             for ( int rings = 3; rings <= 30; rings += 3 )

@@ -30,6 +30,7 @@ namespace tetramesh
                 return invalid( "sharp_angle_deg must be between 0 and 90" );
             validation_options any_surface;
             any_surface.plc = true;
+            any_surface.threads = options.threads;
             const auto report = validate_surface( input, any_surface );
             if ( !report ) return report.error();
             if ( !report->is_valid() ) return to_error( *report );

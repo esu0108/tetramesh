@@ -67,6 +67,7 @@ if ( report && !report->is_valid() )
 | `check_self_intersections` | `bool` | `true` | Checks for self-intersections, the slowest of the checks |
 | `plc` | `bool` | `false` | Allows open surfaces, edges shared by three or more triangles, and any orientation |
 | `max_stored_issues` | `std::size_t` | `1000` | Upper bound on the number of stored problems, for errors and warnings separately |
+| `threads` | `unsigned` | `0` | Number of threads; 0 uses all hardware threads. The result does not depend on it |
 
 ## `validation_report`
 

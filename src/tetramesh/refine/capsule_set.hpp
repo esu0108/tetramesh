@@ -26,7 +26,8 @@ namespace tetramesh::refine
         };
 
         capsule_set() = default;
-        explicit capsule_set( std::vector<capsule> capsules ) : m_capsules( std::move( capsules ) )
+        explicit capsule_set( std::vector<capsule> capsules, unsigned threads = 1 )
+            : m_capsules( std::move( capsules ) )
         {
             std::vector<geometry::bounding_box> boxes( m_capsules.size() );
             for ( std::size_t i = 0; i < boxes.size(); ++i )
@@ -40,7 +41,7 @@ namespace tetramesh::refine
             }
             std::vector<index_t> items( m_capsules.size() );
             std::iota( items.begin(), items.end(), index_t{ 0 } );
-            m_tree = spatial::box_tree( std::move( items ), boxes );
+            m_tree = spatial::box_tree( std::move( items ), boxes, threads );
         }
 
         [[nodiscard]] bool empty() const noexcept { return m_capsules.empty(); }

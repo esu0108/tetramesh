@@ -28,6 +28,19 @@ namespace tetramesh::rounds
             EXPECT_EQ( automatic.count( 16 * 7, 10 ), 7u );
         }
 
+        TEST( RegionOptions, AutomaticRegionsBecomeFewer )
+        {
+            region_options options{ .min_work = 100, .min_vertices = 1 };
+            const std::size_t plenty = 1000000;
+            EXPECT_EQ( options.count( plenty, plenty, 32 ), 16u );
+            EXPECT_EQ( options.count( plenty, plenty, 7 ), 4u );
+            EXPECT_EQ( options.count( plenty, plenty, 4 ), 4u );
+            EXPECT_EQ( options.count( plenty, plenty, 3 ), 3u );
+            EXPECT_EQ( options.count( 500, plenty, 32 ), 5u );
+            options.number = 12;
+            EXPECT_EQ( options.count( plenty, plenty, 12 ), 12u );
+        }
+
         TEST( WorkShares, EveryItemIsWorkedOnOrLeft )
         {
             std::mt19937_64 rng( 3 );

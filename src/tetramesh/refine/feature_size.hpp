@@ -20,7 +20,7 @@ namespace tetramesh::refine
     public:
         feature_field() = default;
         /// The arguments must outlive the field.
-        feature_field( const geometry::point_store& store, std::span<const index_t> triangles );
+        feature_field( const geometry::point_store& store, std::span<const index_t> triangles, unsigned threads = 1 );
 
         /// Per input vertex: the distance to the nearest triangle without it (infinity
         /// for a vertex of no triangle).

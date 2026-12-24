@@ -15,6 +15,8 @@ namespace tetramesh
         double min_angle_deg = 25;
         /// Edges where the normals of the two triangles differ by more are sharp, and kept.
         double sharp_angle_deg = 40;
+        /// 0: all hardware threads. The result does not depend on it.
+        unsigned threads = 0;
     };
 
     struct improve_surface_result

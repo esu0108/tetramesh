@@ -67,6 +67,7 @@ if ( report && !report->is_valid() )
 | `check_self_intersections` | `bool` | `true` | 自己交差を検査する。最も時間のかかる検査 |
 | `plc` | `bool` | `false` | 開いた面、3 枚以上の三角形が共有する辺、任意の向きを許可する |
 | `max_stored_issues` | `std::size_t` | `1000` | 記録する問題の数の上限。エラーと警告のそれぞれに適用する |
+| `threads` | `unsigned` | `0` | スレッド数。0 ならすべてのハードウェアスレッドを使う。結果は変わらない |
 
 ## `validation_report`
 

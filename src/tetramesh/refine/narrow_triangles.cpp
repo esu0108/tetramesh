@@ -1,11 +1,14 @@
 #include "tetramesh/refine/narrow_triangles.hpp"
 
-#include "tetramesh/support/mesh_maps.hpp"
+#include "tetramesh/support/parallel.hpp"
 
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <numbers>
+#include <utility>
+#include <vector>
 
 namespace tetramesh::refine
 {
@@ -23,32 +26,48 @@ namespace tetramesh::refine
         // triangle.
         constexpr double radius_ratio = 0.5;
 
-        // The triangles at an edge.
-        struct edge_sides
+        // From the edge ab into the triangle.
+        vec inward( const input_triangles::corner& c )
         {
-            std::size_t count = 0;
-            vec first{}; // from the edge into its first triangle
-            bool turn = false;
+            return sub( c.ac, scale( c.ab, dot( c.ac, c.ab ) / dot( c.ab, c.ab ) ) );
+        }
 
-            // The surface makes a sharp turn, ends or branches.
-            [[nodiscard]] bool is_sharp() const { return turn || count != 2; }
-        };
-
-        support::edge_hash_map<edge_sides> sides_of_edges( const input_triangles& input )
+        // Per corner: along its edge ab, the surface makes a sharp turn, ends or branches.
+        std::vector<char> sharp_edges( const input_triangles& input, unsigned threads )
         {
-            support::edge_hash_map<edge_sides> edges;
-            edges.reserve( input.vertices().size() / 2 );
-            input.for_each_corner(
-                [ & ]( std::size_t, const input_triangles::corner& c )
+            const std::size_t corners = input.vertices().size();
+            std::vector<std::pair<std::uint64_t, std::size_t>> edges( corners ); // with a corner
+            support::parallel_for( corners, 4096, threads,
+                                   [ & ]( std::size_t begin, std::size_t end )
+                                   {
+                                       for ( std::size_t k = begin; k < end; ++k )
+                                       {
+                                           const index_t b = input.vertices()[ input_triangles::next_corner( k ) ];
+                                           edges[ k ] = { edge_key( input.vertices()[ k ], b ), k };
+                                       }
+                                   } );
+            support::parallel_sort( edges, std::less<>(), threads );
+            const auto same_edge = [ & ]( std::size_t i, std::size_t j )
+            {
+                return j < corners && edges[ i ].first == edges[ j ].first;
+            };
+            std::vector<char> sharp( corners, 1 );
+            support::parallel_for(
+                corners, 4096, threads,
+                [ & ]( std::size_t begin, std::size_t end )
                 {
-                    const vec inward = sub( c.ac, scale( c.ab, dot( c.ac, c.ab ) / dot( c.ab, c.ab ) ) );
-                    edge_sides& s = edges[ edge_key( c.a, c.b ) ];
-                    if ( s.count++ == 0 )
-                        s.first = inward;
-                    else if ( std::numbers::pi - angle_between( s.first, inward ) > sharp_turn )
-                        s.turn = true;
+                    for ( std::size_t i = begin; i < end; ++i )
+                    {
+                        // The first of exactly two.
+                        if ( ( i > 0 && same_edge( i - 1, i ) ) || !same_edge( i, i + 1 ) || same_edge( i, i + 2 ) )
+                            continue;
+                        const std::size_t k = edges[ i ].second, l = edges[ i + 1 ].second;
+                        const double turn = std::numbers::pi - angle_between( inward( input.corner_at( k ) ),
+                                                                              inward( input.corner_at( l ) ) );
+                        sharp[ k ] = sharp[ l ] = turn > sharp_turn ? 1 : 0;
+                    }
                 } );
-            return edges;
+            return sharp;
         }
 
         double triangle_width( const input_triangles::corner& c )
@@ -65,25 +84,40 @@ namespace tetramesh::refine
             const std::int32_t region = mesh.region[ mesh.tr.incident_tetrahedron( c.a ) ];
             return !( width > narrow_width_ratio * size->graded( centroid, region ) );
         }
+
+        // Whether the edges ab and ac of corner k are the long edges of a triangle to protect.
+        bool has_long_edges( const input_triangles& input, const std::vector<char>& sharp, std::size_t k )
+        {
+            const input_triangles::corner c = input.corner_at( k );
+            if ( !( angle_between( c.ab, c.ac ) < narrow_angle ) ) return false;
+            // Inside of a larger facet there is more room.
+            if ( input.is_inner( c.a, c.b ) || input.is_inner( c.a, c.c ) || input.is_inner( c.b, c.c ) ) return false;
+            return sharp[ k ] == 0 && sharp[ input_triangles::previous_corner( k ) ] == 0;
+        }
     } // namespace
 
-    std::map<std::uint64_t, double> narrow_triangle_radii( const input_triangles& input, const working_mesh& mesh,
-                                                           const sizing::size_evaluator* size )
+    std::vector<edge_radius> narrow_triangle_radii( const input_triangles& input, const working_mesh& mesh,
+                                                    const sizing::size_evaluator* size, unsigned threads )
     {
-        const support::edge_hash_map<edge_sides> sides = sides_of_edges( input );
-        std::map<std::uint64_t, double> radii;
-        input.for_each_corner(
-            [ & ]( std::size_t, const input_triangles::corner& c )
+        const std::vector<char> sharp = sharp_edges( input, threads );
+        const auto parts = support::map_chunks<std::vector<edge_radius>>(
+            input.vertices().size(), 3072, threads,
+            [ & ]( std::size_t begin, std::size_t end )
             {
-                if ( !( angle_between( c.ab, c.ac ) < narrow_angle ) ) return;
-                // Inside of a larger facet there is more room.
-                if ( input.is_inner( c.a, c.b ) || input.is_inner( c.a, c.c ) || input.is_inner( c.b, c.c ) ) return;
-                const std::uint64_t long_edges[] = { edge_key( c.a, c.b ), edge_key( c.a, c.c ) };
-                if ( sides.at( long_edges[ 0 ] ).is_sharp() || sides.at( long_edges[ 1 ] ).is_sharp() ) return;
-                const double width = triangle_width( c );
-                if ( !is_narrow( width, c, mesh, size ) ) return;
-                for ( const std::uint64_t e : long_edges ) radii[ e ] = std::max( radii[ e ], radius_ratio * width );
+                std::vector<edge_radius> part;
+                for ( std::size_t k = begin; k < end; ++k )
+                {
+                    if ( !has_long_edges( input, sharp, k ) ) continue;
+                    const input_triangles::corner c = input.corner_at( k );
+                    const double width = triangle_width( c );
+                    if ( !is_narrow( width, c, mesh, size ) ) continue;
+                    for ( const index_t end_vertex : { c.b, c.c } )
+                        part.push_back( { edge_key( c.a, end_vertex ), radius_ratio * width } );
+                }
+                return part;
             } );
+        std::vector<edge_radius> radii;
+        for ( const auto& part : parts ) radii.insert( radii.end(), part.begin(), part.end() );
         return radii;
     }
 } // namespace tetramesh::refine

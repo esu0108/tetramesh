@@ -2,6 +2,10 @@
 
 #include <gtest/gtest.h>
 
+#include <array>
+#include <cstdint>
+#include <vector>
+
 namespace tetramesh::optimize
 {
     namespace
@@ -48,7 +52,8 @@ namespace tetramesh::optimize
             region.edge_failed( inside );
             EXPECT_TRUE( region.edge_would_fail( inside ) );
             EXPECT_FALSE( memory.edge_would_fail( inside ) );
-            memory.merge( region );
+            const std::array<const attempt_memory*, 1> regions{ &region };
+            memory.merge( regions, 1 );
             EXPECT_TRUE( memory.edge_would_fail( inside ) );
             memory.touch( 4 );
             EXPECT_FALSE( memory.edge_would_fail( inside ) );
@@ -63,7 +68,7 @@ namespace tetramesh::optimize
             std::vector<bool> expected;
             for ( index_t v = 0; v < n; ++v )
                 expected.push_back( memory.edge_would_fail( support::directed_edge_key( v, v + 1 ) ) );
-            memory.forget_stale();
+            memory.forget_stale( 2 );
             for ( index_t v = 0; v < n; ++v )
                 ASSERT_EQ( memory.edge_would_fail( support::directed_edge_key( v, v + 1 ) ), expected[ v ] ) << v;
         }

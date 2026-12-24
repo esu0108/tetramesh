@@ -49,13 +49,17 @@ namespace tetramesh::refine
         void for_each_corner( F&& f ) const
         {
             for ( std::size_t t = 0; t < m_vertices.size() / 3; ++t )
-                for ( std::size_t k = 0; k < 3; ++k )
-                {
-                    const index_t a = m_vertices[ 3 * t + k ], b = m_vertices[ 3 * t + ( k + 1 ) % 3 ],
-                                  c = m_vertices[ 3 * t + ( k + 2 ) % 3 ];
-                    f( 3 * t + k, corner{ a, b, c, edge( a, b ), edge( a, c ) } );
-                }
+                for ( std::size_t k = 0; k < 3; ++k ) f( 3 * t + k, corner_at( 3 * t + k ) );
         }
+        [[nodiscard]] corner corner_at( std::size_t k ) const
+        {
+            const index_t a = m_vertices[ k ], b = m_vertices[ next_corner( k ) ],
+                          c = m_vertices[ previous_corner( k ) ];
+            return { a, b, c, edge( a, b ), edge( a, c ) };
+        }
+        /// The corners at b and at c.
+        [[nodiscard]] static std::size_t next_corner( std::size_t k ) { return k % 3 == 2 ? k - 2 : k + 1; }
+        [[nodiscard]] static std::size_t previous_corner( std::size_t k ) { return k % 3 == 0 ? k + 2 : k - 1; }
 
         /// The distance of the farthest opposite vertex of the triangles at each of the edges
         /// (sorted edge keys); 0 without triangles.

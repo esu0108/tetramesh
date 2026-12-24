@@ -30,7 +30,8 @@ namespace tetramesh::refine
           facets( mesh.tr.store(), triangles, options.triangle_facets, field ),
           floor( mesh, options.size, options.feature_size_factor ), protected_vertices( mesh, protection )
     {
-        if ( floor.has_local() || facets.grouped() ) field = feature_field( mesh.tr.store(), field_triangles );
+        if ( floor.has_local() || facets.grouped() )
+            field = feature_field( mesh.tr.store(), field_triangles, options.threads );
     }
 
     result<void> refinement_state::init_chains()

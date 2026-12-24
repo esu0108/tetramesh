@@ -40,7 +40,7 @@ namespace tetramesh::refine
         // Empties the queue. Refines the candidates in rounds, or leaves the large ones to
         // refine_next() and lets the others wait.
         [[nodiscard]] result<void> run_rounds();
-        [[nodiscard]] result<void> refine_in_rounds( std::vector<candidate> candidates, std::size_t regions );
+        [[nodiscard]] result<void> refine_in_rounds( std::vector<candidate> candidates );
 
         struct queue_contents
         {

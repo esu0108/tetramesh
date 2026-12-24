@@ -48,6 +48,7 @@ const auto result = tetramesh::generate( improved->surface.view(), options );
 |---|---|---|---|
 | `min_angle_deg` | `double` | `25` | これより小さい角のある三角形を改善する。0 より大きく 60 以下 |
 | `sharp_angle_deg` | `double` | `40` | 2 枚の三角形の法線の角度がこれを超える辺を、折れ目として残す。0 より大きく 90 未満 |
+| `threads` | `unsigned` | `0` | スレッド数。0 ならすべてのハードウェアスレッドを使う。結果は変わらない |
 
 ## `improve_surface_result`
 

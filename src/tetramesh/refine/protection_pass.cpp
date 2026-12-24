@@ -25,10 +25,11 @@ namespace tetramesh::refine
         std::vector<queued_tetrahedron> work;
         for ( index_t t = 0; t < m_state.mesh.tr.slot_count(); ++t )
             if ( m_state.mesh.usable( t ) ) work.push_back( { t, m_state.mesh.tr.tet( t ).v } );
+        std::size_t regions = 0;
         for ( std::size_t k = 0; k < 2 * m_state.options.max_rounds; ++k )
         {
             const std::vector<candidate> pending = candidates( work );
-            const std::size_t regions = m_runner.region_count( pending.size() );
+            regions = m_runner.region_count( pending.size(), regions );
             if ( regions < 2 ) break;
             auto next = run_round( pending, regions );
             if ( !next ) return next.error();

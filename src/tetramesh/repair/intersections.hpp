@@ -11,7 +11,7 @@
 namespace tetramesh::repair
 {
     /// The pairs of triangles that meet beyond the vertices they share.
-    [[nodiscard]] std::vector<std::array<index_t, 2>> find_intersections( const working_surface& s );
+    [[nodiscard]] std::vector<std::array<index_t, 2>> find_intersections( const working_surface& s, unsigned threads );
 
     /// Per triangle: whether its piece, connected by vertices, has one of the triangles or an
     /// edge of more than two.
@@ -23,7 +23,7 @@ namespace tetramesh::repair
     /// `marked` is per triangle and gets entries for the new ones. Returns the number of
     /// pairs that are left.
     std::size_t split_intersections( working_surface& s, std::vector<std::array<index_t, 2>> pairs, double distance,
-                                     std::vector<char>& marked );
+                                     std::vector<char>& marked, unsigned threads );
 
     /// Of the marked triangles, keeps those between a space with a positive winding number
     /// and another, once each. The marked triangles must be closed surfaces, up to small

@@ -63,6 +63,7 @@ The steps, in order:
 | `fill_holes` | `bool` | `true` | Closes the holes that remain |
 | `hole_surface_id` | `std::int32_t` | `0` | The surface id of the triangles that close holes |
 | `min_piece_size` | `double` | `0` | Removes connected pieces with a bounding box diagonal below this. With 0, none |
+| `threads` | `unsigned` | `0` | Number of threads; 0 uses all hardware threads. The result does not depend on it |
 
 ## `repair_result`
 

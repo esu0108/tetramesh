@@ -41,10 +41,11 @@ namespace tetramesh::refine
 
         /// With fewer pieces of work than this, a round is not worth it.
         [[nodiscard]] std::size_t threshold() const { return m_state.options.regions.threshold(); }
-        /// The number of regions for this much work. Less than 2: no round.
-        [[nodiscard]] std::size_t region_count( std::size_t work ) const
+        /// The number of regions for this much work. Less than 2: no round. previous: that of the
+        /// round before, 0 for the first one.
+        [[nodiscard]] std::size_t region_count( std::size_t work, std::size_t previous = 0 ) const
         {
-            return m_state.options.regions.count( work, m_state.mesh.tr.store().size() );
+            return m_state.options.regions.count( work, m_state.mesh.tr.store().size(), previous );
         }
 
         /// Prepares a round. The regions are chosen so that each contains about the same number

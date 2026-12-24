@@ -48,6 +48,7 @@ const auto result = tetramesh::generate( improved->surface.view(), options );
 |---|---|---|---|
 | `min_angle_deg` | `double` | `25` | Triangles with a smaller angle are improved. More than 0, at most 60 |
 | `sharp_angle_deg` | `double` | `40` | Edges where the normals of the two triangles differ by more are kept as sharp edges. More than 0, less than 90 |
+| `threads` | `unsigned` | `0` | Number of threads; 0 uses all hardware threads. The result does not depend on it |
 
 ## `improve_surface_result`
 

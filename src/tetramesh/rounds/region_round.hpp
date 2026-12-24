@@ -29,14 +29,18 @@ namespace tetramesh::rounds
         {
             return number > 1 ? 16 * number : 2 * std::max<std::size_t>( min_work, 1 );
         }
-        /// The number of regions for this much work. Less than 2: no round.
-        [[nodiscard]] std::size_t count( std::size_t work, std::size_t vertices ) const
+        /// The number of regions for this much work. Less than 2: no round. previous: that of the
+        /// round before, 0 for the first one. Automatic regions become fewer and larger from round
+        /// to round, so that more of the work that crossed the borders lies inside of one.
+        [[nodiscard]] std::size_t count( std::size_t work, std::size_t vertices, std::size_t previous = 0 ) const
         {
             if ( number == 1 || work < threshold() ) return 1;
             if ( number != 0 ) return std::min<std::size_t>( number, no_region );
+            constexpr std::size_t most = 32, enough = 4;
             const std::size_t by_work = work / std::max<std::size_t>( min_work, 1 );
             const std::size_t by_vertices = vertices / std::max<std::size_t>( min_vertices, 1 );
-            return std::clamp<std::size_t>( std::min( by_work, by_vertices ), 1, 32 );
+            const std::size_t limit = previous == 0 ? most : std::max( std::min( previous, enough ), previous / 2 );
+            return std::clamp<std::size_t>( std::min( by_work, by_vertices ), 1, limit );
         }
     };
 

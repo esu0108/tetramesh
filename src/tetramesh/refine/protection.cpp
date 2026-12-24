@@ -227,6 +227,28 @@ namespace tetramesh::refine
             segments.erase( std::unique( segments.begin(), segments.end() ), segments.end() );
             return segments;
         }
+
+        // The radii around input edges: those of narrow triangles and of narrow wedges. Each edge
+        // once, with the largest one, in the order of the output.
+        std::vector<edge_radius> radii_around_edges( const input_triangles& input, const working_mesh& mesh,
+                                                     const sizing::size_evaluator* size, unsigned threads )
+        {
+            std::vector<edge_radius> radii = narrow_triangle_radii( input, mesh, size, threads );
+            const std::vector<std::uint64_t> narrow = narrow_wedges( mesh, threads );
+            const std::vector<double> widths = input.widths( narrow );
+            for ( std::size_t k = 0; k < narrow.size(); ++k )
+                if ( widths[ k ] > 0 ) radii.push_back( { narrow[ k ], widths[ k ] } );
+            support::parallel_sort(
+                radii,
+                []( const edge_radius& a, const edge_radius& b )
+                {
+                    return a.edge != b.edge ? a.edge < b.edge : a.radius > b.radius;
+                },
+                threads );
+            const auto repeated = std::ranges::unique( radii, {}, &edge_radius::edge );
+            radii.erase( repeated.begin(), repeated.end() );
+            return radii;
+        }
     } // namespace
 
     protection_regions protection_regions::build( const working_mesh& mesh, std::span<const index_t> triangles,
@@ -249,24 +271,14 @@ namespace tetramesh::refine
             out.m_vertex_radii.push_back( shortest_edge );
         }
 
-        // Ordered, because it gives the order of the output.
-        std::map<std::uint64_t, double> radii = narrow_triangle_radii( input, mesh, size );
-        const std::vector<std::uint64_t> narrow = narrow_wedges( mesh, threads );
-        const std::vector<double> widths = input.widths( narrow );
-        for ( std::size_t k = 0; k < narrow.size(); ++k )
+        for ( const auto& [ edge, radius ] : radii_around_edges( input, mesh, size, threads ) )
         {
-            if ( !( widths[ k ] > 0 ) ) continue;
-            double& radius = radii[ narrow[ k ] ];
-            radius = std::max( radius, widths[ k ] );
-        }
-        for ( const auto& [ key, radius ] : radii )
-        {
-            const auto [ a, b ] = edge_vertices( key );
+            const auto [ a, b ] = edge_vertices( edge );
             regions.push_back( { mesh.position( a ), mesh.position( b ), radius } );
             out.m_segment_ids.insert( out.m_segment_ids.end(), { a, b } );
             out.m_segment_radii.push_back( radius );
         }
-        out.m_regions = capsule_set( std::move( regions ) );
+        out.m_regions = capsule_set( std::move( regions ), threads );
         return out;
     }
 

@@ -20,14 +20,15 @@ namespace tetramesh::refine
         constexpr double infinity = std::numeric_limits<double>::infinity();
     } // namespace
 
-    feature_field::feature_field( const geometry::point_store& store, std::span<const index_t> triangles )
+    feature_field::feature_field( const geometry::point_store& store, std::span<const index_t> triangles,
+                                  unsigned threads )
         : m_store( &store ), m_triangles( triangles )
     {
         std::vector<geometry::bounding_box> boxes( triangles.size() / 3 );
         for ( std::size_t i = 0; i < 3 * boxes.size(); ++i ) boxes[ i / 3 ].include( point( triangles[ i ] ) );
         std::vector<index_t> all( boxes.size() );
         std::iota( all.begin(), all.end(), index_t{ 0 } );
-        m_tree = spatial::box_tree( std::move( all ), boxes );
+        m_tree = spatial::box_tree( std::move( all ), boxes, threads );
     }
 
     double feature_field::distance2( const vec& p, index_t triangle ) const

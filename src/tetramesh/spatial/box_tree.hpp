@@ -19,8 +19,9 @@ namespace tetramesh::spatial
     {
     public:
         box_tree() = default;
-        /// Of the items i in `items`, with the boxes boxes[ i ].
-        box_tree( std::vector<index_t> items, std::span<const geometry::bounding_box> boxes );
+        /// Of the items i in `items`, with the boxes boxes[ i ]. The tree does not depend on
+        /// the number of threads.
+        box_tree( std::vector<index_t> items, std::span<const geometry::bounding_box> boxes, unsigned threads = 1 );
 
         /// Makes the boxes of the item and of the nodes above it include `box`. The item must be
         /// in the tree.
@@ -116,7 +117,21 @@ namespace tetramesh::spatial
             std::size_t right{ 0 };
         };
 
-        void build( std::span<const geometry::bounding_box> boxes, std::size_t first, std::size_t last );
+        // The node `at` and those below it, for a range of m_items.
+        struct subtree
+        {
+            std::size_t first, last, at;
+        };
+
+        void build( std::span<const geometry::bounding_box> boxes, const subtree& s );
+        // Divides the upper levels until there are enough subtrees to build at the same time, and
+        // returns these. inner: gets the nodes above them, the upper ones first.
+        std::vector<subtree> split_upper_levels( std::span<const geometry::bounding_box> boxes, unsigned threads,
+                                                 std::vector<std::size_t>& inner );
+        // Divides the items of an inner node between its children.
+        std::array<subtree, 2> split( std::span<const geometry::bounding_box> boxes, const subtree& s );
+        // From those of its children.
+        void set_inner_box( std::size_t at );
 
         std::vector<index_t> m_items;
         std::vector<index_t> m_places; ///< of each item in m_items; empty until extend()

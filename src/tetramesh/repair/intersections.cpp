@@ -22,12 +22,11 @@ namespace tetramesh::repair
 {
     using geometry::bounding_box;
     using geometry::point3d;
+    using spatial::index_pair;
     using support::edge_key;
 
     namespace
     {
-        using index_pair = std::array<index_t, 2>;
-
         // The points and segments that split each triangle.
         class constraint_finder
         {
@@ -217,19 +216,16 @@ namespace tetramesh::repair
         }
     } // namespace
 
-    std::vector<index_pair> find_intersections( const working_surface& s )
+    std::vector<index_pair> find_intersections( const working_surface& s, unsigned threads )
     {
         std::vector<bounding_box> boxes( s.triangles.size() );
         for ( std::size_t t = 0; t < boxes.size(); ++t ) boxes[ t ] = s.box_of( s.triangles[ t ] );
-        std::vector<index_pair> out;
-        spatial::for_each_overlapping_pair(
-            boxes,
-            [ & ]( index_t t, index_t other )
-            {
-                if ( surface::triangles_conflict( s.triangles[ t ], s.triangles[ other ], s.points ) )
-                    out.push_back( { t, other } );
-            } );
-        return out;
+        return spatial::overlapping_pairs( boxes, threads,
+                                           [ & ]( index_t t, index_t other )
+                                           {
+                                               return surface::triangles_conflict( s.triangles[ t ],
+                                                                                   s.triangles[ other ], s.points );
+                                           } );
     }
 
     std::vector<char> pieces_with_contact( const working_surface& s, const std::vector<index_t>& triangles )
@@ -249,13 +245,13 @@ namespace tetramesh::repair
     }
 
     std::size_t split_intersections( working_surface& s, std::vector<index_pair> pairs, double distance,
-                                     std::vector<char>& marked )
+                                     std::vector<char>& marked, unsigned threads )
     {
         constexpr int max_rounds = 8;
         for ( int round = 0; round < max_rounds && !pairs.empty(); ++round )
         {
             split_at( s, pairs, distance, marked );
-            pairs = find_intersections( s );
+            pairs = find_intersections( s, threads );
         }
         return pairs.size();
     }

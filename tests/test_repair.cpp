@@ -598,4 +598,23 @@ namespace tetramesh
         ASSERT_TRUE( empty );
         EXPECT_FALSE( empty->remaining.is_valid() );
     }
+
+    TEST( Repair, DoesNotDependOnTheThreads )
+    {
+        test::mesh m = test::uv_sphere_mesh( 30, 60, 1 );
+        test::mesh other = test::uv_sphere_mesh( 30, 60, 1 );
+        for ( std::size_t i = 0; i < other.coords.size(); i += 3 ) other.coords[ i ] += 0.7;
+        m.append( other );
+        repair_options options;
+        options.threads = 1;
+        const auto one = repair_surface( m.view(), options );
+        options.threads = 4;
+        const auto four = repair_surface( m.view(), options );
+        ASSERT_TRUE( one );
+        ASSERT_TRUE( four );
+        EXPECT_GT( one->counts.resolved_intersections, 0u );
+        EXPECT_TRUE( one->remaining.is_valid() );
+        EXPECT_EQ( one->surface.coordinates, four->surface.coordinates );
+        EXPECT_EQ( one->surface.triangles, four->surface.triangles );
+    }
 } // namespace tetramesh

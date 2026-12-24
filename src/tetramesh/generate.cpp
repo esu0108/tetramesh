@@ -172,6 +172,7 @@ namespace tetramesh
                 return invalid_options( "coplanar_tolerance must be in [0, 1e-3]" );
             validation_options vo;
             vo.plc = run.options.plc;
+            vo.threads = run.options.threads;
             const auto report = validate_surface( run.surface, vo );
             if ( !report ) return with_stage( report.error(), failure_stage::input_validation );
             if ( !report->is_valid() ) return input_error( *report );

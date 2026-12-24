@@ -68,6 +68,8 @@ namespace tetramesh
         bool plc = false;
         /// Applies to errors and to warnings separately; the rest is only counted.
         std::size_t max_stored_issues = 1000;
+        /// 0: all hardware threads. The result does not depend on it.
+        unsigned threads = 0;
     };
 
     struct validation_report

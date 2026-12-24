@@ -29,6 +29,8 @@ namespace tetramesh
         std::int32_t hole_surface_id = 0;
         /// Connected pieces with a bounding box diagonal below this are removed. 0: none.
         double min_piece_size = 0;
+        /// 0: all hardware threads. The result does not depend on it.
+        unsigned threads = 0;
     };
 
     struct repair_counts

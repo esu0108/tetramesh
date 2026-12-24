@@ -5,10 +5,14 @@
 
 #include "tetramesh/editing/constraints.hpp"
 #include "tetramesh/support/mesh_maps.hpp"
+#include "tetramesh/support/parallel.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cstddef>
 #include <cstdint>
+#include <limits>
+#include <span>
 #include <utility>
 #include <vector>
 
@@ -40,11 +44,11 @@ namespace tetramesh::optimize
         /// The operation failed before, and the ends of the edge have not changed since.
         [[nodiscard]] bool edge_would_fail( std::uint64_t edge ) const
         {
-            if ( const auto it = m_edge_failed.find( edge ); it != m_edge_failed.end() )
-                return is_unchanged( edge, it->second );
+            const time_map& failed = m_edge_failed[ part_of( edge ) ];
+            if ( const auto it = failed.find( edge ); it != failed.end() ) return is_unchanged( edge, it->second );
             return m_main != nullptr && m_main->edge_would_fail( edge );
         }
-        void edge_failed( std::uint64_t edge ) { m_edge_failed[ edge ] = m_clock; }
+        void edge_failed( std::uint64_t edge ) { m_edge_failed[ part_of( edge ) ][ edge ] = m_clock; }
 
         /// Moving v failed before, and nothing around it has changed since.
         [[nodiscard]] bool vertex_would_fail( index_t v ) const
@@ -59,26 +63,53 @@ namespace tetramesh::optimize
             failed[ v ] = m_clock + 1;
         }
 
-        /// Takes over the records of a region once its round is over.
-        void merge( const attempt_memory& region )
+        /// Takes over the records of the regions once their round is over.
+        void merge( std::span<const attempt_memory* const> regions, unsigned threads )
         {
-            m_clock = std::max( m_clock, region.m_clock );
-            for ( const auto& [ edge, when ] : region.m_edge_failed ) m_edge_failed[ edge ] = when;
+            for ( const attempt_memory* region : regions ) m_clock = std::max( m_clock, region->m_clock );
+            for_each_part( threads,
+                           [ & ]( std::size_t k )
+                           {
+                               for ( const attempt_memory* region : regions )
+                                   for ( const auto& [ edge, when ] : region->m_edge_failed[ k ] )
+                                       m_edge_failed[ k ][ edge ] = when;
+                           } );
         }
 
         /// Drops the records of edges with a changed end.
-        void forget_stale()
+        void forget_stale( unsigned threads )
         {
-            constexpr std::size_t worthwhile = std::size_t{ 1 } << 12;
-            if ( m_edge_failed.size() < worthwhile ) return;
-            time_map live;
-            for ( const auto& [ edge, when ] : m_edge_failed )
-                if ( is_unchanged( edge, when ) ) live.emplace( edge, when );
-            m_edge_failed = std::move( live );
+            for_each_part( threads,
+                           [ & ]( std::size_t k )
+                           {
+                               constexpr std::size_t worthwhile = 256;
+                               if ( m_edge_failed[ k ].size() < worthwhile ) return;
+                               time_map live;
+                               for ( const auto& [ edge, when ] : m_edge_failed[ k ] )
+                                   if ( is_unchanged( edge, when ) ) live.emplace( edge, when );
+                               m_edge_failed[ k ] = std::move( live );
+                           } );
         }
 
     private:
         using time_map = support::edge_hash_map<std::uint64_t>;
+
+        // The records are divided by edge into parts, which can be changed at the same time.
+        static constexpr int part_bits = 4;
+        [[nodiscard]] static std::size_t part_of( std::uint64_t edge )
+        {
+            // The maps use the lowest bits.
+            return support::mix_hash{}( edge ) >> ( std::numeric_limits<std::size_t>::digits - part_bits );
+        }
+        template <typename F>
+        static void for_each_part( unsigned threads, F&& f )
+        {
+            support::parallel_for( std::size_t{ 1 } << part_bits, 1, threads,
+                                   [ & ]( std::size_t begin, std::size_t end )
+                                   {
+                                       for ( std::size_t k = begin; k < end; ++k ) f( k );
+                                   } );
+        }
 
         [[nodiscard]] attempt_memory& shared() { return m_main != nullptr ? *m_main : *this; }
         [[nodiscard]] const attempt_memory& shared() const { return m_main != nullptr ? *m_main : *this; }
@@ -95,8 +126,8 @@ namespace tetramesh::optimize
 
         attempt_memory* m_main = nullptr;
         std::uint64_t m_clock = 0;
-        time_map m_edge_failed;                     ///< directed edge -> time
-        std::vector<std::uint64_t> m_touched;       ///< per vertex: time of the last change
-        std::vector<std::uint64_t> m_vertex_failed; ///< per vertex: time + 1; 0: never
+        std::array<time_map, std::size_t{ 1 } << part_bits> m_edge_failed; ///< directed edge -> time
+        std::vector<std::uint64_t> m_touched;                              ///< per vertex: time of the last change
+        std::vector<std::uint64_t> m_vertex_failed;                        ///< per vertex: time + 1; 0: never
     };
 } // namespace tetramesh::optimize

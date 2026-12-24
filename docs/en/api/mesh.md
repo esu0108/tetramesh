@@ -88,7 +88,7 @@ Additional information about the refinement, for `report_unmet()` and visualizat
 | `protected_radii` | `std::vector<double>` | Radius of the ball around each of them in which no split is made to improve the shape |
 | `protected_segments` | `std::vector<index_t>` | Input edges where faces meet at a small angle, and the long edges of input triangles that are narrow compared to the size, in smooth parts of the surface. 2 vertex indices each |
 | `protected_segment_radii` | `std::vector<double>` | Distance from each of them within which no split is made to improve the shape |
-| `feature_size` | `std::vector<double>` | Local feature size of the input at each vertex. Empty if `feature_size_factor` is 0 |
+| `feature_size` | `std::vector<double>` | Local feature size of the input at each vertex. At points added inside the volume, an upper bound of it. Empty if `feature_size_factor` is 0 |
 
 ## `build_adjacency`
 

@@ -152,7 +152,7 @@ namespace tetramesh::refine
         constexpr double infinity = std::numeric_limits<double>::infinity();
         const vec p = m_mesh.position( r.point );
         double nearest2 = infinity;
-        double size = infinity; // feature size at p
+        double size = infinity; // an upper bound of the feature size at p
         for ( const auto& b : c.boundary )
             for ( index_t x : b.face )
             {
@@ -164,8 +164,14 @@ namespace tetramesh::refine
             }
         const double nearest = std::sqrt( nearest2 );
         if ( m_feature_size == nullptr ) return !( nearest < r.floor.at( infinity ) );
-        size = std::min( size, m_feature_field->at( p, size ) );
-        if ( nearest < r.floor.at( size ) ) return false;
+        // If p keeps the distance for the upper bound, it also does for the exact size. Only
+        // points on constraints need the exact size later.
+        const bool is_interior = m_mesh.tr.store().kind( r.point ) == geometry::point_kind::interior;
+        if ( !is_interior || nearest < r.floor.at( size ) )
+        {
+            size = std::min( size, m_feature_field->at( p, size ) );
+            if ( nearest < r.floor.at( size ) ) return false;
+        }
         if ( m_feature_size->size() <= r.point )
             m_feature_size->resize( std::size_t{ r.point } + 1, size ); // never in a round
         ( *m_feature_size )[ r.point ] = size;

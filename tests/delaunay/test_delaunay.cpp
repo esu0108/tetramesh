@@ -126,6 +126,45 @@ namespace tetramesh::delaunay
             EXPECT_NE( incircle_coplanar_sos( s, 6, 7, 8, 9 ), sign::zero );
         }
 
+        // How far each level looks.
+        TEST( CheckLevels, OverlapAndHullOfADomain )
+        {
+            const auto domain = []( const std::vector<point3d>& p, const std::vector<std::array<index_t, 4>>& tets )
+            {
+                auto r = triangulation::from_tetrahedra( geometry::point_store( p ), tets );
+                EXPECT_TRUE( r.has_value() ) << ( r.has_value() ? "" : r.error().message );
+                return std::move( r ).value();
+            };
+            const auto ok = []( const triangulation& tr, check_level level )
+            {
+                return check_triangulation( tr, level ).ok;
+            };
+            const triangulation one =
+                domain( { { 0, 0, 0 }, { 1, 0, 0 }, { 0, 1, 0 }, { 0, 0, 1 } }, { { 0, 1, 2, 3 } } );
+            EXPECT_TRUE( ok( one, check_level::neighbors ) );
+            EXPECT_TRUE( ok( one, check_level::structure ) );
+
+            // Two overlapping tetrahedra that are not neighbors.
+            const triangulation overlapping = domain( { { 0, 0, 0 },
+                                                        { 1, 0, 0 },
+                                                        { 0, 1, 0 },
+                                                        { 0, 0, 1 },
+                                                        { 0.1, 0.1, 0.1 },
+                                                        { 1.1, 0.1, 0.1 },
+                                                        { 0.1, 1.1, 0.1 },
+                                                        { 0.1, 0.1, 1.1 } },
+                                                      { { 0, 1, 2, 3 }, { 4, 5, 6, 7 } } );
+            EXPECT_TRUE( ok( overlapping, check_level::neighbors ) );
+            EXPECT_FALSE( ok( overlapping, check_level::structure ) );
+
+            // Not convex along the edge 12.
+            const triangulation dented = domain( { { 0, 0, 0 }, { 1, 0, 0 }, { 0, 1, 0 }, { 0, 0, 1 }, { 3, 3, -2 } },
+                                                 { { 0, 1, 2, 3 }, { 1, 2, 3, 4 } } );
+            EXPECT_FALSE( ok( dented, check_level::neighbors ) );
+            EXPECT_FALSE( ok( dented, check_level::structure ) );
+            EXPECT_TRUE( ok( dented, check_level::domain ) );
+        }
+
         TEST( Delaunay, RandomPointsGlobalCheck )
         {
             const auto p = random_points( 300, 2 );

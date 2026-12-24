@@ -213,9 +213,9 @@ namespace tetramesh
             }
             [[nodiscard]] bool is_edge_meshed( index_t u, index_t v ) const;
             [[nodiscard]] bool has_rounding_inversions() const;
-            // The output is a subset of this triangulation, so if it is valid, no
-            // tetrahedra overlap.
-            [[nodiscard]] result<void> check_structure( const char* after );
+            // Finds errors of a stage early. That no tetrahedra overlap is confirmed at the end, by
+            // validate_mesh().
+            [[nodiscard]] result<void> check_structure( delaunay::check_level level, const char* after );
 
             const surface_mesh_view& m_surface;
             const generate_options& m_options;
@@ -248,7 +248,9 @@ namespace tetramesh
             if ( !built ) return with_stage( built.error(), failure_stage::delaunay );
             m_tr.emplace( std::move( *built ) );
             // Only signs that are not exact can contradict each other.
-            return m_input.has_planes() ? check_structure( "the first tetrahedralization" ) : result<void>();
+            return m_input.has_planes()
+                       ? check_structure( delaunay::check_level::structure, "the first tetrahedralization" )
+                       : result<void>();
         }
 
         result<void> generation::recover_boundary()
@@ -272,7 +274,7 @@ namespace tetramesh
             auto facets = constrained::recover_facets( *m_tr, m_facets.triangles(), *segments, facet_options );
             if ( !facets ) return with_stage( facets.error(), failure_stage::facet_recovery );
             m_watch.lap( m_times.facet_recovery );
-            if ( auto r = check_structure( "boundary recovery" ); !r ) return r;
+            if ( auto r = check_structure( delaunay::check_level::neighbors, "boundary recovery" ); !r ) return r;
 
             m_recovered.recovery.missing_segments = segments->statistics.initially_missing;
             m_recovered.recovery.missing_facets = facets->statistics.initially_missing;
@@ -283,11 +285,10 @@ namespace tetramesh
             return {};
         }
 
-        result<void> generation::check_structure( const char* after )
+        result<void> generation::check_structure( delaunay::check_level level, const char* after )
         {
             m_monitor.check();
-            const auto check =
-                delaunay::check_triangulation( *m_tr, delaunay::check_level::structure, m_options.threads );
+            const auto check = delaunay::check_triangulation( *m_tr, level, m_options.threads );
             if ( !check.ok ) return invalid_after( after, check.message );
             return {};
         }
@@ -359,7 +360,8 @@ namespace tetramesh
             m_watch.lap( m_times.regions );
             if ( auto r = change_tetrahedra( mesh ); !r )
                 return with_stage( r.error(), failure_stage::output_validation );
-            if ( auto r = check_structure( "refinement or optimization" ); !r ) return r;
+            if ( auto r = check_structure( delaunay::check_level::neighbors, "refinement or optimization" ); !r )
+                return r;
             return classify();
         }
 

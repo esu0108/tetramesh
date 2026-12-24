@@ -92,7 +92,7 @@ namespace tetramesh::delaunay
                 const tetrahedron& tet = m_tr.tet( t );
                 const index_t n = tet.neighbor( i );
                 const index_t opposite = m_tr.tet( n ).v[ tet.neighbor_face( i ) ];
-                const bool only_structure = m_level == check_level::structure;
+                const bool only_structure = m_level == check_level::neighbors || m_level == check_level::structure;
                 if ( !m_tr.is_ghost( t ) )
                 {
                     if ( opposite != infinite_vertex )
@@ -136,6 +136,7 @@ namespace tetramesh::delaunay
                     continue;
                 }
                 ++c.finite;
+                if ( level == check_level::neighbors ) continue;
                 const tetrahedron& tet = tr.tet( t );
                 for ( index_t v : tet.v )
                     std::atomic_ref<std::uint8_t>( is_vertex[ v ] ).store( 1, std::memory_order_relaxed );
@@ -332,6 +333,7 @@ namespace tetramesh::delaunay
             r.ghost_tetrahedra += part.ghosts;
         }
         if ( r.finite_tetrahedra == 0 ) return fail( r, "no finite tetrahedra" );
+        if ( level == check_level::neighbors ) return r;
         auto edge_parts = support::map_chunks<edge_chunk>( tr.slot_count(), 4096, threads,
                                                            [ & ]( std::size_t begin, std::size_t end )
                                                            {

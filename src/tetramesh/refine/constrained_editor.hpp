@@ -72,8 +72,9 @@ namespace tetramesh::refine
         [[nodiscard]] const std::vector<triple>& hit_faces() const noexcept { return m_hit_faces; }
         [[nodiscard]] const triple& blocking_face() const noexcept { return m_blocking; }
 
-        /// Feature size per vertex (nullptr: none), extended to the points inserted. In a
-        /// round it must have room for them already.
+        /// Feature size per vertex (nullptr: none), extended to the points inserted: exact
+        /// on constraints, an upper bound inside the volume. In a round it must have room for
+        /// them already.
         void set_feature_size( std::vector<double>* size, const feature_field* field ) noexcept
         {
             m_feature_size = size;

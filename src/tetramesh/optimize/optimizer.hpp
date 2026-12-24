@@ -48,7 +48,8 @@ namespace tetramesh::optimize
         std::size_t smoothed = 0;
         std::size_t boundary_smoothed = 0; ///< those of them on the surface
         std::size_t insertions = 0;
-        double min_dihedral_before = 0; ///< degrees
+        // In degrees. 0 with repair_only if nothing is inverted.
+        double min_dihedral_before = 0;
         double min_dihedral_after = 0;
         std::size_t inverted_before = 0; ///< by rounding
         std::size_t inverted_after = 0;

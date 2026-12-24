@@ -237,8 +237,8 @@ namespace tetramesh
         /// the radius.
         std::vector<index_t> protected_segments;
         std::vector<double> protected_segment_radii;
-        /// Local feature size per vertex, if feature_size_factor > 0. Points added after
-        /// the refinement have none.
+        /// Local feature size per vertex, if feature_size_factor > 0. At points added inside the
+        /// volume it is an upper bound. Points added after the refinement have none.
         std::vector<double> feature_size;
     };
 

@@ -1,6 +1,7 @@
 #include "tetramesh/refine/candidate_rounds.hpp"
 
 #include "tetramesh/spatial/insertion_order.hpp"
+#include "tetramesh/support/parallel.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -80,15 +81,21 @@ namespace tetramesh::refine
             std::uint64_t code;
             std::size_t j;
         };
-        std::vector<curve_position> curve;
-        curve.reserve( candidates.size() );
-        for ( std::size_t j = 0; j < candidates.size(); ++j )
-            curve.push_back( { spatial::morton_code( candidates[ j ].center, m_bounds ), j } );
-        std::sort( curve.begin(), curve.end(),
-                   [ & ]( const curve_position& a, const curve_position& b )
-                   {
-                       return a.code != b.code ? a.code < b.code : candidates[ a.j ].order < candidates[ b.j ].order;
-                   } );
+        const unsigned threads = m_state.options.threads;
+        std::vector<curve_position> curve( candidates.size() );
+        support::parallel_for( candidates.size(), 4096, threads,
+                               [ & ]( std::size_t begin, std::size_t end )
+                               {
+                                   for ( std::size_t j = begin; j < end; ++j )
+                                       curve[ j ] = { spatial::morton_code( candidates[ j ].center, m_bounds ), j };
+                               } );
+        support::parallel_sort(
+            curve,
+            [ & ]( const curve_position& a, const curve_position& b )
+            {
+                return a.code != b.code ? a.code < b.code : candidates[ a.j ].order < candidates[ b.j ].order;
+            },
+            threads );
         std::vector<std::size_t> order;
         order.reserve( curve.size() );
         for ( const auto& [ code, j ] : curve ) order.push_back( j );

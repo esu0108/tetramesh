@@ -12,12 +12,15 @@ namespace tetramesh::delaunay
         std::string message; ///< the first failure; empty if ok
         std::size_t finite_tetrahedra = 0;
         std::size_t ghost_tetrahedra = 0;
-        std::size_t vertices = 0;
+        std::size_t vertices = 0; ///< not with check_level::neighbors
     };
 
     enum class check_level
     {
-        /// orientation, adjacency, convex hull
+        /// each tetrahedron with its neighbors: orientation, adjacency, locally convex hull.
+        /// Tetrahedra that are not neighbors may still overlap.
+        neighbors,
+        /// also: the tetrahedra fill the hull once
         structure,
         /// as structure, but the domain need not be convex
         domain,

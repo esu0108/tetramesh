@@ -57,7 +57,7 @@ namespace tetramesh::refine
         std::size_t flips = 0;
         bool budget_exhausted = false;
         std::size_t point_budget = 0; ///< the bound that applied
-        /// Per vertex; empty without the local floor.
+        /// Per vertex; empty without the local floor. An upper bound at the interior points.
         std::vector<double> feature_size;
         double feature_floor = 0;
         std::size_t protected_vertices = 0;         ///< input vertices with an acute corner

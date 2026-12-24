@@ -86,6 +86,7 @@ add_library(tetramesh STATIC
     src/tetramesh/surface_improvement.cpp
     src/tetramesh/editing/constraint_table.cpp
     src/tetramesh/editing/working_mesh.cpp
+    src/tetramesh/refine/candidate_lists.cpp
     src/tetramesh/refine/candidate_rounds.cpp
     src/tetramesh/refine/constrained_editor.cpp
     src/tetramesh/refine/constraint_splitter.cpp

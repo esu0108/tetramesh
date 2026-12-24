@@ -2,6 +2,7 @@
 // Refines the bad tetrahedra in the queue of the main loop: many at the same time in spatial
 // regions, few one after another.
 
+#include "tetramesh/refine/candidate_lists.hpp"
 #include "tetramesh/refine/candidate_rounds.hpp"
 #include "tetramesh/refine/refinement_state.hpp"
 #include "tetramesh/refine/refinement_steps.hpp"
@@ -10,6 +11,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <deque>
+#include <span>
 #include <vector>
 
 namespace tetramesh::refine
@@ -25,7 +27,7 @@ namespace tetramesh::refine
 
         [[nodiscard]] bool empty() const
         {
-            return m_steps.queue().tetrahedron_count() == 0 && m_sequential.empty() && m_held.empty();
+            return m_steps.queue().tetrahedron_count() == 0 && m_sequential.empty() && m_waiting.empty();
         }
         /// Works on the next tetrahedron, or on many of them in rounds.
         [[nodiscard]] result<void> advance();
@@ -35,21 +37,24 @@ namespace tetramesh::refine
     private:
         // Refines the first of m_sequential, or else of the queue.
         [[nodiscard]] result<void> refine_next();
-        // Lists of candidates are in the order of their tetrahedra, each once.
-
-        // Empties the queue. Each candidate for a round goes on to one of three places: a
-        // round, m_sequential or m_held.
+        // Empties the queue. Refines the candidates in rounds, or leaves the large ones to
+        // refine_next() and lets the others wait.
         [[nodiscard]] result<void> run_rounds();
+        [[nodiscard]] result<void> refine_in_rounds( std::vector<candidate> candidates, std::size_t regions );
 
-        // The held candidates and those of the queue. flat: gets the tetrahedra without a
-        // finite circumcenter.
-        [[nodiscard]] std::vector<candidate> take_candidates( std::vector<queued_tetrahedron>& flat );
-        // Removes and returns the last ones in the order of the queue, for which there is no
-        // point left.
-        [[nodiscard]] std::vector<candidate> split_off_unaffordable( std::vector<candidate>& candidates ) const;
-        // Removes and returns those with a circumsphere far above the median.
-        [[nodiscard]] std::vector<candidate> split_off_large( std::vector<candidate>& candidates ) const;
-        // In the order of the queue.
+        struct queue_contents
+        {
+            std::vector<candidate> candidates;    ///< in the order of the queue
+            std::vector<queued_tetrahedron> flat; ///< without a finite circumcenter
+        };
+        // Empties the queue. Tetrahedra for the protection pass go there.
+        [[nodiscard]] queue_contents take_queue();
+        // All waiting candidates that are still to be refined.
+        [[nodiscard]] std::vector<candidate> take_waiting();
+        // Candidates with a larger circumsphere are refined before the others.
+        [[nodiscard]] double largest_usual_radius( std::span<const candidate> candidates ) const;
+
+        void leave_sequential( std::span<const queued_tetrahedron> tetrahedra );
         void leave_sequential( std::vector<candidate> candidates );
 
         const refinement_state& m_state;
@@ -58,8 +63,7 @@ namespace tetramesh::refine
         candidate_rounds m_rounds;
         // To be refined one after another, before the queue.
         std::deque<queued_tetrahedron> m_sequential;
-        // Candidates that wait until m_sequential is done.
-        std::vector<candidate> m_held;
+        waiting_candidates m_waiting;
         std::uint64_t m_next_order = 0;
         std::size_t m_deferred = 0;
     };

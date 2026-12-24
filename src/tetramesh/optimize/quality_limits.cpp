@@ -25,7 +25,7 @@ namespace tetramesh::optimize
         };
 
         // sin = 6 V |e| / ( |n_k| |n_l| ), with the normals of the two faces at the edge
-        // e. -1 if the volume is not positive.
+        // e. -1 if the volume is not positive. The products are ordered so that they stay in range.
         dihedral_sine min_dihedral_sine( const std::array<vec, 4>& p )
         {
             const vec e01 = sub( p[ 1 ], p[ 0 ] ), e02 = sub( p[ 2 ], p[ 0 ] ), e03 = sub( p[ 3 ], p[ 0 ] );
@@ -34,26 +34,25 @@ namespace tetramesh::optimize
             if ( !( volume6 > 0 ) ) return {};
             const vec e12 = sub( p[ 2 ], p[ 1 ] ), e13 = sub( p[ 3 ], p[ 1 ] ), e23 = sub( p[ 3 ], p[ 2 ] );
             const vec n0 = cross( e12, e13 ), n2 = cross( e01, e03 ), n3 = cross( e01, e02 );
-            // Of the face opposite vertex k.
-            std::array<double, 4> normal{ dot( n0, n0 ), dot( n1, n1 ), dot( n2, n2 ), dot( n3, n3 ) };
-            for ( double& x : normal ) x = std::sqrt( x );
-            // Of the edges 01, 02, 03, 12, 13, 23.
-            std::array<double, 6> edge{ dot( e01, e01 ), dot( e02, e02 ), dot( e03, e03 ),
-                                        dot( e12, e12 ), dot( e13, e13 ), dot( e23, e23 ) };
-            for ( double& x : edge ) x = std::sqrt( x );
-            const std::array<double, 6> normals{ normal[ 2 ] * normal[ 3 ], normal[ 1 ] * normal[ 3 ],
-                                                 normal[ 1 ] * normal[ 2 ], normal[ 0 ] * normal[ 3 ],
-                                                 normal[ 0 ] * normal[ 2 ], normal[ 0 ] * normal[ 1 ] };
-            std::array<double, 6> sine{};
-            for ( std::size_t e = 0; e < 6; ++e ) sine[ e ] = volume6 * edge[ e ] / normals[ e ];
+            // Of the face opposite vertex k: 6 V / |n_k|^2.
+            const double r0 = volume6 / dot( n0, n0 ), r1 = volume6 / dot( n1, n1 ), r2 = volume6 / dot( n2, n2 ),
+                         r3 = volume6 / dot( n3, n3 );
+            const double d01 = dot( e01, e01 ), d02 = dot( e02, e02 ), d03 = dot( e03, e03 );
+            // The squared sines at the edges 01, 02, 03, 12, 13, 23.
+            const std::array<double, 6> squared{ r2 * r3 * d01,
+                                                 r1 * r3 * d02,
+                                                 r1 * r2 * d03,
+                                                 r0 * r3 * dot( e12, e12 ),
+                                                 r0 * r2 * dot( e13, e13 ),
+                                                 r0 * r1 * dot( e23, e23 ) };
             double smallest = 1.0;
-            for ( std::size_t e = 0; e < 6; ++e )
+            for ( const double x : squared )
             {
-                if ( !( normals[ e ] > 0 ) ) return {};
-                smallest = std::min( smallest, sine[ e ] );
+                if ( !( x >= 0 ) ) return {};
+                smallest = std::min( smallest, x );
             }
-            // The rounding error of the volume is below 2e-15 times this product.
-            return { smallest, volume6 > 1e-14 * ( edge[ 0 ] * edge[ 1 ] * edge[ 2 ] ) };
+            // The rounding error of the volume is below 2e-15 times the product of the lengths.
+            return { std::sqrt( smallest ), volume6 * volume6 > 1e-28 * ( d01 * d02 * d03 ) };
         }
     } // namespace
 

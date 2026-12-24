@@ -54,6 +54,7 @@ add_executable(tetramesh_tests
     test_coarsen.cpp
     test_plc.cpp
     test_anisotropy.cpp
+    test_candidate_lists.cpp
     test_refine_rounds.cpp
     test_attempt_memory.cpp
     test_editing.cpp

@@ -79,7 +79,8 @@ namespace tetramesh::optimize
             {
                 return m_mesh.usable( t ) && !m_mesh.is_positive_rounded( m_mesh.tr.tet( t ).v );
             }
-            std::size_t count_inverted() const;
+            // In the order of the slots.
+            std::vector<index_t> inverted_tetrahedra() const;
             double min_dihedral() const;
 
             working_mesh& m_mesh;
@@ -91,8 +92,9 @@ namespace tetramesh::optimize
 
         optimize_statistics optimizer::run()
         {
+            m_stats.inverted_before = inverted_tetrahedra().size();
+            if ( m_options.repair_only && m_stats.inverted_before == 0 ) return m_stats;
             m_stats.min_dihedral_before = min_dihedral();
-            m_stats.inverted_before = count_inverted();
             for ( std::size_t pass = 0; pass < m_options.max_passes; ++pass )
                 if ( run_pass() == 0 ) break;
             if ( m_options.repair_only )
@@ -103,7 +105,7 @@ namespace tetramesh::optimize
                 if ( m_stats.insertions > 0 ) run_pass();
             }
             m_stats.min_dihedral_after = min_dihedral();
-            m_stats.inverted_after = count_inverted();
+            m_stats.inverted_after = inverted_tetrahedra().size();
             const operation_counts& counts = m_context.counts;
             m_stats.face_removals = counts.face_removals;
             m_stats.edge_removals = counts.edge_removals;
@@ -200,9 +202,8 @@ namespace tetramesh::optimize
         std::vector<char> optimizer::vertices_to_repair() const
         {
             std::vector<char> near( m_mesh.tr.store().size(), 0 );
-            for ( index_t t = 0; t < m_mesh.tr.slot_count(); ++t )
-                if ( is_inverted( t ) )
-                    for ( index_t v : m_mesh.tr.tet( t ).v ) near[ v ] = 1;
+            for ( const index_t t : inverted_tetrahedra() )
+                for ( const index_t v : m_mesh.tr.tet( t ).v ) near[ v ] = 1;
             return near;
         }
 
@@ -258,18 +259,34 @@ namespace tetramesh::optimize
 
         std::size_t optimizer::insert_for_repair()
         {
+            // An insertion can invert other tetrahedra by rounding, so repeating it need not end.
+            constexpr int max_rounds = 4;
             inserter insertion( m_context );
             std::size_t inserted = 0;
-            for ( index_t t = 0; t < m_mesh.tr.slot_count(); ++t )
-                if ( is_inverted( t ) && insertion.insert_near( t ) ) ++inserted;
+            for ( int round = 0; round < max_rounds; ++round )
+            {
+                const std::size_t before = inserted;
+                for ( const index_t t : inverted_tetrahedra() )
+                    if ( is_inverted( t ) && insertion.insert_near( t ) ) ++inserted;
+                if ( inserted == before ) break;
+            }
             return inserted;
         }
 
-        std::size_t optimizer::count_inverted() const
+        std::vector<index_t> optimizer::inverted_tetrahedra() const
         {
-            std::size_t n = 0;
-            for ( index_t t = 0; t < m_mesh.tr.slot_count(); ++t ) n += is_inverted( t ) ? 1u : 0u;
-            return n;
+            const auto parts = support::map_chunks<std::vector<index_t>>(
+                m_mesh.tr.slot_count(), 4096, m_options.threads,
+                [ & ]( std::size_t begin, std::size_t end )
+                {
+                    std::vector<index_t> part;
+                    for ( auto t = static_cast<index_t>( begin ); t < end; ++t )
+                        if ( is_inverted( t ) ) part.push_back( t );
+                    return part;
+                } );
+            std::vector<index_t> all;
+            for ( const auto& part : parts ) all.insert( all.end(), part.begin(), part.end() );
+            return all;
         }
 
         double optimizer::min_dihedral() const

@@ -139,6 +139,34 @@ namespace tetramesh::constrained
             check_recovered( tr, r.value(), "tall star" );
         }
 
+        // Segments from one point with tiny angles between them, and points close to all of them.
+        TEST( SegmentRecovery, NarrowFansNeedFewPoints )
+        {
+            constexpr index_t segments = 5;
+            for ( const double width : { 1e-3, 1e-4, 1e-5, 1e-6, 1e-7 } )
+            {
+                std::vector<geometry::point3d> points{ { 0, 0, 0 } };
+                std::vector<segment> list;
+                for ( index_t i = 0; i < segments; ++i )
+                {
+                    points.push_back( { 1 + 0.7 * width * i, width * i, width * ( i % 2 ) } );
+                    list.push_back( { 0, i + 1 } );
+                    if ( i > 0 ) list.push_back( { i, i + 1 } );
+                }
+                for ( const double x : { 0.3, 0.43, 0.56, 0.69 } )
+                    points.insert(
+                        points.end(),
+                        { { x, 0.02, 0.006 }, { x, -0.02, 0.004 }, { x, 0.002, 0.02 }, { x, -0.004, -0.02 } } );
+                auto tr = triangulation::build( points );
+                ASSERT_TRUE( tr );
+                const auto r = recover_segments( tr.value(), list );
+                ASSERT_TRUE( r ) << width << ": " << r.error().message;
+                check_recovered( tr.value(), r.value(), "fan" );
+                EXPECT_EQ( r->statistics.initially_missing, segments );
+                EXPECT_LE( r->statistics.steiner_points, 40u ) << width;
+            }
+        }
+
         TEST( SegmentRecovery, BudgetExhaustionIsReported )
         {
             const auto m = test::star_prism_mesh( 5, 2.0, 0.3, 20.0 );

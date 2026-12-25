@@ -32,7 +32,6 @@ const auto result = tetramesh::generate( combined->surface.view(), options );
 - Parts of a body that stick out of the others stay, as part of its region.
 - Triangles between regions with different ids appear in `boundary_triangles` of the output once from each side. To select only the outer surface, give each body its own `surface_ids`.
 - Where the surface of a body passes close to a vertex of another one, there are short edges and thin triangles, which lead to flat tetrahedra. On curved surfaces, a `tolerance` often reduces them greatly.
-- For surfaces that cross at a very small angle, or with very narrow gaps between them, `generate()` can take long for the combined surface, or fail. A `tolerance` can solve this.
 
 | Error | Condition |
 |---|---|

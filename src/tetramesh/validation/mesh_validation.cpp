@@ -562,7 +562,7 @@ namespace tetramesh
             const steiner_point& sp = m_mesh.steiner_points[ v - m_n ];
             if ( sp.kind != steiner_kind::segment ) return -1.0;
             if ( sp.a == p && sp.b == q ) return sp.t;
-            if ( sp.a == q && sp.b == p ) return 1.0 - sp.t; // exact: t is a multiple of 2^-30
+            if ( sp.a == q && sp.b == p ) return 1.0 - sp.t; // exact: t is a multiple of 2^-48
             return -1.0;
         }
 

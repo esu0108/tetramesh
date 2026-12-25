@@ -22,9 +22,10 @@ namespace tetramesh
     struct imprint_options
     {
         /// Moves the outline of the area by up to this much onto vertices and edges of the
-        /// surface that it passes closely. This avoids small angles, and so tetrahedra of a
-        /// poor shape. On curved surfaces, use 1/4 of the shortest edge of the outline or
-        /// the surface; much smaller values can make the shape worse than 0.
+        /// surface that it passes closely. No gaps appear between volumes or areas
+        /// that share a side. This avoids small angles, and so tetrahedra of a poor shape. On
+        /// curved surfaces, use 1/4 of the shortest edge of the outline or the surface; much
+        /// smaller values can make the shape worse than 0.
         double tolerance = 0;
     };
 

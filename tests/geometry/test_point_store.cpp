@@ -24,13 +24,16 @@ namespace tetramesh::geometry
             const double q = quantize_lnc_parameter( 0.3 );
             EXPECT_NEAR( q, 0.3, lnc_parameter_step );
             EXPECT_EQ( q / lnc_parameter_step, std::floor( q / lnc_parameter_step ) );
+            const double fine = quantize_lnc_parameter( 0.3, fine_lnc_parameter_step );
+            EXPECT_NEAR( fine, 0.3, fine_lnc_parameter_step );
+            EXPECT_EQ( fine / fine_lnc_parameter_step, std::floor( fine / fine_lnc_parameter_step ) );
         }
 
         TEST( PointStore, AddImplicitValidation )
         {
             const std::vector<point3d> p{ { 0, 0, 0 }, { 2, 0, 0 }, { 0, 0, 0 } };
             point_store s( p );
-            EXPECT_EQ( s.add_implicit( 0, 1, 0.3 ), invalid_index ); // not a multiple of 2^-30
+            EXPECT_EQ( s.add_implicit( 0, 1, 0.3 ), invalid_index ); // not a multiple of 2^-48
             EXPECT_EQ( s.add_implicit( 0, 2, 0.5 ), invalid_index );
             EXPECT_EQ( s.add_implicit( 0, 7, 0.5 ), invalid_index ); // out of range
             const index_t m = s.add_implicit( 0, 1, 0.5 );
@@ -207,7 +210,8 @@ namespace tetramesh::geometry
             {
                 const auto a = static_cast<index_t>( pick( rng ) ), b = static_cast<index_t>( pick( rng ) );
                 // Close to the sphere.
-                const double t = ( i % 3 == 0 ) ? lnc_parameter_step * ( 1 + i ) : step( rng ) * lnc_parameter_step;
+                const double unit = i % 2 == 0 ? lnc_parameter_step : fine_lnc_parameter_step;
+                const double t = ( i % 3 == 0 ) ? unit * ( 1 + i ) : step( rng ) * lnc_parameter_step + unit;
                 if ( s.add_implicit( a, b, t ) == invalid_index ) continue;
                 ref.push_back( test::lnc( p[ a ], p[ b ], t ) );
             }
@@ -298,7 +302,7 @@ namespace tetramesh::geometry
             for ( int i = 0; i < 40; ++i )
             {
                 const auto a = static_cast<index_t>( pick( rng ) ), b = static_cast<index_t>( pick( rng ) );
-                const double t = step( rng ) * lnc_parameter_step;
+                const double t = step( rng ) * lnc_parameter_step + ( i % 2 ) * fine_lnc_parameter_step;
                 if ( s.add_implicit( a, b, t ) == invalid_index ) continue;
                 ref.push_back( test::lnc( p[ a ], p[ b ], t ) );
             }
@@ -487,7 +491,9 @@ namespace tetramesh::geometry
                     const int kind = i % 3;
                     if ( kind == 0 )
                     {
-                        const double t = mode == 0 ? grid_t[ i % 4 ] : step( rng ) * lnc_parameter_step;
+                        const double t = mode == 0
+                                             ? grid_t[ i % 4 ]
+                                             : step( rng ) * lnc_parameter_step + ( i % 2 ) * fine_lnc_parameter_step;
                         const index_t v = s.add_implicit( a, b, t );
                         if ( v != invalid_index ) ref.push_back( test::lnc( s.approx( a ), s.approx( b ), t ) );
                     }

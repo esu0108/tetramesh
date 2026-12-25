@@ -148,7 +148,7 @@ namespace tetramesh::delaunay
         /// face, or in its plane and inside the circumcircle.
         [[nodiscard]] bool in_conflict( index_t t, index_t p ) const;
 
-        /// Inserts a + t (b - a) for two input points; t is rounded to a valid parameter.
+        /// Inserts a + t (b - a) for two input points; t as in point_store::add_implicit().
         /// Returns the new vertex, or an existing one at the same position.
         [[nodiscard]] result<index_t> insert_steiner( index_t a, index_t b, double t );
         /// The vertices around the last insertion by insert_steiner(). Only edges between two

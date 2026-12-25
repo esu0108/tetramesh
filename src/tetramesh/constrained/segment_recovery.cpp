@@ -10,6 +10,8 @@
 #include <cstddef>
 #include <cstdint>
 #include <deque>
+#include <numbers>
+#include <optional>
 #include <span>
 #include <string>
 #include <utility>
@@ -154,6 +156,15 @@ namespace tetramesh::constrained
 
     namespace
     {
+        // The smallest angle between two segments at a vertex.
+        enum class end_kind : std::uint8_t
+        {
+            wide,
+            acute, ///< below 90 degrees
+            narrow ///< below that of narrow_tangent
+        };
+        const double narrow_tangent = std::tan( std::numbers::pi / 180 );
+
         class segment_recovery
         {
         public:
@@ -170,8 +181,15 @@ namespace tetramesh::constrained
 
         private:
             result<void> make_chains();
-            void find_acute_vertices( const std::vector<std::vector<point3d>>& directions );
-            [[nodiscard]] double split_parameter( const segment_chain& ch, std::size_t k );
+            void classify_ends( const std::vector<std::vector<point3d>>& directions );
+            [[nodiscard]] std::optional<double> split_beside( const segment& s, index_t reference ) const;
+            struct split_place
+            {
+                double t;
+                double step; // that t is rounded to
+            };
+            [[nodiscard]] split_place place_to_split( const segment_chain& ch, std::size_t k );
+            [[nodiscard]] std::optional<double> split_parameter( const segment_chain& ch, std::size_t k );
             result<void> split( std::uint32_t c, std::size_t k );
             void enqueue( std::uint32_t c );
             // Enqueues the chains that may have lost an edge to the insertion of v.
@@ -189,7 +207,7 @@ namespace tetramesh::constrained
             std::vector<char> m_recovered;
             std::vector<std::vector<std::uint32_t>> m_vertex_chains; ///< per vertex
             std::vector<index_t> m_last_cavity; ///< per vertex: the last insertion with it at its cavity
-            std::vector<char> m_acute;          ///< per input vertex
+            std::vector<end_kind> m_ends;       ///< per input vertex
             walk_scratch m_walk;
             // Chains to check: new ones, and those that may have lost an edge to an
             // insertion.
@@ -250,22 +268,27 @@ namespace tetramesh::constrained
                                    } );
             m_out.statistics.initially_missing =
                 static_cast<std::size_t>( std::count( m_recovered.begin(), m_recovered.end(), char{ 0 } ) );
-            find_acute_vertices( directions );
+            classify_ends( directions );
             return {};
         }
 
-        // Two segments at the vertex form an acute angle.
-        void segment_recovery::find_acute_vertices( const std::vector<std::vector<point3d>>& directions )
+        void segment_recovery::classify_ends( const std::vector<std::vector<point3d>>& directions )
         {
-            const auto has_acute_pair = []( const std::vector<point3d>& d )
+            const auto classify = []( const std::vector<point3d>& d )
             {
+                end_kind kind = end_kind::wide;
                 for ( std::size_t i = 0; i < d.size(); ++i )
                     for ( std::size_t j = i + 1; j < d.size(); ++j )
-                        if ( dot( d[ i ], d[ j ] ) > 0.0 ) return true;
-                return false;
+                    {
+                        const double product = dot( d[ i ], d[ j ] );
+                        if ( !( product > 0.0 ) ) continue;
+                        kind = end_kind::acute;
+                        if ( length( cross( d[ i ], d[ j ] ) ) < narrow_tangent * product ) return end_kind::narrow;
+                    }
+                return kind;
             };
-            m_acute.resize( directions.size() );
-            for ( std::size_t v = 0; v < directions.size(); ++v ) m_acute[ v ] = has_acute_pair( directions[ v ] );
+            m_ends.resize( directions.size() );
+            for ( std::size_t v = 0; v < directions.size(); ++v ) m_ends[ v ] = classify( directions[ v ] );
         }
 
         // No acute end: spheres around both ends through R.
@@ -292,36 +315,62 @@ namespace tetramesh::constrained
             return 0.5 * ( t_near + tp );
         }
 
-        // Where to split the missing subsegment [ k, k + 1 ]; NaN if it is too short.
-        double segment_recovery::split_parameter( const segment_chain& ch, std::size_t k )
+        // At the distance of the reference point from an end that both segments share, if the
+        // angle between them is narrow. Any other point would be too close to the other segment,
+        // which would then be split close to that point, and so on.
+        std::optional<double> segment_recovery::split_beside( const segment& s, index_t reference ) const
         {
-            const point3d A = m_store.approx( ch.seg.a ), B = m_store.approx( ch.seg.b );
+            bool shares_a = false, shares_b = false;
+            for ( const std::uint32_t c : m_vertex_chains[ reference ] )
+            {
+                const segment& other = m_out.chains[ c ].seg;
+                shares_a = shares_a || other.a == s.a || other.b == s.a;
+                shares_b = shares_b || other.a == s.b || other.b == s.b;
+            }
+            if ( !shares_a && !shares_b ) return std::nullopt;
+            const point3d A = m_store.approx( s.a ), B = m_store.approx( s.b ), R = m_store.approx( reference );
+            // With both, the angle is smaller at the far one.
+            const bool from_a = shares_a && ( !shares_b || dist( A, R ) >= dist( B, R ) );
+            const double distance = dist( from_a ? A : B, R ), share = distance / dist( A, B );
+            const double t = from_a ? share : 1.0 - share;
+            if ( dist( lerp( A, B, t ), R ) >= narrow_tangent * distance ) return std::nullopt;
+            return t;
+        }
+
+        // Where to split the missing subsegment [ k, k + 1 ].
+        segment_recovery::split_place segment_recovery::place_to_split( const segment_chain& ch, std::size_t k )
+        {
+            constexpr double usual = geometry::lnc_parameter_step, fine = geometry::fine_lnc_parameter_step;
             const double t1 = ch.params[ k ], t2 = ch.params[ k + 1 ];
-            const double middle = 0.5 * ( t1 + t2 );
-            const bool acute_a = m_acute[ ch.seg.a ] != 0, acute_b = m_acute[ ch.seg.b ] != 0;
-            double t = middle;
+            const split_place middle{ 0.5 * ( t1 + t2 ), usual };
+            const end_kind end_a = m_ends[ ch.seg.a ], end_b = m_ends[ ch.seg.b ];
+            const bool acute_a = end_a != end_kind::wide, acute_b = end_b != end_kind::wide;
+            const bool narrow = end_a == end_kind::narrow || end_b == end_kind::narrow;
             // A whole segment between two acute ends is split in the middle.
-            const bool whole = t1 == 0.0 && t2 == 1.0;
-            if ( !( whole && acute_a && acute_b ) )
+            const bool halve = t1 == 0.0 && t2 == 1.0 && acute_a && acute_b;
+            if ( halve && !narrow ) return middle;
+            const index_t ref = reference_point( m_tr, ch.vertices[ k ], ch.vertices[ k + 1 ], m_walk );
+            if ( ref == invalid_index ) return middle;
+            if ( narrow )
+                if ( const auto t = split_beside( ch.seg, ref ) ) return { *t, fine };
+            if ( halve ) return middle;
+            const point3d A = m_store.approx( ch.seg.a ), B = m_store.approx( ch.seg.b ), R = m_store.approx( ref );
+            if ( acute_a && ( !acute_b || t2 <= 0.5 ) ) return { split_near_acute( A, B, t1, t2, R, true ), usual };
+            if ( acute_b && ( !acute_a || t1 >= 0.5 ) ) return { split_near_acute( A, B, t1, t2, R, false ), usual };
+            return { split_between( A, B, t1, t2, R ), usual };
+        }
+
+        // Nothing if the subsegment is too short.
+        std::optional<double> segment_recovery::split_parameter( const segment_chain& ch, std::size_t k )
+        {
+            const double t1 = ch.params[ k ], t2 = ch.params[ k + 1 ];
+            const split_place place = place_to_split( ch, k );
+            for ( const double candidate : { place.t, 0.5 * ( t1 + t2 ) } )
             {
-                const index_t ref = reference_point( m_tr, ch.vertices[ k ], ch.vertices[ k + 1 ], m_walk );
-                if ( ref != invalid_index )
-                {
-                    const point3d R = m_store.approx( ref );
-                    if ( acute_a && ( !acute_b || t2 <= 0.5 ) )
-                        t = split_near_acute( A, B, t1, t2, R, true );
-                    else if ( acute_b && ( !acute_a || t1 >= 0.5 ) )
-                        t = split_near_acute( A, B, t1, t2, R, false );
-                    else
-                        t = split_between( A, B, t1, t2, R );
-                }
+                const double t = geometry::quantize_lnc_parameter( candidate, place.step );
+                if ( t > t1 && t < t2 ) return t;
             }
-            for ( const double candidate : { t, middle } )
-            {
-                const double q = geometry::quantize_lnc_parameter( candidate );
-                if ( q > t1 && q < t2 ) return q;
-            }
-            return std::nan( "" );
+            return std::nullopt;
         }
 
         result<void> segment_recovery::split( std::uint32_t c, std::size_t k )
@@ -332,14 +381,14 @@ namespace tetramesh::constrained
             {
                 return std::to_string( ch.seg.a ) + "-" + std::to_string( ch.seg.b );
             };
-            const double t = split_parameter( ch, k );
-            if ( std::isnan( t ) )
+            const std::optional<double> t = split_parameter( ch, k );
+            if ( !t )
                 return error{ error_code::numerical_failure,
-                              "segment " + name() + " needs a split finer than the implicit-point resolution (2^-30)",
+                              "segment " + name() + " is too short to split",
                               failure_stage::segment_recovery,
                               { ch.seg.a, ch.seg.b } };
             if ( st.steiner_points >= m_budget ) return budget_exhausted();
-            auto r = m_tr.insert_steiner( ch.seg.a, ch.seg.b, t );
+            auto r = m_tr.insert_steiner( ch.seg.a, ch.seg.b, *t );
             if ( !r ) return r.error();
             const index_t v = r.value();
             if ( m_store.is_explicit( v ) || v != m_store.size() - 1 )
@@ -352,7 +401,7 @@ namespace tetramesh::constrained
             }
             const auto at = static_cast<std::ptrdiff_t>( k + 1 );
             ch.vertices.insert( ch.vertices.begin() + at, v );
-            ch.params.insert( ch.params.begin() + at, t );
+            ch.params.insert( ch.params.begin() + at, *t );
             m_vertex_chains.emplace_back( 1, c );
             m_last_cavity.push_back( invalid_index );
             ++st.steiner_points;

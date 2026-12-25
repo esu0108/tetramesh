@@ -19,8 +19,10 @@
 
 namespace tetramesh::geometry
 {
-    /// t and s are multiples of this.
+    /// The usual step of t and s. Fewer bits make the exact computations faster.
     inline constexpr double lnc_parameter_step = 0x1p-30;
+    /// The smallest step of t, for points on segments whose place must be more accurate.
+    inline constexpr double fine_lnc_parameter_step = 0x1p-48;
 
     struct lnc_point
     {
@@ -29,8 +31,8 @@ namespace tetramesh::geometry
         double t;
     };
 
-    /// The nearest valid parameter.
-    [[nodiscard]] double quantize_lnc_parameter( double t ) noexcept;
+    /// The nearest multiple of the step in ( 0, 1 ).
+    [[nodiscard]] double quantize_lnc_parameter( double t, double step = lnc_parameter_step ) noexcept;
 
     using exact_coordinates = std::array<numeric::expansion, 3>;
     using coordinate_box = std::array<numeric::interval, 3>;

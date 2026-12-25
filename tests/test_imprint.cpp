@@ -1,5 +1,6 @@
 #include "meshes.hpp"
 #include "tetramesh/geometry/vec3.hpp"
+#include "tetramesh/support/union_find.hpp"
 
 #include <tetramesh/generate.hpp>
 #include <tetramesh/imprint.hpp>
@@ -16,6 +17,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <limits>
+#include <map>
 #include <numbers>
 #include <random>
 #include <set>
@@ -134,6 +136,43 @@ namespace tetramesh
             auto r = imprint( input, areas );
             EXPECT_TRUE( r ) << ( r ? "" : r.error().message );
             return std::move( r ).value();
+        }
+
+        // Of the part of the surface with the id: 1 for a disc, 0 for a ring.
+        int euler_number( const surface_mesh& m, std::int32_t id )
+        {
+            std::set<index_t> vertices;
+            std::set<std::pair<index_t, index_t>> edges;
+            int triangles = 0;
+            for ( std::size_t t = 0; t < m.surface_ids.size(); ++t )
+            {
+                if ( m.surface_ids[ t ] != id ) continue;
+                ++triangles;
+                for ( std::size_t i = 0; i < 3; ++i )
+                {
+                    const index_t a = m.triangles[ 3 * t + i ], b = m.triangles[ 3 * t + ( i + 1 ) % 3 ];
+                    vertices.insert( a );
+                    edges.insert( std::minmax( a, b ) );
+                }
+            }
+            return static_cast<int>( vertices.size() ) - static_cast<int>( edges.size() ) + triangles;
+        }
+
+        // Connected by edges.
+        std::size_t part_count( const surface_mesh& m, std::int32_t id )
+        {
+            support::union_find sets( m.surface_ids.size() );
+            std::map<std::pair<index_t, index_t>, std::size_t> first;
+            std::set<std::size_t> parts;
+            for ( std::size_t t = 0; t < m.surface_ids.size(); ++t )
+                for ( std::size_t i = 0; i < 3 && m.surface_ids[ t ] == id; ++i )
+                {
+                    const index_t a = m.triangles[ 3 * t + i ], b = m.triangles[ 3 * t + ( i + 1 ) % 3 ];
+                    sets.unite( t, first.try_emplace( std::minmax( a, b ), t ).first->second );
+                }
+            for ( std::size_t t = 0; t < m.surface_ids.size(); ++t )
+                if ( m.surface_ids[ t ] == id ) parts.insert( sets.find( t ) );
+            return parts.size();
         }
 
         bool contains( const convex_volume& v, const point& p )
@@ -359,6 +398,69 @@ namespace tetramesh
         expect_valid( r->surface );
         EXPECT_NEAR( area_with_id( r->surface, 1 ), 0.3 * 0.6, 1e-6 );
         EXPECT_NEAR( area_with_id( r->surface, 2 ), 0.3 * 0.4, 1e-6 ); // from x = 0.5
+    }
+
+    // In a band around the wall and in a ring on a sphere, in one area or each in its own.
+    TEST( Imprint, ToleranceLeavesNoGapsAtSharedSides )
+    {
+        const auto expect_same_topology = []( const test::mesh& m, const imprint_area& area, double tolerance )
+        {
+            std::vector<imprint_area> separate;
+            for ( const convex_volume& volume : area.volumes )
+                separate.push_back( { { volume }, static_cast<std::int32_t>( separate.size() + 1 ) } );
+            for ( const std::vector<imprint_area>& areas : { std::vector{ area }, separate } )
+            {
+                auto exact = imprint( m.view(), areas ), moved = imprint( m.view(), areas, { tolerance } );
+                ASSERT_TRUE( exact && moved );
+                expect_valid( moved->surface );
+                expect_parts_of_the_input( m.view(), *moved );
+                for ( surface_mesh* s : { &exact->surface, &moved->surface } )
+                    for ( std::int32_t& id : s->surface_ids ) id = id == 0 ? 0 : 1;
+                EXPECT_EQ( euler_number( moved->surface, 1 ), euler_number( exact->surface, 1 ) );
+                EXPECT_EQ( part_count( moved->surface, 1 ), 1u );
+                EXPECT_EQ( part_count( exact->surface, 1 ), 1u );
+            }
+        };
+        const auto wall = test::cylinder_mesh( 16, 1, 4 );
+        for ( int k = 0; k < 40; ++k )
+        {
+            const double first = 0.1 * k, step = 0.2 + 0.005 * k;
+            // The half-plane from the axis at the angle bounds the volumes on both sides.
+            const auto after = []( double angle )
+            {
+                return point{ std::sin( angle ), -std::cos( angle ), 0 };
+            };
+            imprint_area band{ {}, 1 };
+            for ( int i = 0; i < 4; ++i )
+            {
+                const double begin = first + step * i, middle = begin + step / 2;
+                const point outward{ std::cos( middle ), std::sin( middle ), 0 };
+                const point up{ 0.3 * std::sin( middle ), -0.3 * std::cos( middle ), 1 };
+                const double height = 2 + 0.3 * step * i;
+                band.volumes.push_back( { { { after( begin ), 0 },
+                                            { geometry::scale( after( begin + step ), -1 ), 0 },
+                                            { geometry::scale( outward, -1 ), 0 },
+                                            { up, height + 0.1 },
+                                            { geometry::scale( up, -1 ), 0.1 - height } } } );
+            }
+            expect_same_topology( wall, band, 0.03 );
+        }
+        const auto sphere = test::uv_sphere_mesh( 12, 24 );
+        for ( int corners = 5; corners < 12; ++corners )
+        {
+            const auto at = [ & ]( int i, double radius )
+            {
+                const double angle = 2 * std::numbers::pi * ( i % corners ) / corners;
+                return point{ 1, radius * std::cos( angle ), radius * std::sin( angle ) };
+            };
+            imprint_area ring{ {}, 1 };
+            for ( int i = 0; i < corners; ++i )
+            {
+                const std::array side{ at( i, 0.2 ), at( i, 0.4 ), at( i + 1, 0.4 ), at( i + 1, 0.2 ) };
+                ring.volumes.push_back( *prism_volume( side, 0.3 ) );
+            }
+            expect_same_topology( sphere, ring, 0.02 );
+        }
     }
 
     TEST( Imprint, PartsOfATriangleAreDelaunay )

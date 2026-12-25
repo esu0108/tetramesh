@@ -52,7 +52,7 @@ const auto result = tetramesh::generate( marked->surface.view(), options );
 
 | Member | Type | Default | Meaning |
 |---|---|---|---|
-| `tolerance` | `double` | `0` | Where the outline passes close to a vertex or an edge of the surface (except edges inside flat faces), moves it onto them by up to this distance. This avoids small angles between the outline and the edges, which leave tetrahedra of a poor shape. On curved surfaces, a good value is 1/4 of the shortest edge of the outline or of the triangles there. The edges of the outline of `cylinder_volume()` are about `2π × radius / corners` long. Values much smaller than that can give a worse shape than 0 |
+| `tolerance` | `double` | `0` | Where the outline passes close to a vertex or an edge of the surface (except edges inside flat faces), moves it onto them by up to this distance. Where volumes or areas share a side, both move in the same way, so there are no gaps between them. This avoids small angles between the outline and the edges, which leave tetrahedra of a poor shape. On curved surfaces, a good value is 1/4 of the shortest edge of the outline or of the triangles there. The edges of the outline of `cylinder_volume()` are about `2π × radius / corners` long. Values much smaller than that can give a worse shape than 0 |
 
 ## `imprint_result`
 

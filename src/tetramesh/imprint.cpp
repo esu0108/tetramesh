@@ -4,14 +4,16 @@
 #include "tetramesh/geometry/vec3.hpp"
 #include "tetramesh/support/guard.hpp"
 #include "tetramesh/surface/check_arrays.hpp"
-#include "tetramesh/surface/mark_volume.hpp"
+#include "tetramesh/surface/clip_by_volume.hpp"
+#include "tetramesh/surface/mark_areas.hpp"
 #include "tetramesh/surface/split_surface.hpp"
 
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
-#include <stdexcept>
 #include <string>
+#include <utility>
+#include <vector>
 
 namespace tetramesh
 {
@@ -39,9 +41,9 @@ namespace tetramesh
             return {};
         }
 
-        result<std::vector<surface::half_space>> half_spaces_of( const convex_volume& volume )
+        result<surface::half_spaces> half_spaces_of( const convex_volume& volume )
         {
-            std::vector<surface::half_space> out;
+            surface::half_spaces out;
             for ( const convex_volume::side& s : volume.sides )
             {
                 const auto normal = geometry::unit_vector( s.normal );
@@ -58,19 +60,21 @@ namespace tetramesh
             if ( auto r = check_surface( input ); !r ) return r.error();
             if ( !std::isfinite( options.tolerance ) || options.tolerance < 0 )
                 return invalid( "imprint: tolerance must be finite and not negative" );
-            surface::split_surface split( input, generate_options{}.coplanar_tolerance );
-            for ( std::size_t i = 0; i < areas.size(); ++i )
+            std::vector<surface::area> marked;
+            for ( const imprint_area& a : areas )
             {
-                std::size_t marked = 0;
-                for ( const convex_volume& volume : areas[ i ].volumes )
+                surface::area& out = marked.emplace_back();
+                out.surface_id = a.surface_id;
+                for ( const convex_volume& volume : a.volumes )
                 {
-                    const auto sides = half_spaces_of( volume );
+                    auto sides = half_spaces_of( volume );
                     if ( !sides ) return sides.error();
-                    marked += surface::mark_volume( split, *sides, options.tolerance, areas[ i ].surface_id );
+                    out.volumes.push_back( std::move( *sides ) );
                 }
-                if ( marked == 0 )
-                    return invalid( "imprint: no part of the surface is in area " + std::to_string( i ) );
             }
+            surface::split_surface split( input, generate_options{}.coplanar_tolerance );
+            if ( const auto empty = surface::mark_areas( split, marked, options.tolerance ) )
+                return invalid( "imprint: no part of the surface is in area " + std::to_string( *empty ) );
             return imprint_result{ split.mesh(), split.sources() };
         }
     } // namespace
@@ -78,18 +82,10 @@ namespace tetramesh
     result<imprint_result> imprint( const surface_mesh_view& input, std::span<const imprint_area> areas,
                                     const imprint_options& options )
     {
-        return support::guard( "imprint",
-                               [ & ]() -> result<imprint_result>
-                               {
-                                   try
-                                   {
-                                       return run_imprint( input, areas, options );
-                                   }
-                                   catch ( const std::length_error& )
-                                   {
-                                       return error{ error_code::unsupported_geometry,
-                                                     "imprint: too many elements for 32-bit indices" };
-                                   }
-                               } );
+        return support::guard_with_indices( "imprint",
+                                            [ & ]
+                                            {
+                                                return run_imprint( input, areas, options );
+                                            } );
     }
 } // namespace tetramesh

@@ -48,11 +48,11 @@ The worst-case rounding error almost never occurs, so tests cannot confirm that 
 A coordinate c is 0 or satisfies 2⁻¹⁰⁰ ≤ |c| ≤ 2¹⁴⁰.
 
 - Upper limit: insphere has degree 5 in the coordinate differences, and (2¹⁴¹)⁵ = 2⁷⁰⁵ does not overflow.
-- Lower limit: coordinates are multiples of 2⁻¹⁵², and the points of §4 are multiples of 2⁻¹⁸². Intermediate values of expressions of degree 5 are multiples of 2⁻⁹¹⁰ and do not underflow.
+- Lower limit: coordinates are multiples of 2⁻¹⁵², and the points of §4 are multiples of 2⁻²⁰⁰. Intermediate values of expressions of degree 5 are multiples of 2⁻¹⁰⁰⁰ and do not underflow.
 
 ## 4. Points added on the surface
 
-Rounding a point on an input edge or face to double moves it off the edge or face. Such points are therefore stored as a + t (b − a) or a + t (b − a) + s (c − a), where t and s are multiples of 2⁻³⁰, and the predicates use this exact position (Attene 2020; Diazzi et al. 2023). Coordinates are rounded only for the output.
+Rounding a point on an input edge or face to double moves it off the edge or face. Such points are therefore stored as a + t (b − a) or a + t (b − a) + s (c − a), where t and s are multiples of 2⁻³⁰ (t of 2⁻⁴⁸ on edges with a very small angle between them), and the predicates use this exact position (Attene 2020; Diazzi et al. 2023). Coordinates are rounded only for the output.
 
 Predicates on these points first try a filter on the rounded coordinates.
 

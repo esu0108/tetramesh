@@ -409,7 +409,7 @@ namespace tetramesh::delaunay
             {
                 const index_t a = pick( rng ), b = pick( rng );
                 if ( a == b ) continue;
-                ASSERT_TRUE( tr.insert_steiner( a, b, u( rng ) ).has_value() );
+                ASSERT_TRUE( tr.insert_steiner( a, b, geometry::quantize_lnc_parameter( u( rng ) ) ).has_value() );
             }
             expect_valid( tr, check_level::global );
             EXPECT_GT( tr.store().size(), 120u );
@@ -451,6 +451,7 @@ namespace tetramesh::delaunay
             auto r = tr.insert_steiner( 0, 4, 0.5 ); // equal ends
             ASSERT_FALSE( r.has_value() );
             EXPECT_EQ( r.error().code, error_code::invalid_input );
+            EXPECT_FALSE( tr.insert_steiner( 0, 1, 0.3 ) ); // not a valid parameter
             r = tr.insert_steiner( 0, 99, 0.5 );
             ASSERT_FALSE( r.has_value() );
             auto ok = tr.insert_steiner( 0, 1, 0.5 );

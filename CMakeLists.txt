@@ -83,12 +83,15 @@ add_library(tetramesh STATIC
     src/tetramesh/sizing.cpp
     src/tetramesh/report.cpp
     src/tetramesh/surface/check_arrays.cpp
+    src/tetramesh/surface/clip_by_volume.cpp
     src/tetramesh/surface/coplanar.cpp
     src/tetramesh/surface/editable_surface.cpp
     src/tetramesh/surface/find_planes.cpp
     src/tetramesh/surface/kept_edges.cpp
-    src/tetramesh/surface/mark_volume.cpp
+    src/tetramesh/surface/mark_areas.cpp
+    src/tetramesh/surface/outline_marker.cpp
     src/tetramesh/surface/patch_displacement.cpp
+    src/tetramesh/surface/read_outlines.cpp
     src/tetramesh/surface/split_surface.cpp
     src/tetramesh/surface/thin_triangle_remover.cpp
     src/tetramesh/surface/triangle_conflict.cpp

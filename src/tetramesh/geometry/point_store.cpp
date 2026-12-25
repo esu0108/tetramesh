@@ -18,10 +18,10 @@ namespace tetramesh::geometry
 
     namespace
     {
-        bool is_valid_parameter( double t ) noexcept
+        bool is_valid_parameter( double t, double step ) noexcept
         {
             if ( !( t > 0.0 && t < 1.0 ) ) return false;
-            const double k = t / lnc_parameter_step; // exact
+            const double k = t / step; // exact
             return k == std::floor( k );
         }
 
@@ -54,13 +54,13 @@ namespace tetramesh::geometry
         }
     } // namespace
 
-    double quantize_lnc_parameter( double t ) noexcept
+    double quantize_lnc_parameter( double t, double step ) noexcept
     {
-        constexpr double steps = 1.0 / lnc_parameter_step;
+        const double steps = 1.0 / step;
         double k = std::nearbyint( t * steps );
         if ( !( k >= 1.0 ) ) k = 1.0; // also for NaN
         if ( k > steps - 1.0 ) k = steps - 1.0;
-        return k * lnc_parameter_step;
+        return k * step;
     }
 
     bool quantize_facet_parameters( double& t, double& s ) noexcept
@@ -183,7 +183,8 @@ namespace tetramesh::geometry
 
     bool point_store::implicit_approx( index_t a, index_t b, double t, point3d& approx, double& error ) const
     {
-        if ( a >= size() || b >= size() || !is_explicit( a ) || !is_explicit( b ) || !is_valid_parameter( t ) )
+        if ( a >= size() || b >= size() || !is_explicit( a ) || !is_explicit( b ) ||
+             !is_valid_parameter( t, fine_lnc_parameter_step ) )
             return false;
         const point3d pa = m_approx[ a ];
         const point3d pb = m_approx[ b ];
@@ -199,7 +200,9 @@ namespace tetramesh::geometry
     {
         if ( a >= size() || b >= size() || c >= size() || !is_explicit( a ) || !is_explicit( b ) || !is_explicit( c ) )
             return false;
-        if ( !is_valid_parameter( t ) || !is_valid_parameter( s ) || !( t + s < 1.0 ) ) return false;
+        if ( !is_valid_parameter( t, lnc_parameter_step ) || !is_valid_parameter( s, lnc_parameter_step ) ||
+             !( t + s < 1.0 ) )
+            return false;
         if ( projection_axis( *this, a, b, c ) < 0 ) return false;
         const point3d pa = m_approx[ a ];
         const point3d pb = m_approx[ b ];

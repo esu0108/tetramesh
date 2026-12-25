@@ -131,11 +131,11 @@ namespace tetramesh::delaunay
             return error{ error_code::invalid_input, "Steiner point endpoints must be input points" };
         try
         {
-            const index_t v = m_store.add_implicit( a, b, geometry::quantize_lnc_parameter( t ) );
+            const index_t v = m_store.add_implicit( a, b, t );
             if ( v == invalid_index )
             {
                 return error{ error_code::invalid_input,
-                              "invalid Steiner point (coincident endpoints or index range)" };
+                              "invalid Steiner point (coincident endpoints, parameter or index range)" };
             }
             if ( v >= infinite_vertex )
                 return error{ error_code::unsupported_geometry, "too many vertices for 32-bit indices" };

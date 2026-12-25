@@ -15,6 +15,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <span>
 #include <unordered_set>
 #include <variant>
 #include <vector>
@@ -32,6 +33,10 @@ namespace tetramesh::surface
     [[nodiscard]] std::int64_t orientation( const triangle_position& a, const triangle_position& b,
                                             const triangle_position& c );
 
+    /// The edges of the input triangle that the position is on. Edge i is from corner i to
+    /// corner i + 1.
+    [[nodiscard]] std::array<bool, 3> input_edges_at( const triangle_position& at );
+
     class split_surface
     {
     public:
@@ -41,6 +46,10 @@ namespace tetramesh::surface
         /// The coordinates must be finite and the indices in range. This and the splits throw
         /// std::length_error for too many elements.
         split_surface( const surface_mesh_view& input, double coplanar_tolerance );
+
+        /// These input triangles, in ascending order, as they were, with the surface id 0. Their
+        /// places in the list become their indices.
+        [[nodiscard]] split_surface unsplit_part( std::span<const index_t> sources ) const;
 
         /// About how far a new vertex can be from where it was wanted.
         [[nodiscard]] double rounding() const noexcept;
@@ -65,6 +74,7 @@ namespace tetramesh::surface
         /// The segments of the input are split where edges of triangles along them are.
         [[nodiscard]] surface_mesh mesh() const;
 
+        [[nodiscard]] std::int32_t surface_id( index_t t ) const { return m_surface_ids[ t ]; }
         void set_surface_id( index_t t, std::int32_t id ) { m_surface_ids[ t ] = id; }
 
         /// Returns the new vertex, or nothing if the rounded one has no room on the edge.

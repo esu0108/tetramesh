@@ -2,7 +2,9 @@
 // Segment recovery after Si & Gaertner 2005 (doi:10.1007/3-540-29090-7_9): missing
 // segments are split by points that lie exactly on them until every piece is an edge of
 // the Delaunay tetrahedralization. A piece is split at a distance given by its reference
-// point: the vertex in its diametral ball with the largest circumradius with it.
+// point: the vertex in its diametral ball with the largest circumradius with it. Not in the
+// paper: segments with a very small angle between them are split at the same distances from
+// their common end.
 
 #include "tetramesh/delaunay/triangulation.hpp"
 #include "tetramesh/support/run_monitor.hpp"

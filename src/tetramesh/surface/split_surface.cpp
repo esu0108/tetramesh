@@ -58,6 +58,11 @@ namespace tetramesh::surface
         return ( b.t - a.t ) * ( c.s - a.s ) - ( b.s - a.s ) * ( c.t - a.t );
     }
 
+    std::array<bool, 3> input_edges_at( const triangle_position& at )
+    {
+        return { at.s == 0, at.t + at.s == resolution, at.t == 0 };
+    }
+
     split_surface::split_surface( const surface_mesh_view& input, double coplanar_tolerance )
         : m_largest( largest_of( input.coordinates ) ), m_coplanar_tolerance( coplanar_tolerance * m_largest ),
           m_input( input.triangles.size() / 3 ), m_input_segments( input.segments.begin(), input.segments.end() ),
@@ -79,6 +84,28 @@ namespace tetramesh::surface
         m_surface_ids.assign( input.surface_ids.begin(), input.surface_ids.end() );
         m_surface_ids.resize( m_input.size() );
         m_triangles = m_input;
+    }
+
+    split_surface split_surface::unsplit_part( std::span<const index_t> sources ) const
+    {
+        std::vector<index_t> vertices;
+        for ( const index_t source : sources )
+            vertices.insert( vertices.end(), m_input[ source ].begin(), m_input[ source ].end() );
+        // In their order, on which the places on edges depend.
+        std::sort( vertices.begin(), vertices.end() );
+        vertices.erase( std::unique( vertices.begin(), vertices.end() ), vertices.end() );
+        std::vector<double> coordinates;
+        for ( const index_t v : vertices )
+            coordinates.insert( coordinates.end(), m_points[ v ].begin(), m_points[ v ].end() );
+        std::vector<index_t> triangles;
+        for ( const index_t source : sources )
+            for ( const index_t v : m_input[ source ] )
+                triangles.push_back( static_cast<index_t>( std::lower_bound( vertices.begin(), vertices.end(), v ) -
+                                                           vertices.begin() ) );
+        split_surface out( { coordinates, triangles }, 0 );
+        out.m_largest = m_largest;
+        out.m_coplanar_tolerance = m_coplanar_tolerance;
+        return out;
     }
 
     triangle_position split_surface::position_of( double t, double s )

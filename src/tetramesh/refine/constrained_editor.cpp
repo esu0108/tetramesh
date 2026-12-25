@@ -153,15 +153,20 @@ namespace tetramesh::refine
         const vec p = m_mesh.position( r.point );
         double nearest2 = infinity;
         double size = infinity; // an upper bound of the feature size at p
+        // Points on the other side of a surface of the output do not matter.
         for ( const auto& b : c.boundary )
-            for ( index_t x : b.face )
+        {
+            if ( !m_mesh.usable( b.owner ) ) continue;
+            for ( const index_t x : b.face )
             {
-                if ( x == infinite_vertex ) continue;
                 const vec d = sub( m_mesh.position( x ), p );
                 const double d2 = dot( d, d );
                 nearest2 = std::min( nearest2, d2 );
                 if ( m_feature_size != nullptr ) size = std::min( size, ( *m_feature_size )[ x ] + std::sqrt( d2 ) );
             }
+        }
+        // On a constraint outside the output, where no tetrahedron would use the point.
+        if ( nearest2 == infinity ) return false;
         const double nearest = std::sqrt( nearest2 );
         if ( m_feature_size == nullptr ) return !( nearest < r.floor.at( infinity ) );
         // If p keeps the distance for the upper bound, it also does for the exact size. Only
@@ -169,13 +174,23 @@ namespace tetramesh::refine
         const bool is_interior = m_mesh.tr.store().kind( r.point ) == geometry::point_kind::interior;
         if ( !is_interior || nearest < r.floor.at( size ) )
         {
-            size = std::min( size, m_feature_field->at( p, size ) );
+            size = std::min( size, m_feature_field->at( p, size, directions_into( p, c ) ) );
             if ( nearest < r.floor.at( size ) ) return false;
         }
         if ( m_feature_size->size() <= r.point )
             m_feature_size->resize( std::size_t{ r.point } + 1, size ); // never in a round
         ( *m_feature_size )[ r.point ] = size;
         return true;
+    }
+
+    meshed_directions constrained_editor::directions_into( const vec& p, const cavity& c ) const
+    {
+        meshed_directions directions( p );
+        for ( const auto& b : c.boundary )
+            if ( m_mesh.usable( b.owner ) )
+                directions.add( m_mesh.position( b.face[ 0 ] ), m_mesh.position( b.face[ 1 ] ),
+                                m_mesh.position( b.face[ 2 ] ) );
+        return directions;
     }
 
     std::vector<index_t> constrained_editor::commit( const insert_request& r, const cavity& c )

@@ -48,7 +48,7 @@ namespace tetramesh::refine
         [[nodiscard]] double of_constraint( std::initializer_list<index_t> vertices, const purpose& why ) const;
 
         /// Computes the feature size of each vertex: that of the input, growing with the
-        /// distance along the edges.
+        /// distance along the edges of the output.
         void init_feature_size( const feature_field& field, unsigned threads );
         [[nodiscard]] std::vector<double>& feature_size() noexcept { return m_feature_size; }
         /// v becomes new_id[ v ] (invalid_index: removed).

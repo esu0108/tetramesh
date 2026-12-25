@@ -85,13 +85,25 @@ namespace tetramesh::geometry
         return dot( d, d );
     }
 
+    /// Of the point a + t * ab of a segment, 0 <= t <= 1, that is nearest to a + ap: its t.
+    [[nodiscard]] inline double nearest_parameter( const point3d& ap, const point3d& ab )
+    {
+        const double length2 = dot( ab, ab );
+        return length2 > 0 ? std::clamp( dot( ap, ab ) / length2, 0.0, 1.0 ) : 0.0;
+    }
+
     /// From p to segment ab.
     [[nodiscard]] inline double segment_distance2( const point3d& p, const point3d& a, const point3d& b )
     {
-        const point3d e = sub( b, a );
-        const double ee = dot( e, e );
-        point3d d = sub( p, a );
-        if ( ee > 0 ) d = sub( d, scale( e, std::clamp( dot( d, e ) / ee, 0.0, 1.0 ) ) );
+        const point3d ab = sub( b, a ), ap = sub( p, a );
+        const point3d d = sub( ap, scale( ab, nearest_parameter( ap, ab ) ) );
         return dot( d, d );
+    }
+
+    /// The point of the segment nearest to p.
+    [[nodiscard]] inline point3d nearest_in_segment( const point3d& p, const point3d& a, const point3d& b )
+    {
+        const point3d ab = sub( b, a );
+        return add( a, scale( ab, nearest_parameter( sub( p, a ), ab ) ) );
     }
 } // namespace tetramesh::geometry

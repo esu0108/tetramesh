@@ -61,7 +61,7 @@ result<generate_result> generate( const surface_mesh_view& surface, const genera
 | `size` | `size_field` | なし | 辺の長さの上限。四面体の最も長い辺を、[四面体に適用されるサイズ](quality.md#analyze_size)と比較する |
 | `max_points` | `std::size_t` | `0` | 挿入する点の数の上限。0 の場合、入力とサイズから自動で決める。実際の値は `statistics.refinement.point_budget` に入る |
 | `regions` | `std::size_t` | `0` | 並列に処理する区域の数。0 で自動（処理の途中で変わる）、1 で逐次処理。出力に影響する |
-| `feature_size_factor` | `double` | `0.125` | 形を改善するための分割で作る辺の、長さの下限。入力の局所的な細かさ（互いに接していない、近くの面どうしの距離）に対する倍率で指定する。0 で無効 |
+| `feature_size_factor` | `double` | `0.125` | 形を改善するための分割で作る辺の、長さの下限。入力の局所的な細かさ（互いに接していない、近くの面どうしの距離。四面体を作らない隙間をはさむ面は、表面の上の点では数えない。表面のすぐ内側の点では数えることがある）に対する倍率で指定する。0 で無効 |
 
 ## `size_field`
 

@@ -93,6 +93,7 @@ add_library(tetramesh STATIC
     src/tetramesh/refine/constraint_steps.cpp
     src/tetramesh/refine/encroachment.cpp
     src/tetramesh/refine/feature_size.cpp
+    src/tetramesh/refine/meshed_directions.cpp
     src/tetramesh/refine/given_up.cpp
     src/tetramesh/refine/input_facets.cpp
     src/tetramesh/refine/narrow_triangles.cpp

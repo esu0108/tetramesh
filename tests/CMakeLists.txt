@@ -20,6 +20,7 @@ add_executable(tetramesh_tests
     geometry/test_location.cpp
     geometry/test_intersection.cpp
     geometry/test_common_planes.cpp
+    geometry/test_distance.cpp
     geometry/test_point_store.cpp
     test_validation.cpp
     delaunay/test_delaunay.cpp

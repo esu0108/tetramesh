@@ -5,6 +5,7 @@
 #include "tetramesh/refine/edge_floor.hpp"
 #include "tetramesh/editing/constraint_table.hpp"
 #include "tetramesh/refine/feature_size.hpp"
+#include "tetramesh/refine/meshed_directions.hpp"
 #include "tetramesh/editing/working_mesh.hpp"
 #include "tetramesh/rounds/region_round.hpp"
 #include "tetramesh/support/function_ref.hpp"
@@ -105,6 +106,8 @@ namespace tetramesh::refine
         // Every new edge joins p to the boundary of the cavity, so this bounds the
         // shortest one. Stores the feature size of p.
         bool keeps_distance( const insert_request& r, const cavity& c );
+        // From p into the tetrahedra of the output that replace the cavity.
+        meshed_directions directions_into( const vec& p, const cavity& c ) const;
         // Returns the new tetrahedra, or nothing if the triangulation refused the change.
         std::vector<index_t> commit( const insert_request& r, const cavity& c );
         insert_outcome refuse( insert_outcome why );

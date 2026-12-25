@@ -10,6 +10,7 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <cmath>
 #include <limits>
 #include <vector>
@@ -26,6 +27,33 @@ namespace tetramesh
             return p;
         }
 
+        // Eight tetrahedra around p.
+        refine::meshed_directions all_from( const geometry::point3d& p )
+        {
+            refine::meshed_directions all( p );
+            for ( const double x : { -1.0, 1.0 } )
+                for ( const double y : { -1.0, 1.0 } )
+                    for ( const double z : { -1.0, 1.0 } )
+                        all.add( { p[ 0 ] + x, p[ 1 ], p[ 2 ] }, { p[ 0 ], p[ 1 ] + y, p[ 2 ] },
+                                 { p[ 0 ], p[ 1 ], p[ 2 ] + z } );
+            return all;
+        }
+
+        double size_at( const refine::feature_field& f, const geometry::point3d& p, double limit )
+        {
+            return f.at( p, limit, all_from( p ) );
+        }
+
+        std::vector<double> sizes_at_input_vertices( const refine::feature_field& f, const geometry::point_store& s,
+                                                     unsigned threads )
+        {
+            const auto all = [ & ]( index_t v )
+            {
+                return all_from( s.approx( v ) );
+            };
+            return f.at_input_vertices( all, threads );
+        }
+
         TEST( FeatureSize, AtTheVerticesOfABoxAndAThinPlate )
         {
             // The nearest part without the corner is a diagonal, or an edge if all
@@ -35,7 +63,7 @@ namespace tetramesh
                 const geometry::point_store s( points_of( m ) );
                 const refine::feature_field f( s, m.tris );
                 std::size_t near = 0;
-                for ( const double d : f.at_input_vertices( 1 ) )
+                for ( const double d : sizes_at_input_vertices( f, s, 1 ) )
                 {
                     EXPECT_TRUE( std::abs( d - std::sqrt( 0.5 ) ) < 1e-12 || std::abs( d - 1.0 ) < 1e-12 ) << d;
                     near += d < 0.9 ? 1 : 0;
@@ -47,18 +75,18 @@ namespace tetramesh
                 const auto m = test::box_mesh( 0, 0, 0, 4, 4, 0.1 );
                 const geometry::point_store s( points_of( m ) );
                 const refine::feature_field f( s, m.tris );
-                const auto one = f.at_input_vertices( 1 );
-                EXPECT_EQ( one, f.at_input_vertices( 3 ) );
+                const auto one = sizes_at_input_vertices( f, s, 1 );
+                EXPECT_EQ( one, sizes_at_input_vertices( f, s, 3 ) );
                 for ( const double d : one )
                 {
                     EXPECT_LE( d, 0.1 + 1e-12 );
                     EXPECT_GT( d, 0.05 );
                 }
                 const double inf = std::numeric_limits<double>::infinity();
-                EXPECT_NEAR( f.at( { 2, 2, 0.1 }, inf ), 0.1, 1e-12 );   // on the top face
-                EXPECT_NEAR( f.at( { 2, 2, 0.03 }, inf ), 0.07, 1e-12 ); // inside: the farther face
-                EXPECT_NEAR( f.at( { 2, 2, 1.1 }, inf ), 1.1, 1e-12 );   // outside the bounding box
-                EXPECT_GE( f.at( { 2, 2, 0.1 }, 0.05 ), 0.1 - 1e-12 );   // a limit never lowers the value
+                EXPECT_NEAR( size_at( f, { 2, 2, 0.1 }, inf ), 0.1, 1e-12 );   // on the top face
+                EXPECT_NEAR( size_at( f, { 2, 2, 0.03 }, inf ), 0.07, 1e-12 ); // inside: the farther face
+                EXPECT_NEAR( size_at( f, { 2, 2, 1.1 }, inf ), 1.1, 1e-12 );   // outside the bounding box
+                EXPECT_GE( size_at( f, { 2, 2, 0.1 }, 0.05 ), 0.1 - 1e-12 );   // a limit never lowers the value
             }
         }
 
@@ -83,9 +111,29 @@ namespace tetramesh
                     for ( const double y : { 0.0, 4.0 } )
                         for ( const double z : { 0.0, 0.1 } )
                             for ( const double limit : { inf, 0.15 } )
-                                EXPECT_NEAR( f.at( place( { x, y, z } ), limit ), 0.1, 1e-9 )
+                                EXPECT_NEAR( size_at( f, place( { x, y, z } ), limit ), 0.1, 1e-9 )
                                     << tilt << " " << x << " " << y;
             }
+        }
+
+        TEST( FeatureSize, OnlyPartsInTheMeshedDirectionsCount )
+        {
+            // Two boxes with a gap of 0.01, seen from the top of the lower one.
+            test::mesh m = test::box_mesh();
+            m.append( test::box_mesh( 0, 0, 1.01 ) );
+            const geometry::point_store s( points_of( m ) );
+            const refine::feature_field f( s, m.tris );
+            const double inf = std::numeric_limits<double>::infinity();
+            const geometry::point3d p{ 0.5, 0.5, 1 };
+            EXPECT_NEAR( size_at( f, p, inf ), 0.01, 1e-12 );
+            refine::meshed_directions below( p );
+            below.add( { 0, 0, 1 }, { 2, 0.5, 1 }, { 0.5, 0.5, 0 } );
+            below.add( { 0, 1, 1 }, { 0, 0, 1 }, { 0.5, 0.5, 0 } );
+            below.add( { 2, 0.5, 1 }, { 0, 1, 1 }, { 0.5, 0.5, 0 } );
+            EXPECT_TRUE( below.contain( { 1, 1, 0 } ) );
+            EXPECT_TRUE( below.contain( { 0, 0, -1 } ) );
+            EXPECT_FALSE( below.contain( { 0, 0, 1 } ) );
+            EXPECT_GT( f.at( p, inf, below ), 0.4 );
         }
 
         TEST( FeatureSize, AVertexNextToTheOppositeEdgeOfItsOwnTriangle )
@@ -99,7 +147,7 @@ namespace tetramesh
             m.add_triangle( b, c, d );
             m.add_triangle( c, a, d );
             const geometry::point_store s( points_of( m ) );
-            const auto size = refine::feature_field( s, m.tris ).at_input_vertices( 1 );
+            const auto size = sizes_at_input_vertices( refine::feature_field( s, m.tris ), s, 1 );
             EXPECT_NEAR( size[ c ], 0.01, 1e-12 );
             EXPECT_GT( size[ d ], 0.9 );
         }
@@ -113,6 +161,25 @@ namespace tetramesh
             o.refinement.feature_size_factor = factor;
             o.merge_coplanar_facets = true;
             return o;
+        }
+
+        TEST( FeatureSize, TheWidthOfAGapIsNotAFeature )
+        {
+            const double gap = 0.001;
+            test::mesh m = test::box_mesh();
+            m.append( test::box_mesh( 0.1, 0.2, 1 + gap ) );
+            const auto r = generate( m.view(), refined( 0.3, 0.125 ) );
+            ASSERT_TRUE( r );
+            const tet_mesh& mesh = r.value().mesh;
+            std::size_t at_gap = 0;
+            for ( std::size_t v = 0; v < mesh.coordinates.size() / 3; ++v )
+            {
+                const double z = mesh.coordinates[ 3 * v + 2 ];
+                if ( z != 1 && z != 1 + gap ) continue;
+                ++at_gap;
+                EXPECT_GT( mesh.diagnostics.feature_size[ v ], 5 * gap ) << v;
+            }
+            EXPECT_GT( at_gap, 50u );
         }
 
         TEST( FeatureSize, LocalFloorStopsCascades )

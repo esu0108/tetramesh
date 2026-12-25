@@ -37,6 +37,19 @@ namespace tetramesh::refine
         return geometry::triangle_distance2( p, point( t[ 0 ] ), point( t[ 1 ] ), point( t[ 2 ] ) );
     }
 
+    double feature_field::counted_distance2( const query& q, index_t triangle ) const
+    {
+        const double d2 = distance2( q.p, triangle );
+        if ( !( d2 < q.limit2 ) ) return infinity;
+        const auto t = m_triangles.subspan( 3 * std::size_t{ triangle }, 3 );
+        const vec &a = point( t[ 0 ] ), &b = point( t[ 1 ] ), &c = point( t[ 2 ] );
+        const vec toward = sub( geometry::nearest_in_triangle( q.p, a, b, c ), q.p );
+        // If p is on the triangle, the direction is only a rounding error of the coordinates.
+        constexpr double coordinate_rounding = 1e-12;
+        const bool touches = length( toward ) <= coordinate_rounding * ( length( q.p ) + length( a ) );
+        return touches || q.directions.contain( toward ) ? d2 : infinity;
+    }
+
     bool feature_field::share_vertex( index_t s, index_t t ) const
     {
         const auto a = m_triangles.subspan( 3 * std::size_t{ s }, 3 ),
@@ -44,7 +57,7 @@ namespace tetramesh::refine
         return std::find_first_of( a.begin(), a.end(), b.begin(), b.end() ) != a.end();
     }
 
-    std::vector<double> feature_field::at_input_vertices( unsigned threads ) const
+    std::vector<double> feature_field::at_input_vertices( directions_at directions, unsigned threads ) const
     {
         const std::size_t n = m_store->input_count();
         std::vector<double> out( n, infinity );
@@ -58,6 +71,7 @@ namespace tetramesh::refine
                                    {
                                        if ( !used[ v ] ) continue;
                                        const vec p = point( v );
+                                       const meshed_directions meshed = directions( v );
                                        const auto found =
                                            m_tree.nearest( p, infinity,
                                                            [ & ]( index_t t )
@@ -68,7 +82,7 @@ namespace tetramesh::refine
                                                                    m_triangles.subspan( 3 * std::size_t{ t }, 3 );
                                                                if ( tri[ 0 ] == v || tri[ 1 ] == v || tri[ 2 ] == v )
                                                                    return infinity;
-                                                               return distance2( p, t );
+                                                               return counted_distance2( { p, infinity, meshed }, t );
                                                            } );
                                        out[ v ] = std::sqrt( found.distance2 );
                                    }
@@ -87,35 +101,34 @@ namespace tetramesh::refine
             .item;
     }
 
-    double feature_field::pair_with_nearest( const vec& p, double limit ) const
+    double feature_field::pair_with_nearest( const query& q ) const
     {
-        const index_t first = m_tree
-                                  .nearest( p, limit * limit,
-                                            [ & ]( index_t t )
-                                            {
-                                                return distance2( p, t );
-                                            } )
-                                  .item;
-        if ( first == invalid_index ) return infinity;
-        const auto second = m_tree.nearest( p, limit * limit,
-                                            [ & ]( index_t t )
-                                            {
-                                                return share_vertex( first, t ) ? infinity : distance2( p, t );
-                                            } );
+        const auto first = m_tree.nearest( q.p, q.limit2,
+                                           [ & ]( index_t t )
+                                           {
+                                               return counted_distance2( q, t );
+                                           } );
+        if ( first.item == invalid_index ) return infinity;
+        const auto second =
+            m_tree.nearest( q.p, q.limit2,
+                            [ & ]( index_t t )
+                            {
+                                return share_vertex( first.item, t ) ? infinity : counted_distance2( q, t );
+                            } );
         return second.item == invalid_index ? infinity : second.distance2;
     }
 
-    std::vector<index_t> feature_field::triangles_within( const vec& p, double limit2 ) const
+    std::vector<index_t> feature_field::counted_triangles( const query& q ) const
     {
         std::vector<std::pair<double, index_t>> found;
         m_tree.traverse(
             [ & ]( const geometry::bounding_box& box )
             {
-                return geometry::box_distance2( p, box ) < limit2;
+                return geometry::box_distance2( q.p, box ) < q.limit2;
             },
             [ & ]( index_t t )
             {
-                if ( const double d = distance2( p, t ); d < limit2 ) found.push_back( { d, t } );
+                if ( const double d = counted_distance2( q, t ); d < infinity ) found.push_back( { d, t } );
                 return true;
             } );
         std::sort( found.begin(), found.end() );
@@ -124,12 +137,14 @@ namespace tetramesh::refine
         return triangles;
     }
 
-    double feature_field::at( const vec& p, double limit ) const
+    double feature_field::at( const vec& p, double limit, const meshed_directions& directions ) const
     {
-        const double bound = pair_with_nearest( p, limit );
+        query q{ p, limit * limit, directions };
+        const double bound = pair_with_nearest( q );
         // Another pair can be closer: a point on an edge has two nearest triangles, and a
         // third one may touch only one of them.
-        const std::vector<index_t> candidates = triangles_within( p, std::min( bound, limit * limit ) );
+        q.limit2 = std::min( bound, q.limit2 );
+        const std::vector<index_t> candidates = counted_triangles( q );
         for ( auto b = candidates.begin(); b != candidates.end(); ++b )
             for ( auto a = candidates.begin(); a != b; ++a )
                 if ( !share_vertex( *a, *b ) ) return std::sqrt( distance2( p, *b ) );

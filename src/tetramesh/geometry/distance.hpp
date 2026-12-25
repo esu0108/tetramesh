@@ -14,6 +14,9 @@ namespace tetramesh::geometry
     /// Squared.
     [[nodiscard]] double triangle_distance2( const point3d& p, const point3d& a, const point3d& b, const point3d& c );
 
+    /// The point of the triangle with that distance.
+    [[nodiscard]] point3d nearest_in_triangle( const point3d& p, const point3d& a, const point3d& b, const point3d& c );
+
     /// Squared; 0 inside.
     [[nodiscard]] double tetrahedron_distance2( const point3d& p, const tetrahedron_corners& t );
 

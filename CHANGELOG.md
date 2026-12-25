@@ -19,6 +19,8 @@ Version numbers have the form `major.minor.patch`. While the version is 0.x, a n
 
 - In builds with `assert` (such as Debug), a `coplanar_tolerance` too large for the shape could stop the program instead of falling back to the exact method.
 - Faces that are almost flat, but not within `coplanar_tolerance`, could lead to tens of times more tetrahedra than needed, or could not take new points.
+- Surfaces next to a narrow gap that is not meshed, such as between two parts, could be refined more than needed.
+- When `region_seeds` limited the meshed space, triangles and segments outside it were refined too, which added unused vertices to the output.
 
 ## 0.7.0 (2026-12-24)
 

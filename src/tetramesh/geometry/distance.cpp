@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <optional>
 
 namespace tetramesh::geometry
 {
@@ -14,6 +15,27 @@ namespace tetramesh::geometry
         std::array<point3d, 4> face_and_apex( const tetrahedron_corners& t, std::size_t i )
         {
             return { t[ ( i + 1 ) % 4 ], t[ ( i + 2 ) % 4 ], t[ ( i + 3 ) % 4 ], t[ i ] };
+        }
+
+        struct scaled_height
+        {
+            point3d normal; // not of unit length
+            double height;  // times the length of the normal
+        };
+
+        // Nothing if p does not project into the triangle.
+        std::optional<scaled_height> height_above( const point3d& p, const point3d& a, const point3d& b,
+                                                   const point3d& c )
+        {
+            const point3d ab = sub( b, a ), ac = sub( c, a ), ap = sub( p, a );
+            const point3d n = cross( ab, ac );
+            const double nn = dot( n, n );
+            if ( !( nn > 0 ) ) return std::nullopt;
+            // Barycentric coordinates of the projection.
+            const double u = dot( cross( ab, ap ), n ) / nn; // of c
+            const double w = dot( cross( ap, ac ), n ) / nn; // of b
+            if ( !( u >= 0 && w >= 0 && u + w <= 1 ) ) return std::nullopt;
+            return scaled_height{ n, dot( ap, n ) };
         }
 
         // Whether a plane with this normal separates them.
@@ -81,21 +103,19 @@ namespace tetramesh::geometry
 
     double triangle_distance2( const point3d& p, const point3d& a, const point3d& b, const point3d& c )
     {
-        const point3d ab = sub( b, a ), ac = sub( c, a ), ap = sub( p, a );
-        const point3d n = cross( ab, ac );
-        const double nn = dot( n, n );
-        if ( nn > 0 )
-        {
-            // Barycentric coordinates of the projection.
-            const double u = dot( cross( ab, ap ), n ) / nn; // of c
-            const double w = dot( cross( ap, ac ), n ) / nn; // of b
-            if ( u >= 0 && w >= 0 && u + w <= 1 )
-            {
-                const double h = dot( ap, n );
-                return h * h / nn;
-            }
-        }
+        if ( const auto above = height_above( p, a, b, c ) )
+            return above->height * above->height / dot( above->normal, above->normal );
         return std::min( { segment_distance2( p, a, b ), segment_distance2( p, b, c ), segment_distance2( p, c, a ) } );
+    }
+
+    point3d nearest_in_triangle( const point3d& p, const point3d& a, const point3d& b, const point3d& c )
+    {
+        if ( const auto above = height_above( p, a, b, c ) )
+            return sub( p, scale( above->normal, above->height / dot( above->normal, above->normal ) ) );
+        const double ab = segment_distance2( p, a, b ), bc = segment_distance2( p, b, c ),
+                     ca = segment_distance2( p, c, a );
+        if ( ab <= bc && ab <= ca ) return nearest_in_segment( p, a, b );
+        return bc <= ca ? nearest_in_segment( p, b, c ) : nearest_in_segment( p, c, a );
     }
 
     double tetrahedron_distance2( const point3d& p, const tetrahedron_corners& t )

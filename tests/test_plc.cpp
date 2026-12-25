@@ -381,6 +381,36 @@ namespace tetramesh
             EXPECT_NEAR( volume( s.value().mesh, 3, false ), 1.0, 1e-12 );
         }
 
+        TEST( Plc, FacetsOutsideTheMeshedVolumeAreNotRefined )
+        {
+            test::mesh m = test::box_mesh();
+            const auto add_square = [ & ]( double z, double tilt )
+            {
+                const index_t a = m.add_vertex( 1.05, 0, z ), b = m.add_vertex( 3.05, 0, z ),
+                              c = m.add_vertex( 3.05, 1, z + tilt ), d = m.add_vertex( 1.05, 1, z );
+                m.add_triangle( a, b, c );
+                m.add_triangle( a, c, d );
+            };
+            add_square( 0.4, 0.01 );
+            add_square( 0.7, 0.02 );
+            const region_seed seeds[] = { { { 0.5, 0.5, 0.5 }, 1 } };
+            const auto vertices_outside = [ & ]( bool refine )
+            {
+                generate_options o = plc();
+                o.region_seeds = seeds;
+                o.refinement.enabled = refine;
+                o.refinement.size.global_size = 0.2;
+                const auto g = generate( m.view(), o );
+                EXPECT_TRUE( g );
+                std::size_t n = 0;
+                if ( g )
+                    for ( std::size_t i = 0; i < g.value().mesh.coordinates.size(); i += 3 )
+                        if ( g.value().mesh.coordinates[ i ] > 1.01 ) ++n;
+                return n;
+            };
+            EXPECT_EQ( vertices_outside( true ), vertices_outside( false ) );
+        }
+
         TEST( Plc, IsolatedPointsAreVertices )
         {
             // A vertex of no triangle is kept, also by refinement and coarsening.

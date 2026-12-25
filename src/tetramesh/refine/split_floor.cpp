@@ -19,15 +19,15 @@ namespace tetramesh::refine
         constexpr double infinity = std::numeric_limits<double>::infinity();
         constexpr std::size_t grain = 1024;
 
-        // The neighbors of every vertex.
+        // The neighbors of every vertex in the tetrahedra of the output.
         class vertex_neighbors
         {
         public:
-            vertex_neighbors( const delaunay::triangulation& tr, unsigned threads )
-                : m_parts( support::map_chunks<part>( tr.store().size(), grain, threads,
+            vertex_neighbors( const working_mesh& mesh, unsigned threads )
+                : m_parts( support::map_chunks<part>( mesh.tr.store().size(), grain, threads,
                                                       [ & ]( std::size_t begin, std::size_t end )
                                                       {
-                                                          return find( tr, begin, end );
+                                                          return find( mesh, begin, end );
                                                       } ) )
             {
             }
@@ -47,14 +47,21 @@ namespace tetramesh::refine
                 std::vector<index_t> neighbors;
             };
 
-            static part find( const delaunay::triangulation& tr, std::size_t begin, std::size_t end )
+            static part find( const working_mesh& mesh, std::size_t begin, std::size_t end )
             {
                 part p;
-                std::vector<index_t> around;
-                for ( std::size_t v = begin; v < end; ++v )
+                std::vector<index_t> star, around;
+                for ( auto v = static_cast<index_t>( begin ); v < end; ++v )
                 {
                     p.start.push_back( p.neighbors.size() );
-                    tr.neighbors( static_cast<index_t>( v ), around );
+                    around.clear();
+                    mesh.tr.star( v, star );
+                    for ( const index_t t : star )
+                        if ( mesh.usable( t ) )
+                            for ( const index_t x : mesh.tr.tet( t ).v )
+                                if ( x != v ) around.push_back( x );
+                    std::sort( around.begin(), around.end() );
+                    around.erase( std::unique( around.begin(), around.end() ), around.end() );
                     p.neighbors.insert( p.neighbors.end(), around.begin(), around.end() );
                 }
                 p.start.push_back( p.neighbors.size() );
@@ -87,7 +94,11 @@ namespace tetramesh::refine
     {
         const geometry::point_store& store = m_mesh.tr.store();
         m_feature_size.assign( store.size(), infinity );
-        const std::vector<double> input = field.at_input_vertices( threads );
+        const auto directions = [ & ]( index_t v )
+        {
+            return meshed_directions::at_vertex( m_mesh, v );
+        };
+        const std::vector<double> input = field.at_input_vertices( directions, threads );
         // Dijkstra from all vertices.
         using entry = std::pair<double, index_t>;
         std::priority_queue<entry, std::vector<entry>, std::greater<entry>> queue;
@@ -96,12 +107,13 @@ namespace tetramesh::refine
                                [ & ]( std::size_t begin, std::size_t end )
                                {
                                    for ( auto v = static_cast<index_t>( begin ); v < end; ++v )
-                                       m_feature_size[ v ] =
-                                           v < input.size() ? input[ v ] : field.at( m_mesh.position( v ), infinity );
+                                       m_feature_size[ v ] = v < input.size() ? input[ v ]
+                                                                              : field.at( m_mesh.position( v ),
+                                                                                          infinity, directions( v ) );
                                } );
         for ( index_t v = 0; v < store.size(); ++v )
             if ( std::isfinite( m_feature_size[ v ] ) ) queue.push( { m_feature_size[ v ], v } );
-        const vertex_neighbors neighbors( m_mesh.tr, threads );
+        const vertex_neighbors neighbors( m_mesh, threads );
         while ( !queue.empty() )
         {
             const auto [ size, v ] = queue.top();

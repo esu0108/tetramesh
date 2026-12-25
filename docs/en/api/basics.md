@@ -125,6 +125,6 @@ Values of `progress_stage`, in the order of the stages:
 | Name | Meaning |
 |---|---|
 | `TETRAMESH_VERSION_MAJOR`, `TETRAMESH_VERSION_MINOR`, `TETRAMESH_VERSION_PATCH` | Version of the headers (integer macros) |
-| `TETRAMESH_VERSION_STRING` | Version of the headers (a string such as `"0.8.0"`) |
+| `TETRAMESH_VERSION_STRING` | Version of the headers (a string such as `"0.8.1"`) |
 | `version_info version()` | Version of the library, with the members `major`, `minor` and `patch` |
 | `std::string_view version_string()` | Version of the library as a string |

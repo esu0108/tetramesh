@@ -4,7 +4,9 @@
 
 Version numbers have the form `major.minor.patch`. While the version is 0.x, a new minor version may change the public API. In that case, this file describes how to migrate.
 
-## Unreleased
+## 0.8.1 (2026-12-26)
+
+Fixes the extremely slow refinement of some round surfaces, and errors in distances and in `imprint()`. The public API is that of 0.8.0. The meshes of some shapes differ from those of 0.8.0.
 
 **Changes**
 

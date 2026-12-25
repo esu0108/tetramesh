@@ -39,7 +39,7 @@
 - CPU での並列処理（結果はスレッド数に依存しない）
 - 進み具合の通知と、処理の中断
 
-> **最新バージョンは 0.8.0。** 0.x の間は公開 API を変更する場合がある。変更履歴は [CHANGELOG.ja.md](CHANGELOG.ja.md)、既知の制約は [docs/ja/usage.md](docs/ja/usage.md#8-既知の制約) を参照。
+> **最新バージョンは 0.8.1。** 0.x の間は公開 API を変更する場合がある。変更履歴は [CHANGELOG.ja.md](CHANGELOG.ja.md)、既知の制約は [docs/ja/usage.md](docs/ja/usage.md#8-既知の制約) を参照。
 
 ## 使い方
 
@@ -49,7 +49,7 @@ CMake の `FetchContent` で取り込む。CMake 3.25 以上と C++20 コンパ�
 include(FetchContent)
 FetchContent_Declare(tetramesh
     GIT_REPOSITORY https://github.com/esu0108/tetramesh.git
-    GIT_TAG        v0.8.0)
+    GIT_TAG        v0.8.1)
 FetchContent_MakeAvailable(tetramesh)
 
 target_link_libraries(my_app PRIVATE tetramesh::tetramesh)

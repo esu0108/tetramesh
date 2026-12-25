@@ -463,6 +463,22 @@ namespace tetramesh
         }
     }
 
+    TEST( Imprint, ToleranceDoesNotCutAnAreaAtAVertex )
+    {
+        // Squares of about four tolerances, some with a vertex of the sphere near a corner.
+        const auto sphere = test::uv_sphere_mesh( 12, 24 );
+        for ( int k = 0; k < 1000; ++k )
+        {
+            const double angle = 0.0137 * k, z = 0.0007 * k, radius = std::sqrt( 1 - z * z );
+            const point center{ radius * std::cos( angle ), radius * std::sin( angle ), z };
+            const std::vector<imprint_area> areas{ { { *cylinder_volume( center, center, 0.14, 0.2, 4 ) }, 1 } };
+            const auto moved = imprint( sphere.view(), areas, { 0.05 } );
+            ASSERT_TRUE( moved );
+            EXPECT_EQ( part_count( moved->surface, 1 ), 1u ) << k;
+            EXPECT_EQ( euler_number( moved->surface, 1 ), 1 ) << k;
+        }
+    }
+
     TEST( Imprint, PartsOfATriangleAreDelaunay )
     {
         // The thin area needs edges that are not Delaunay.

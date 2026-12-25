@@ -64,6 +64,7 @@ add_executable(tetramesh_tests
     test_progress.cpp
     test_output.cpp
     test_combine.cpp
+    test_connectivity.cpp
     test_imprint.cpp
     test_locate.cpp
     test_repair.cpp

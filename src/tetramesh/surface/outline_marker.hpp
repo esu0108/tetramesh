@@ -11,6 +11,7 @@
 #include <cstdint>
 #include <map>
 #include <optional>
+#include <set>
 #include <span>
 #include <unordered_map>
 #include <utility>
@@ -24,8 +25,9 @@ namespace tetramesh::surface
     class outline_marker
     {
     public:
-        outline_marker( split_surface& surface, double tolerance )
-            : m_surface( surface ), m_rounding( 4 * surface.rounding() ),
+        /// avoided: common corners that nothing else moves onto.
+        outline_marker( split_surface& surface, double tolerance, std::set<index_t> avoided = {} )
+            : m_surface( surface ), m_avoided( std::move( avoided ) ), m_rounding( 4 * surface.rounding() ),
               m_tolerance( std::max( tolerance, m_rounding ) )
         {
         }
@@ -34,11 +36,13 @@ namespace tetramesh::surface
         /// Returns their number.
         std::size_t mark( std::span<const outline> outlines, std::int32_t surface_id );
 
+        /// The vertices of the common corners so far.
+        [[nodiscard]] const std::unordered_map<index_t, index_t>& common_corners() const noexcept { return m_common; }
+
     private:
         using polygons = std::vector<std::vector<index_t>>;
 
-        // Only those inside the input triangle, or only the others.
-        void place_corners( const outline& o, bool inside, polygons& vertices );
+        void place_corners( const outline& o, corner_place place, polygons& vertices );
 
         // These return the vertex, which can be up to the tolerance away.
         [[nodiscard]] index_t vertex_at( index_t source, const outline_corner& c );
@@ -69,7 +73,12 @@ namespace tetramesh::surface
         [[nodiscard]] std::vector<index_t> vertices_between( index_t source, index_t u, index_t w ) const;
         [[nodiscard]] bool contains_center( index_t source, const polygons& outline, index_t t ) const;
 
+        // Whether something at this distance (squared) from the vertex may move onto it.
+        [[nodiscard]] bool can_move_onto( index_t v, double distance2 ) const;
+
         split_surface& m_surface;
+        std::set<index_t> m_avoided;
+        std::set<index_t> m_avoided_vertices;
         double m_rounding;
         double m_tolerance;
         // For outlines with common parts.

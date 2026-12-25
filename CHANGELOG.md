@@ -14,6 +14,7 @@ Version numbers have the form `major.minor.patch`. While the version is 0.x, a n
 **Fixes**
 
 - Distances to triangles with almost no area and to flat tetrahedra could be far off. They decide how fine the refinement may get, and which tetrahedra the `patches` and `balls` of a `size_field` apply to.
+- With a `tolerance`, `imprint()` could cut through an area at a vertex of the input, so that its parts only touched at that point.
 
 ## 0.8.0 (2026-12-25)
 

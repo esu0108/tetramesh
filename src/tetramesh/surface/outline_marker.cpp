@@ -21,10 +21,9 @@ namespace tetramesh::surface
             polygons& of = vertices.emplace_back();
             for ( const outline_loop& loop : o.loops ) of.emplace_back( loop.size(), invalid_index );
         }
-        // Those on edges first: the neighbors share them.
-        for ( const bool inside : { false, true } )
-            for ( std::size_t i = 0; i < outlines.size(); ++i )
-                place_corners( outlines[ i ], inside, vertices[ i ] );
+        // First those that input triangles share.
+        for ( const corner_place place : { corner_place::at_corner, corner_place::on_edge, corner_place::inside } )
+            for ( std::size_t i = 0; i < outlines.size(); ++i ) place_corners( outlines[ i ], place, vertices[ i ] );
         std::size_t count = 0;
         for ( std::size_t i = 0; i < outlines.size(); ++i )
         {
@@ -43,25 +42,41 @@ namespace tetramesh::surface
         return count;
     }
 
-    void outline_marker::place_corners( const outline& o, bool inside, polygons& vertices )
+    void outline_marker::place_corners( const outline& o, corner_place place, polygons& vertices )
     {
         for ( std::size_t l = 0; l < o.loops.size(); ++l )
             for ( std::size_t k = 0; k < o.loops[ l ].size(); ++k )
             {
                 const outline_corner& c = o.loops[ l ][ k ];
-                if ( ( c.place == corner_place::inside ) == inside ) vertices[ l ][ k ] = vertex_at( o.source, c );
+                if ( c.place == place ) vertices[ l ][ k ] = vertex_at( o.source, c );
             }
     }
 
     index_t outline_marker::vertex_at( index_t source, const outline_corner& c )
     {
-        if ( c.place == corner_place::at_corner ) return m_surface.input_triangle( source )[ c.index ];
         if ( const auto known = m_common.find( c.common ); known != m_common.end() ) return known->second;
-        const index_t v = c.place == corner_place::inside
-                              ? vertex_inside( source, c.at )
-                              : vertex_on_edge( source, c.index, m_surface.point_at( source, c.at ) );
+        index_t v = invalid_index;
+        switch ( c.place )
+        {
+        case corner_place::inside:
+            v = vertex_inside( source, c.at );
+            break;
+        case corner_place::on_edge:
+            v = vertex_on_edge( source, c.index, m_surface.point_at( source, c.at ) );
+            break;
+        case corner_place::at_corner:
+            v = m_surface.input_triangle( source )[ c.index ];
+            break;
+        }
         if ( c.common != invalid_index ) m_common.emplace( c.common, v );
+        if ( m_avoided.contains( c.common ) ) m_avoided_vertices.insert( v );
         return v;
+    }
+
+    bool outline_marker::can_move_onto( index_t v, double distance2 ) const
+    {
+        const double farthest = m_avoided_vertices.contains( v ) ? m_rounding : m_tolerance;
+        return distance2 <= farthest * farthest;
     }
 
     template <class Filter>
@@ -73,7 +88,7 @@ namespace tetramesh::surface
             for ( const index_t v : m_surface.triangles()[ t ] )
             {
                 const double d2 = geometry::point_distance2( p, m_surface.point( v ) );
-                if ( d2 > nearest2 || !filter( v ) ) continue;
+                if ( d2 > nearest2 || !can_move_onto( v, d2 ) || !filter( v ) ) continue;
                 nearest2 = d2;
                 nearest = v;
             }
@@ -210,7 +225,7 @@ namespace tetramesh::surface
                 const point3d& p = m_surface.point( v );
                 const double along = geometry::dot( sub( p, a ), ab );
                 if ( v != u && v != w && along > 0 && along < geometry::dot( ab, ab ) &&
-                     geometry::segment_distance2( p, a, b ) <= m_tolerance * m_tolerance )
+                     can_move_onto( v, geometry::segment_distance2( p, a, b ) ) )
                     found.push_back( { along, v } );
             }
         std::sort( found.begin(), found.end() );

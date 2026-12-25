@@ -85,6 +85,7 @@ add_library(tetramesh STATIC
     src/tetramesh/surface/check_arrays.cpp
     src/tetramesh/surface/clip_by_volume.cpp
     src/tetramesh/surface/coplanar.cpp
+    src/tetramesh/surface/connectivity.cpp
     src/tetramesh/surface/editable_surface.cpp
     src/tetramesh/surface/find_planes.cpp
     src/tetramesh/surface/kept_edges.cpp

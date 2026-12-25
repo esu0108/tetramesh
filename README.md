@@ -33,12 +33,13 @@ Main features:
 - Reading (OBJ / STL / PLY / OFF), writing (VTU / Gmsh MSH 4.1), and vertex, edge and face adjacency
 - Finding the tetrahedron that contains a point, with barycentric coordinates
 - Repairing input surfaces with gaps, holes, duplicates, inconsistent orientation or self-intersections, and joining bodies that overlap
+- Combining bodies that overlap, touch or contain each other to one surface that separates their regions
 - Reducing the thin triangles of curved input surfaces within a given tolerance
 - Marking parts of a surface inside cylinders, boxes and other volumes, for boundary conditions
 - Parallel processing on the CPU, with results that do not depend on the number of threads
 - Progress reports, and stopping a run
 
-> **The latest version is 0.7.0.** The public API may change while the version is 0.x. See [CHANGELOG.md](CHANGELOG.md) for changes and [docs/en/usage.md](docs/en/usage.md#8-known-limitations) for known limitations.
+> **The latest version is 0.8.0.** The public API may change while the version is 0.x. See [CHANGELOG.md](CHANGELOG.md) for changes and [docs/en/usage.md](docs/en/usage.md#8-known-limitations) for known limitations.
 
 ## Usage
 
@@ -48,7 +49,7 @@ Integrate it with CMake's `FetchContent`. CMake 3.25 or later and a C++20 compil
 include(FetchContent)
 FetchContent_Declare(tetramesh
     GIT_REPOSITORY https://github.com/esu0108/tetramesh.git
-    GIT_TAG        v0.7.0)
+    GIT_TAG        v0.8.0)
 FetchContent_MakeAvailable(tetramesh)
 
 target_link_libraries(my_app PRIVATE tetramesh::tetramesh)

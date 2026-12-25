@@ -4,7 +4,9 @@
 
 Version numbers have the form `major.minor.patch`. While the version is 0.x, a new minor version may change the public API. In that case, this file describes how to migrate.
 
-## Unreleased
+## 0.8.0 (2026-12-25)
+
+The new `combine_bodies()` combines overlapping, touching and nested bodies to one surface with their regions. Generating a mesh is faster, and several cases in which it was very slow or failed are fixed. The public API of 0.7.0 can be used as before, but some meshes differ from those of 0.7.0.
 
 **New**
 
@@ -13,7 +15,7 @@ Version numbers have the form `major.minor.patch`. While the version is 0.x, a n
 
 **Changes**
 
-- **Faster**: refining large meshes no longer examines the same candidates again and again. The structure checks during the generation do less, and more steps run in parallel, such as the validation of the input. The refinement and the optimization also skip computations that do not affect the result. For some shapes, the mesh differs slightly from that of 0.7.0.
+- **Faster**: refining large meshes no longer examines the same candidates again and again. The structure checks during the generation do less, and more steps run in parallel, such as the validation of the input. The refinement and the optimization also skip computations that do not affect the result. For many shapes, the mesh differs from that of 0.7.0, with about the same quality.
 - At points added inside the volume, `mesh_diagnostics::feature_size` is now an upper bound instead of the exact value.
 
 **Fixes**

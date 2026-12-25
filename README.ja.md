@@ -33,12 +33,13 @@
 - 読み込み（OBJ / STL / PLY / OFF）、書き出し（VTU / Gmsh MSH 4.1）、頂点・辺・面の隣接関係の計算
 - 任意の点を含む四面体と重心座標の検索
 - 隙間、穴、重複、向きの不一致、自己交差のある入力表面の修復、重なる立体の合体
+- 重なる立体、接する立体、入れ子の立体を、領域ごとに分かれた 1 つの表面にまとめる機能
 - 許容するずれの範囲で、入力の曲面から細い三角形を減らす機能
 - 円柱や直方体などと重なる範囲の表面を切り分け、境界条件用の番号を付ける機能
 - CPU での並列処理（結果はスレッド数に依存しない）
 - 進み具合の通知と、処理の中断
 
-> **最新バージョンは 0.7.0。** 0.x の間は公開 API を変更する場合がある。変更履歴は [CHANGELOG.ja.md](CHANGELOG.ja.md)、既知の制約は [docs/ja/usage.md](docs/ja/usage.md#8-既知の制約) を参照。
+> **最新バージョンは 0.8.0。** 0.x の間は公開 API を変更する場合がある。変更履歴は [CHANGELOG.ja.md](CHANGELOG.ja.md)、既知の制約は [docs/ja/usage.md](docs/ja/usage.md#8-既知の制約) を参照。
 
 ## 使い方
 
@@ -48,7 +49,7 @@ CMake の `FetchContent` で取り込む。CMake 3.25 以上と C++20 コンパ�
 include(FetchContent)
 FetchContent_Declare(tetramesh
     GIT_REPOSITORY https://github.com/esu0108/tetramesh.git
-    GIT_TAG        v0.7.0)
+    GIT_TAG        v0.8.0)
 FetchContent_MakeAvailable(tetramesh)
 
 target_link_libraries(my_app PRIVATE tetramesh::tetramesh)

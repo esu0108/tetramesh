@@ -73,7 +73,7 @@ namespace tetramesh::detail
             {
                 return support::sorted( support::inward_face( m_tr.tet( t ).v, i ) );
             }
-            [[nodiscard]] bool on_facet( index_t t, std::size_t i ) const { return ( m_facets[ t ] >> i & 1u ) != 0; }
+            [[nodiscard]] bool on_facet( index_t t, std::size_t i ) const { return ( m_facets[ t ] >> i & 1 ) != 0; }
             [[nodiscard]] index_t neighbor( index_t t, std::size_t i ) const { return m_tr.tet( t ).neighbor( i ); }
             [[nodiscard]] bool finite( index_t t ) const { return m_tr.alive( t ) && !m_tr.is_ghost( t ); }
 

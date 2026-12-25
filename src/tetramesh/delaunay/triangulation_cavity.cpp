@@ -439,22 +439,14 @@ namespace tetramesh::delaunay
                 }
             return false;
         };
-        // Most tetrahedra have too few vertices that can be on constraints.
-        const auto vertices_on_constraints = [ & ]( const std::array<index_t, 4>& v )
-        {
-            return std::ranges::count_if( v,
-                                          [ & ]( index_t x )
-                                          {
-                                              return x != infinite_vertex && !m_store.is_interior( x );
-                                          } );
-        };
         for ( const member& m : m_members )
         {
             if ( m_must.count( m.t ) ) continue;
             const auto& v = m_tr.m_tets[ m.t ].v;
             const bool encloses_vertex = !m_on_boundary.count( v[ 0 ] ) || !m_on_boundary.count( v[ 1 ] ) ||
                                          !m_on_boundary.count( v[ 2 ] ) || !m_on_boundary.count( v[ 3 ] );
-            const auto n = vertices_on_constraints( v );
+            // Most tetrahedra have too few for a constraint.
+            const std::size_t n = m_store.count_possibly_constrained( v );
             if ( encloses_vertex || ( n >= 3 && encloses_face( m ) ) ||
                  ( n >= 2 && m_is_constraint_edge && encloses_edge( m ) ) )
                 drop.push_back( m.t );

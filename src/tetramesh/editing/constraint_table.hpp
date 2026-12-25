@@ -27,6 +27,17 @@ namespace tetramesh::editing
         {
         }
 
+        /// Whether a face or an edge of the tetrahedron can be a constraint. Most have too few
+        /// vertices for one, which saves looking up each of them.
+        [[nodiscard]] bool may_have_face( const tetrahedron_vertices& v ) const
+        {
+            return m_mesh.tr.store().count_possibly_constrained( v ) >= 3;
+        }
+        [[nodiscard]] bool may_have_edge( const tetrahedron_vertices& v ) const
+        {
+            return m_mesh.tr.store().count_possibly_constrained( v ) >= 2;
+        }
+
         /// nullptr if the face is none. Valid until the next change.
         [[nodiscard]] const index_t* find_face( const triple& f ) const;
         [[nodiscard]] bool has_face( const triple& f ) const { return find_face( f ) != nullptr; }

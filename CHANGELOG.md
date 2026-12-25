@@ -4,6 +4,12 @@
 
 Version numbers have the form `major.minor.patch`. While the version is 0.x, a new minor version may change the public API. In that case, this file describes how to migrate.
 
+## Unreleased
+
+**Changes**
+
+- **Faster**: the refinement no longer looks for constraints at tetrahedra that cannot have any. Meshes with little surface for their volume gain the most. The generated meshes stay the same.
+
 ## 0.8.0 (2026-12-25)
 
 The new `combine_bodies()` combines overlapping, touching and nested bodies to one surface with their regions. Generating a mesh is faster, and several cases in which it was very slow or failed are fixed. The public API of 0.7.0 can be used as before, but some meshes differ from those of 0.7.0.

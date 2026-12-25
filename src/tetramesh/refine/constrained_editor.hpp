@@ -10,6 +10,7 @@
 #include "tetramesh/rounds/region_round.hpp"
 #include "tetramesh/support/function_ref.hpp"
 
+#include <compare>
 #include <cstddef>
 #include <cstdint>
 #include <span>
@@ -108,6 +109,14 @@ namespace tetramesh::refine
         bool keeps_distance( const insert_request& r, const cavity& c );
         // From p into the tetrahedra of the output that replace the cavity.
         meshed_directions directions_into( const vec& p, const cavity& c ) const;
+        struct subfacet
+        {
+            triple face;
+            index_t facet;
+            auto operator<=>( const subfacet& ) const = default;
+        };
+        // Those inside the cavity, which a point in it splits.
+        [[nodiscard]] std::vector<subfacet> subfacets_inside( const cavity& c ) const;
         // Returns the new tetrahedra, or nothing if the triangulation refused the change.
         std::vector<index_t> commit( const insert_request& r, const cavity& c );
         insert_outcome refuse( insert_outcome why );

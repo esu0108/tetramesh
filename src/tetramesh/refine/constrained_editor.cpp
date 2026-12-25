@@ -130,22 +130,28 @@ namespace tetramesh::refine
         m_hit_faces.clear();
         const vec p = m_mesh.position( r.point );
         for ( index_t t : c.tets )
+        {
+            const tetrahedron_vertices& v = m_mesh.tr.tet( t ).v;
+            if ( !m_constraints.may_have_edge( v ) ) continue;
+            for_each_edge( v,
+                           [ & ]( index_t a, index_t b )
+                           {
+                               if ( a == infinite_vertex || b == infinite_vertex ) return;
+                               const std::uint64_t k = edge_key( a, b );
+                               if ( m_constraints.has_edge( k ) &&
+                                    encroaches_segment( p, m_mesh.position( a ), m_mesh.position( b ) ) )
+                                   m_hit_edges.push_back( k );
+                           } );
+            if ( !r.check_faces || !m_constraints.may_have_face( v ) ) continue;
             for ( std::size_t i = 0; i < 4; ++i )
             {
-                const triple f = sorted( support::inward_face( m_mesh.tr.tet( t ).v, i ) );
-                if ( f[ 2 ] == infinite_vertex ) continue; // the infinite vertex has the largest id
-                const std::array<vec, 3> q{ m_mesh.position( f[ 0 ] ), m_mesh.position( f[ 1 ] ),
-                                            m_mesh.position( f[ 2 ] ) };
-                if ( r.check_faces && m_constraints.has_face( f ) && encroaches_triangle( p, q[ 0 ], q[ 1 ], q[ 2 ] ) )
+                const triple f = sorted( support::inward_face( v, i ) );
+                if ( m_constraints.has_face( f ) &&
+                     encroaches_triangle( p, m_mesh.position( f[ 0 ] ), m_mesh.position( f[ 1 ] ),
+                                          m_mesh.position( f[ 2 ] ) ) )
                     m_hit_faces.push_back( f );
-                for ( std::size_t e = 0; e < 3; ++e )
-                {
-                    const std::size_t next = ( e + 1 ) % 3;
-                    const std::uint64_t k = edge_key( f[ e ], f[ next ] );
-                    if ( m_constraints.has_edge( k ) && encroaches_segment( p, q[ e ], q[ next ] ) )
-                        m_hit_edges.push_back( k );
-                }
             }
+        }
         sort_unique( m_hit_edges );
         sort_unique( m_hit_faces );
     }
@@ -196,29 +202,30 @@ namespace tetramesh::refine
         return directions;
     }
 
-    std::vector<index_t> constrained_editor::commit( const insert_request& r, const cavity& c )
+    std::vector<constrained_editor::subfacet> constrained_editor::subfacets_inside( const cavity& c ) const
     {
-        const index_t p = r.point;
-        // Those inside the cavity are split by p.
-        struct subfacet
-        {
-            triple face;
-            index_t facet;
-            auto operator<=>( const subfacet& ) const = default;
-        };
-        std::vector<subfacet> split;
+        std::vector<subfacet> inside;
         for ( index_t t : c.tets )
         {
             const auto& tet = m_mesh.tr.tet( t );
+            if ( !m_constraints.may_have_face( tet.v ) ) continue;
             for ( std::size_t i = 0; i < 4; ++i )
             {
                 const triple f = sorted( support::inward_face( tet.v, i ) );
                 const index_t* facet = m_constraints.find_face( f );
                 // The tetrahedra of the cavity are sorted.
                 if ( facet != nullptr && std::binary_search( c.tets.begin(), c.tets.end(), tet.neighbor( i ) ) )
-                    split.push_back( { f, *facet } );
+                    inside.push_back( { f, *facet } );
             }
         }
+        sort_unique( inside );
+        return inside;
+    }
+
+    std::vector<index_t> constrained_editor::commit( const insert_request& r, const cavity& c )
+    {
+        const index_t p = r.point;
+        const std::vector<subfacet> split = subfacets_inside( c );
         std::vector<tetrahedron_space> spaces;
         spaces.reserve( c.boundary.size() );
         for ( const auto& b : c.boundary ) spaces.push_back( m_mesh.space( b.owner ) );
@@ -226,7 +233,6 @@ namespace tetramesh::refine
         if ( !created ) return {};
         m_mesh.ensure_slots();
         for ( std::size_t k = 0; k < created->size(); ++k ) m_mesh.set_space( ( *created )[ k ], spaces[ k ] );
-        sort_unique( split );
         for ( const auto& [ f, facet ] : split )
         {
             m_constraints.erase_face( f );

@@ -96,6 +96,14 @@ namespace tetramesh::geometry
         {
             return v < size() && m_kind[ v ] == point_kind::interior;
         }
+        /// How many of the vertices can be on constraints: all but the infinite vertex and those
+        /// inserted inside the volume.
+        [[nodiscard]] std::size_t count_possibly_constrained( const std::array<index_t, 4>& vertices ) const noexcept
+        {
+            std::size_t count = 0;
+            for ( const index_t v : vertices ) count += v < size() && m_kind[ v ] != point_kind::interior ? 1u : 0u;
+            return count;
+        }
         /// Input or interior.
         [[nodiscard]] bool is_explicit( index_t v ) const noexcept
         {

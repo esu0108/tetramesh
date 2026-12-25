@@ -33,6 +33,7 @@ namespace tetramesh::refine
         if ( m_mesh.tr.is_ghost( t ) ) return;
         const auto& v = m_mesh.tr.tet( t ).v;
         if ( m_mesh.meshed[ t ] ) push( queued_tetrahedron{ t, v } );
+        if ( !m_constraints.may_have_edge( v ) ) return;
         for ( std::size_t i = 0; i < 4; ++i )
         {
             const triple f = sorted( support::inward_face( v, i ) );

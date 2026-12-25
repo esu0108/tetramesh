@@ -1,7 +1,6 @@
 #pragma once
 // Rounds that insert the circumcenters of tetrahedra.
 
-#include "tetramesh/geometry/bounding_box.hpp"
 #include "tetramesh/geometry/point.hpp"
 #include "tetramesh/refine/refinement_state.hpp"
 #include "tetramesh/refine/region_runner.hpp"
@@ -21,6 +20,7 @@ namespace tetramesh::refine
         geometry::point3d center;
         double radius = 0;       ///< of the circumsphere
         std::uint64_t order = 0; ///< decides between candidates at the same place
+        bool in_bounds = true;   ///< whether the center is in the box around the input
     };
 
     class candidate_rounds
@@ -61,7 +61,6 @@ namespace tetramesh::refine
 
         const refinement_state& m_state;
         region_runner& m_runner;
-        geometry::bounding_box m_bounds; // of the input points
         point_rates m_rates;
     };
 } // namespace tetramesh::refine

@@ -40,10 +40,10 @@ namespace tetramesh::refine
         const bool some_waited = !m_waiting.empty();
         // Large candidates go first, one at a time: points inserted around them before would
         // make the mesh much finer.
-        std::vector<candidate> large = m_waiting.join( std::move( candidates ) );
-        if ( some_waited && !( large.empty() && flat.empty() ) )
+        std::vector<candidate> first = m_waiting.join( std::move( candidates ) );
+        if ( some_waited && !( first.empty() && flat.empty() ) )
         {
-            leave_sequential( std::move( large ) );
+            leave_sequential( std::move( first ) );
             leave_sequential( flat );
             return {};
         }
@@ -58,9 +58,9 @@ namespace tetramesh::refine
         }
         leave_sequential( flat );
         const double radius = largest_usual_radius( pending );
-        large = split_off_larger( pending, radius );
-        if ( large.empty() ) return refine_in_rounds( std::move( pending ) );
-        leave_sequential( std::move( large ) );
+        first = split_off_first( pending, radius );
+        if ( first.empty() ) return refine_in_rounds( std::move( pending ) );
+        leave_sequential( std::move( first ) );
         m_waiting.hold( std::move( pending ), radius );
         return {};
     }
@@ -114,7 +114,8 @@ namespace tetramesh::refine
                     else
                         p.contents.candidates.push_back( { q, center,
                                                            length( sub( m_state.mesh.position( q.v[ 0 ] ), center ) ),
-                                                           m_next_order + j } );
+                                                           m_next_order + j,
+                                                           m_state.input_bounds.contains( center ) } );
                 }
                 return p;
             } );

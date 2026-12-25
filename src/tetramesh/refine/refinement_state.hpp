@@ -2,6 +2,7 @@
 // What all parts of the refinement share. In a parallel round, each region changes only
 // what belongs to it.
 
+#include "tetramesh/geometry/bounding_box.hpp"
 #include "tetramesh/refine/feature_size.hpp"
 #include "tetramesh/refine/input_facets.hpp"
 #include "tetramesh/refine/protection.hpp"
@@ -37,6 +38,7 @@ namespace tetramesh::refine
         std::vector<index_t> field_triangles;
         feature_field field; ///< built only if needed
         input_facets facets;
+        geometry::bounding_box input_bounds; ///< around the input points
         split_floor floor;
         protection_regions protection;
         vertex_protection protected_vertices;

@@ -32,10 +32,19 @@ namespace tetramesh::refine
         {
             std::vector<candidate> list{ make( 1, 5, 3 ), make( 2, 1, 0 ), make( 4, 7, 2 ), make( 7, 2, 1 ) };
             EXPECT_EQ( median_radius( list ), 5 );
-            EXPECT_EQ( ids( split_off_larger( list, 5 ) ), id_list( { 4 } ) );
+            EXPECT_EQ( ids( split_off_first( list, 5 ) ), id_list( { 4 } ) );
             EXPECT_EQ( ids( list ), id_list( { 1, 2, 7 } ) );
             EXPECT_EQ( ids( split_off_after( list, 3 ) ), id_list() );
             EXPECT_EQ( ids( split_off_after( list, 1 ) ), id_list( { 1, 7 } ) );
+            EXPECT_EQ( ids( list ), id_list( { 2 } ) );
+        }
+
+        TEST( CandidateLists, OutOfBoundsDoNotGoFirst )
+        {
+            candidate outside = make( 2, 9, 1 );
+            outside.in_bounds = false;
+            std::vector<candidate> list{ make( 1, 9, 0 ), outside };
+            EXPECT_EQ( ids( split_off_first( list, 5 ) ), id_list( { 1 } ) );
             EXPECT_EQ( ids( list ), id_list( { 2 } ) );
         }
 

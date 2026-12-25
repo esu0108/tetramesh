@@ -32,7 +32,7 @@ namespace tetramesh::refine
         rounds::region_options regions{ .min_work = 512, .min_vertices = 4096 };
         std::size_t max_rounds = 4; ///< per batch
         /// Candidates with a circumradius above this times the median go first, one at a
-        /// time (0: none).
+        /// time (0: none), unless their center is outside the box around the input.
         double large_candidate_ratio = 4.0;
         /// No split for the shape makes an edge shorter than this times the local feature
         /// size (0: off).

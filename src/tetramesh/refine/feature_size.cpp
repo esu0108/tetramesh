@@ -37,17 +37,15 @@ namespace tetramesh::refine
         return geometry::triangle_distance2( p, point( t[ 0 ] ), point( t[ 1 ] ), point( t[ 2 ] ) );
     }
 
-    double feature_field::counted_distance2( const query& q, index_t triangle ) const
+    bool feature_field::counts( const vec& p, const meshed_directions& directions, index_t triangle ) const
     {
-        const double d2 = distance2( q.p, triangle );
-        if ( !( d2 < q.limit2 ) ) return infinity;
         const auto t = m_triangles.subspan( 3 * std::size_t{ triangle }, 3 );
         const vec &a = point( t[ 0 ] ), &b = point( t[ 1 ] ), &c = point( t[ 2 ] );
-        const vec toward = sub( geometry::nearest_in_triangle( q.p, a, b, c ), q.p );
+        const vec toward = sub( geometry::nearest_in_triangle( p, a, b, c ), p );
         // If p is on the triangle, the direction is only a rounding error of the coordinates.
         constexpr double coordinate_rounding = 1e-12;
-        const bool touches = length( toward ) <= coordinate_rounding * ( length( q.p ) + length( a ) );
-        return touches || q.directions.contain( toward ) ? d2 : infinity;
+        const bool touches = length( toward ) <= coordinate_rounding * ( length( p ) + length( a ) );
+        return touches || directions.contain( toward );
     }
 
     bool feature_field::share_vertex( index_t s, index_t t ) const
@@ -72,19 +70,13 @@ namespace tetramesh::refine
                                        if ( !used[ v ] ) continue;
                                        const vec p = point( v );
                                        const meshed_directions meshed = directions( v );
-                                       const auto found =
-                                           m_tree.nearest( p, infinity,
-                                                           [ & ]( index_t t )
-                                                           {
-                                                               // The edge opposite v also belongs to
-                                                               // another triangle.
-                                                               const auto tri =
-                                                                   m_triangles.subspan( 3 * std::size_t{ t }, 3 );
-                                                               if ( tri[ 0 ] == v || tri[ 1 ] == v || tri[ 2 ] == v )
-                                                                   return infinity;
-                                                               return counted_distance2( { p, infinity, meshed }, t );
-                                                           } );
-                                       out[ v ] = std::sqrt( found.distance2 );
+                                       const auto accept = [ & ]( index_t t )
+                                       {
+                                           // The edge opposite v also belongs to another triangle.
+                                           const auto tri = m_triangles.subspan( 3 * std::size_t{ t }, 3 );
+                                           return std::ranges::find( tri, v ) == tri.end() && counts( p, meshed, t );
+                                       };
+                                       out[ v ] = std::sqrt( nearest( p, infinity, accept ).distance2 );
                                    }
                                } );
         return out;
@@ -92,29 +84,34 @@ namespace tetramesh::refine
 
     index_t feature_field::nearest_triangle( const vec& p, support::function_ref<bool( index_t )> accept ) const
     {
-        return m_tree
-            .nearest( p, infinity,
-                      [ & ]( index_t t )
-                      {
-                          return accept( t ) ? distance2( p, t ) : infinity;
-                      } )
-            .item;
+        return nearest( p, infinity, accept ).item;
+    }
+
+    spatial::box_tree::nearest_item feature_field::nearest( const vec& p, double limit2,
+                                                            support::function_ref<bool( index_t )> accept ) const
+    {
+        return m_tree.nearest(
+            p, limit2,
+            [ & ]( index_t t )
+            {
+                return distance2( p, t );
+            },
+            accept );
     }
 
     double feature_field::pair_with_nearest( const query& q ) const
     {
-        const auto first = m_tree.nearest( q.p, q.limit2,
-                                           [ & ]( index_t t )
-                                           {
-                                               return counted_distance2( q, t );
-                                           } );
+        const auto first = nearest( q.p, q.limit2,
+                                    [ & ]( index_t t )
+                                    {
+                                        return counts( q.p, q.directions, t );
+                                    } );
         if ( first.item == invalid_index ) return infinity;
-        const auto second =
-            m_tree.nearest( q.p, q.limit2,
-                            [ & ]( index_t t )
-                            {
-                                return share_vertex( first.item, t ) ? infinity : counted_distance2( q, t );
-                            } );
+        const auto second = nearest( q.p, q.limit2,
+                                     [ & ]( index_t t )
+                                     {
+                                         return !share_vertex( first.item, t ) && counts( q.p, q.directions, t );
+                                     } );
         return second.item == invalid_index ? infinity : second.distance2;
     }
 
@@ -128,7 +125,8 @@ namespace tetramesh::refine
             },
             [ & ]( index_t t )
             {
-                if ( const double d = counted_distance2( q, t ); d < infinity ) found.push_back( { d, t } );
+                const double d = distance2( q.p, t );
+                if ( d < q.limit2 && counts( q.p, q.directions, t ) ) found.push_back( { d, t } );
                 return true;
             } );
         std::sort( found.begin(), found.end() );

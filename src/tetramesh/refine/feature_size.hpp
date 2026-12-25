@@ -50,8 +50,11 @@ namespace tetramesh::refine
 
         const vec& point( index_t v ) const { return m_store->approx( v ); }
         double distance2( const vec& p, index_t triangle ) const;
-        // Infinity if the triangle does not count.
-        double counted_distance2( const query& q, index_t triangle ) const;
+        // The nearest of the accepted triangles.
+        spatial::box_tree::nearest_item nearest( const vec& p, double limit2,
+                                                 support::function_ref<bool( index_t )> accept ) const;
+        // Whether the triangle is in the directions. Much slower than distance2().
+        bool counts( const vec& p, const meshed_directions& directions, index_t triangle ) const;
         bool share_vertex( index_t s, index_t t ) const;
         // The squared radius up to which the nearest triangle and one without a common
         // vertex are met; infinity if there are none that count.

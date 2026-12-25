@@ -58,10 +58,17 @@ namespace tetramesh::spatial
             index_t item; ///< the smallest of several; invalid_index: none below the limit
         };
 
-        /// The item with the smallest distance2( item ) below limit2. distance2 must not be
-        /// below the squared distance from p to the box of the item, up to rounding.
-        template <class Distance2>
-        [[nodiscard]] nearest_item nearest( const geometry::point3d& p, double limit2, Distance2&& distance2 ) const
+        struct every_item
+        {
+            bool operator()( index_t /*item*/ ) const noexcept { return true; }
+        };
+
+        /// The item with the smallest distance2( item ) below limit2, among those that `accept`
+        /// returns true for. distance2 must not be below the squared distance from p to the box of
+        /// the item, up to rounding. accept is called only for items nearer than the best so far.
+        template <class Distance2, class Accept = every_item>
+        [[nodiscard]] nearest_item nearest( const geometry::point3d& p, double limit2, Distance2&& distance2,
+                                            Accept&& accept = {} ) const
         {
             nearest_item best{ limit2, invalid_index };
             if ( m_nodes.empty() ) return best;
@@ -96,9 +103,9 @@ namespace tetramesh::spatial
                 {
                     const index_t item = m_items[ i ];
                     const double d = distance2( item );
-                    if ( d < best.distance2 ||
-                         ( d == best.distance2 && item < best.item && best.item != invalid_index ) )
-                        best = { d, item };
+                    const bool nearer = d < best.distance2 || ( d == best.distance2 && item < best.item &&
+                                                                best.item != invalid_index );
+                    if ( nearer && accept( item ) ) best = { d, item };
                 }
             }
             return best;

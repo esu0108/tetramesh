@@ -8,7 +8,12 @@ Version numbers have the form `major.minor.patch`. While the version is 0.x, a n
 
 **Changes**
 
-- **Faster**: the refinement no longer looks for constraints at tetrahedra that cannot have any. Meshes with little surface for their volume gain the most. The generated meshes stay the same.
+- **Faster**: the refinement could be extremely slow for round surfaces of small triangles, such as a sphere, that are refined in some places only. Meshes with little surface for their volume are a little faster, too.
+- Round surfaces are split less often without need. The mesh of some shapes changes for this reason.
+
+**Fixes**
+
+- Distances to triangles with almost no area and to flat tetrahedra could be far off. They decide how fine the refinement may get, and which tetrahedra the `patches` and `balls` of a `size_field` apply to.
 
 ## 0.8.0 (2026-12-25)
 

@@ -17,8 +17,6 @@ namespace tetramesh::refine
     candidate_rounds::candidate_rounds( const refinement_state& state, region_runner& runner, const point_rates& rates )
         : m_state( state ), m_runner( runner ), m_rates( rates )
     {
-        const geometry::point_store& store = state.mesh.tr.store();
-        for ( index_t v = 0; v < store.input_count(); ++v ) m_bounds.include( store.approx( v ) );
     }
 
     result<candidate_rounds::leftover> candidate_rounds::run( std::span<const candidate> candidates,
@@ -87,7 +85,8 @@ namespace tetramesh::refine
                                [ & ]( std::size_t begin, std::size_t end )
                                {
                                    for ( std::size_t j = begin; j < end; ++j )
-                                       curve[ j ] = { spatial::morton_code( candidates[ j ].center, m_bounds ), j };
+                                       curve[ j ] = {
+                                           spatial::morton_code( candidates[ j ].center, m_state.input_bounds ), j };
                                } );
         support::parallel_sort(
             curve,

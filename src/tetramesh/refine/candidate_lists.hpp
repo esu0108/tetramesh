@@ -24,8 +24,17 @@ namespace tetramesh::refine
         return rest;
     }
 
-    /// Removes and returns those with a circumsphere above the radius.
-    [[nodiscard]] std::vector<candidate> split_off_larger( std::vector<candidate>& candidates, double radius );
+    /// Whether the candidate is refined before the usual ones: its circumsphere is above their
+    /// largest radius. Not if its center is out of bounds: no point can go there, and splitting
+    /// the surface in between instead would create more such candidates.
+    [[nodiscard]] inline bool goes_first( const candidate& c, double largest_usual_radius )
+    {
+        return c.in_bounds && c.radius > largest_usual_radius;
+    }
+
+    /// Removes and returns those that go first.
+    [[nodiscard]] std::vector<candidate> split_off_first( std::vector<candidate>& candidates,
+                                                          double largest_usual_radius );
 
     /// Removes and returns those that come after the first `count` in the order of the queue.
     [[nodiscard]] std::vector<candidate> split_off_after( std::vector<candidate>& candidates, std::size_t count );
@@ -43,12 +52,11 @@ namespace tetramesh::refine
         [[nodiscard]] bool empty() const noexcept { return m_held.empty() && m_joined.empty(); }
         [[nodiscard]] std::size_t size() const noexcept { return m_held.size() + m_joined.size(); }
 
-        /// Lets the candidates wait. None may be waiting. Later ones above the radius do not join
-        /// them.
-        void hold( std::vector<candidate> candidates, double largest_radius );
+        /// Lets the candidates wait while others go first. None may be waiting.
+        void hold( std::vector<candidate> candidates, double largest_usual_radius );
 
-        /// Adds candidates in any order. Returns those that are too large to join the waiting
-        /// ones; if none are waiting, none are too large.
+        /// Adds candidates in any order. Returns those that go before the waiting ones; none if
+        /// none are waiting.
         [[nodiscard]] std::vector<candidate> join( std::vector<candidate> candidates );
 
         /// Removes and returns all of them.
@@ -58,6 +66,6 @@ namespace tetramesh::refine
         std::vector<candidate> m_held;
         std::vector<candidate> m_joined; // in any order
         // Infinite if none are waiting.
-        double m_largest_radius = std::numeric_limits<double>::infinity();
+        double m_largest_usual_radius = std::numeric_limits<double>::infinity();
     };
 } // namespace tetramesh::refine

@@ -86,6 +86,37 @@ namespace tetramesh::spatial
             EXPECT_GT( none, 0u );
         }
 
+        TEST( BoxTree, NearestOfTheAcceptedItems )
+        {
+            std::vector<std::array<point3d, 2>> ends;
+            for ( int i = 0; i < 200; ++i ) ends.push_back( { point3d{ 1.0 * i, 0, 0 }, point3d{ 1.0 * i, 1, 0 } } );
+            const segments s( ends );
+            for ( int k = 0; k < 200; ++k )
+            {
+                const point3d p{ 1.0 * k, 0.5, 0.25 };
+                double nearest = std::numeric_limits<double>::infinity();
+                std::size_t asked = 0;
+                const auto found = s.tree.nearest(
+                    p, nearest,
+                    [ & ]( index_t i )
+                    {
+                        return s.distance2( p, i );
+                    },
+                    [ & ]( index_t i )
+                    {
+                        ++asked;
+                        EXPECT_LE( s.distance2( p, i ), nearest );
+                        if ( i % 10 != 3 ) return false;
+                        nearest = s.distance2( p, i );
+                        return true;
+                    } );
+                // The smaller one of two at the same distance.
+                const int expected = std::clamp( ( k + 1 ) / 10 * 10 + 3, 3, 193 );
+                EXPECT_EQ( found.item, static_cast<index_t>( expected ) ) << k;
+                EXPECT_LT( asked, 100u );
+            }
+        }
+
         // Of every size, so that all shapes of the tree occur.
         TEST( BoxTree, OverlappingPairsAreThoseOfAllBoxes )
         {

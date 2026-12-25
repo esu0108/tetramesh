@@ -33,12 +33,12 @@ namespace tetramesh::refine
         }
     } // namespace
 
-    std::vector<candidate> split_off_larger( std::vector<candidate>& candidates, double radius )
+    std::vector<candidate> split_off_first( std::vector<candidate>& candidates, double largest_usual_radius )
     {
         return split_off( candidates,
-                          [ radius ]( const candidate& c )
+                          [ largest_usual_radius ]( const candidate& c )
                           {
-                              return c.radius > radius;
+                              return goes_first( c, largest_usual_radius );
                           } );
     }
 
@@ -80,26 +80,26 @@ namespace tetramesh::refine
         return tetrahedra;
     }
 
-    void waiting_candidates::hold( std::vector<candidate> candidates, double largest_radius )
+    void waiting_candidates::hold( std::vector<candidate> candidates, double largest_usual_radius )
     {
         assert( empty() );
         if ( candidates.empty() ) return;
         m_held = std::move( candidates );
-        m_largest_radius = largest_radius;
+        m_largest_usual_radius = largest_usual_radius;
     }
 
     std::vector<candidate> waiting_candidates::join( std::vector<candidate> candidates )
     {
-        std::vector<candidate> large = split_off_larger( candidates, m_largest_radius );
+        std::vector<candidate> first = split_off_first( candidates, m_largest_usual_radius );
         m_joined.insert( m_joined.end(), candidates.begin(), candidates.end() );
-        return large;
+        return first;
     }
 
     std::vector<candidate> waiting_candidates::take( unsigned threads )
     {
         std::vector<candidate> all = std::exchange( m_held, {} );
         std::vector<candidate> joined = std::exchange( m_joined, {} );
-        m_largest_radius = std::numeric_limits<double>::infinity();
+        m_largest_usual_radius = std::numeric_limits<double>::infinity();
         support::parallel_sort( joined, by_tetrahedron, threads );
         const auto middle = static_cast<std::ptrdiff_t>( all.size() );
         all.insert( all.end(), joined.begin(), joined.end() );

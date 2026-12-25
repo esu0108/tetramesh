@@ -65,7 +65,8 @@ namespace tetramesh::delaunay
         bool shrink();
         void collect_members();
         void find_enclosed( std::vector<index_t>& drop );
-        bool find_unseen( std::vector<index_t>& drop );
+        bool check_boundary_face( index_t x, std::size_t i, std::vector<index_t>& drop );
+        bool remove( std::vector<index_t>& drop );
         void collect_boundary();
 
         [[nodiscard]] index_t neighbor( index_t t, std::size_t i ) const { return m_tr.m_tets[ t ].neighbor( i ); }
@@ -234,7 +235,7 @@ namespace tetramesh::delaunay
                 if ( !ghost ) m_stack.push_back( nb );
             }
         }
-        // p at a vertex is detected by find_unseen().
+        // p at a vertex is detected by check_boundary_face().
         for ( index_t x : m_must.items )
             if ( contains_vertex( m_tr.m_tets[ x ].v, m_p ) )
                 return fail( error_code::invalid_input, "find_cavity: point already inserted" );
@@ -360,16 +361,36 @@ namespace tetramesh::delaunay
     // 4. Removes tetrahedra until p sees every boundary face and no vertex is enclosed.
     bool triangulation::cavity_search::shrink()
     {
+        collect_members();
         std::vector<index_t> drop;
-        for ( bool changed = true; changed; )
-        {
-            changed = false;
-            collect_members();
-            drop.clear();
-            find_enclosed( drop );
-            if ( !find_unseen( drop ) ) return false;
-            for ( index_t x : drop ) changed = m_in.erase( x ) || changed;
-        }
+        find_enclosed( drop );
+        for ( const auto& [ x, joined ] : m_members )
+            for ( std::size_t i = 0; i < 4; ++i )
+                if ( !joined[ i ] && !check_boundary_face( x, i, drop ) ) return false;
+        if ( drop.empty() ) return true;
+        // Removing tetrahedra encloses nothing new: those around a vertex or an edge are connected
+        // by faces, so that it is on the boundary once some of them are gone.
+        while ( !drop.empty() )
+            if ( !remove( drop ) ) return false;
+        collect_members();
+        return true;
+    }
+
+    // Replaces the list by the tetrahedra to be removed next: those with a new boundary face that p
+    // does not see.
+    bool triangulation::cavity_search::remove( std::vector<index_t>& drop )
+    {
+        std::vector<index_t> removed;
+        for ( const index_t x : drop )
+            if ( m_in.erase( x ) ) removed.push_back( x ); // a tetrahedron can be listed twice
+        drop.clear();
+        for ( const index_t x : removed )
+            for ( std::size_t i = 0; i < 4; ++i )
+            {
+                const index_t nb = neighbor( x, i );
+                if ( !m_in.count( nb ) ) continue;
+                if ( !check_boundary_face( nb, m_tr.m_tets[ x ].neighbor_face( i ), drop ) ) return false;
+            }
         return true;
     }
 
@@ -453,24 +474,16 @@ namespace tetramesh::delaunay
         }
     }
 
-    // Tetrahedra with a boundary face that p does not see.
-    bool triangulation::cavity_search::find_unseen( std::vector<index_t>& drop )
+    // Adds x to the list if p does not see its boundary face i.
+    bool triangulation::cavity_search::check_boundary_face( index_t x, std::size_t i, std::vector<index_t>& drop )
     {
-        for ( const auto& [ x, joined ] : m_members )
-        {
-            for ( std::size_t i = 0; i < 4; ++i )
-            {
-                if ( joined[ i ] ) continue;
-                const triple f = face( x, i );
-                // The new ghost is checked by replace_tetrahedra().
-                if ( is_infinite( f ) || side( f ) == sign::positive ) continue;
-                if ( m_must.count( x ) )
-                    return fail( error_code::invalid_input,
-                                 "find_cavity: the point coincides with a vertex or cannot be connected" );
-                drop.push_back( x );
-                break;
-            }
-        }
+        const triple f = face( x, i );
+        // The new ghost is checked by replace_tetrahedra().
+        if ( is_infinite( f ) || side( f ) == sign::positive ) return true;
+        if ( m_must.count( x ) )
+            return fail( error_code::invalid_input,
+                         "find_cavity: the point coincides with a vertex or cannot be connected" );
+        drop.push_back( x );
         return true;
     }
 

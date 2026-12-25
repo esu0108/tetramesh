@@ -1,12 +1,14 @@
 #pragma once
 
-#include "tetramesh/repair/working_surface.hpp"
+#include "tetramesh/arrangement/working_surface.hpp"
 
 #include <cstddef>
 #include <cstdint>
 
 namespace tetramesh::repair
 {
+    using namespace arrangement;
+
     struct hole_counts
     {
         std::size_t filled = 0;

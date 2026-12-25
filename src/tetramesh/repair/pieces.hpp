@@ -1,13 +1,15 @@
 #pragma once
 // Works on connected parts of the surface.
 
-#include "tetramesh/repair/working_surface.hpp"
+#include "tetramesh/arrangement/working_surface.hpp"
 
 #include <cstddef>
 #include <vector>
 
 namespace tetramesh::repair
 {
+    using namespace arrangement;
+
     /// Removes parts with open edges that end at edges of 3, 5 and so on triangles and are
     /// the smallest there. Returns their number.
     std::size_t remove_flaps( working_surface& s );

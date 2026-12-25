@@ -9,7 +9,7 @@
 #include <unordered_map>
 #include <vector>
 
-namespace tetramesh::repair
+namespace tetramesh::arrangement
 {
     /// Adds points to a list, but only where there is none within a distance.
     class vertex_pool
@@ -30,4 +30,4 @@ namespace tetramesh::repair
         double m_distance;
         std::unordered_map<std::uint64_t, std::vector<index_t>> m_cells;
     };
-} // namespace tetramesh::repair
+} // namespace tetramesh::arrangement

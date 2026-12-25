@@ -1,11 +1,11 @@
-#include "tetramesh/repair/vertex_pool.hpp"
+#include "tetramesh/arrangement/vertex_pool.hpp"
 
 #include "tetramesh/geometry/vec3.hpp"
 
 #include <cmath>
 #include <stdexcept>
 
-namespace tetramesh::repair
+namespace tetramesh::arrangement
 {
     vertex_pool::vertex_pool( std::vector<geometry::point3d>& points, const std::vector<index_t>& known,
                               double distance )
@@ -51,4 +51,4 @@ namespace tetramesh::repair
         h = h * 0x9E3779B97F4A7C15ull ^ place( 1, dy );
         return h * 0x9E3779B97F4A7C15ull ^ place( 2, dz );
     }
-} // namespace tetramesh::repair
+} // namespace tetramesh::arrangement

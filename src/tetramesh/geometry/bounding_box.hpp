@@ -45,6 +45,17 @@ namespace tetramesh::geometry
                 if ( b.lo[ k ] > hi[ k ] || lo[ k ] > b.hi[ k ] ) return false;
             return true;
         }
+        /// By the distance on each side.
+        [[nodiscard]] bounding_box widened( double by ) const noexcept
+        {
+            bounding_box out = *this;
+            for ( std::size_t k = 0; k < 3; ++k )
+            {
+                out.lo[ k ] -= by;
+                out.hi[ k ] += by;
+            }
+            return out;
+        }
         /// The longest side.
         [[nodiscard]] double extent() const noexcept
         {

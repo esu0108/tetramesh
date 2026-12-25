@@ -93,6 +93,7 @@ See [docs/en/usage.md](docs/en/usage.md) for how to choose options, details of t
 | `cube.cpp` | A cube (as above) |
 | `mesh_file.cpp` | Reading a file, validating the input, reporting the quality, writing for Gmsh or ParaView |
 | `regions.cpp` | Two regions that share a face, a size for each region, surface ids for boundary conditions |
+| `combine.cpp` | Overlapping bodies as one mesh, with an order of priority, and a hole |
 | `imprint.cpp` | Round electrodes on the wall of a tank, and a finer mesh near them |
 | `repair.cpp` | Repairing a surface with a gap, a hole and intersections (`broken.off`), checking what was repaired and what is left, and meshing it |
 | `adapt.cpp` | Repeated refinement by an error estimate, carrying over element data |

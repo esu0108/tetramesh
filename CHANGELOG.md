@@ -8,6 +8,7 @@ Version numbers have the form `major.minor.patch`. While the version is 0.x, a n
 
 **New**
 
+- **Combining bodies**: `combine_bodies()` combines bodies that overlap, touch or contain each other to one surface that separates their regions. The order of the bodies decides which region the overlapping parts belong to. Bodies can also be cut out of others. The function finds the points for `region_seeds`, too.
 - `threads` in the options of `validate_surface()`, `repair_surface()` and `improve_surface()`: the number of threads. By default (0), they use all hardware threads; before, they used one.
 
 **Changes**
@@ -17,6 +18,7 @@ Version numbers have the form `major.minor.patch`. While the version is 0.x, a n
 
 **Fixes**
 
+- `repair_surface()` could crash or never finish for bodies whose tilted faces touch or overlap.
 - In builds with `assert` (such as Debug), a `coplanar_tolerance` too large for the shape could stop the program instead of falling back to the exact method.
 - Faces that are almost flat, but not within `coplanar_tolerance`, could lead to tens of times more tetrahedra than needed, or could not take new points.
 - Surfaces next to a narrow gap that is not meshed, such as between two parts, could be refined more than needed.

@@ -179,7 +179,18 @@ options.region_seeds = seeds; // generate() が終わるまで保持する
 
 シードを指定しない場合は、すべての三角形と線分が、メッシュになる空間に接している必要がある。
 
-完全な例は [examples/regions.cpp](../../examples/regions.cpp) を参照。
+**立体をまとめる**：重なる立体や、別々に作った部品は、[`combine_bodies()`](api/combine.md) で 1 つの表面にまとめる。重なる部分は、後に書いた立体の領域になる。シードも自動で求まる。
+
+```cpp
+const std::vector<tetramesh::body> bodies{ { outer.view(), 1 }, { inner.view(), 2 } };
+const auto combined = tetramesh::combine_bodies( bodies );
+if ( !combined || !combined->remaining.is_valid() ) return 1;
+options.plc = true;
+options.region_seeds = combined->region_seeds;
+const auto result = tetramesh::generate( combined->surface.view(), options );
+```
+
+完全な例は [examples/regions.cpp](../../examples/regions.cpp) と [examples/combine.cpp](../../examples/combine.cpp) を参照。
 
 ## 6. 生成したメッシュを変える
 

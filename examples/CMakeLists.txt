@@ -9,6 +9,7 @@ endfunction()
 
 tetramesh_add_example(cube)
 tetramesh_add_example(regions)
+tetramesh_add_example(combine)
 tetramesh_add_example(adapt)
 tetramesh_add_example(imprint)
 tetramesh_add_example(mesh_file ${CMAKE_CURRENT_SOURCE_DIR}/tetrahedron.off mesh_file.msh 0.2)

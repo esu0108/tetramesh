@@ -12,6 +12,7 @@
 | [入力と検証](surface.md) | `surface_mesh.hpp`、`validation.hpp` | `surface_mesh_view`、`surface_mesh`、`validate_surface()` |
 | [表面の修復](repair.md) | `repair.hpp` | `repair_surface()` |
 | [表面の改善](surface_improvement.md) | `surface_improvement.hpp` | `improve_surface()` |
+| [立体の組み合わせ](combine.md) | `combine.hpp` | `combine_bodies()` |
 | [表面の切り分け](imprint.md) | `imprint.hpp`、`convex_volume.hpp` | `imprint()`、`convex_volume` |
 | [メッシュ](mesh.md) | `generate.hpp`、`adjacency.hpp`、`locate.hpp`、`mesh_validation.hpp` | `tet_mesh`、`build_adjacency()`、`build_point_locator()`、`validate_mesh()` |
 | [メッシュの変更](adapt.md) | `adapt.hpp`、`metric.hpp` | `refine_mesh()`、`coarsen_mesh()`、`adapt_anisotropic()`、計量 |
@@ -28,6 +29,7 @@
 | [`to_error( report )`](surface.md#to_error) | `error` |
 | [`repair_surface( input, options )`](repair.md#repair_surface) | `result<repair_result>` |
 | [`improve_surface( input, tolerance, options )`](surface_improvement.md#improve_surface) | `result<improve_surface_result>` |
+| [`combine_bodies( bodies, options )`](combine.md#combine_bodies) | `result<combine_result>` |
 | [`imprint( input, areas, options )`](imprint.md#imprint) | `result<imprint_result>` |
 | [`box_volume( min, max )`、`prism_volume( polygon, depth )`、`cylinder_volume( center, axis, radius, depth, corners )`](imprint.md#立体を作る関数) | `result<convex_volume>` |
 | [`validate_mesh( mesh, input, threads )`](mesh.md#validate_mesh) | `mesh_validation_report` |

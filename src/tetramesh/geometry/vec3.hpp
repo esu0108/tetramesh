@@ -41,11 +41,22 @@ namespace tetramesh::geometry
         return cross( sub( b, a ), sub( c, a ) );
     }
 
+    [[nodiscard]] inline point3d triangle_center( const point3d& a, const point3d& b, const point3d& c )
+    {
+        return scale( add( a, add( b, c ) ), 1.0 / 3 );
+    }
+
     /// Of the angle at v in the triangle v p q.
     [[nodiscard]] inline double cotangent( const point3d& v, const point3d& p, const point3d& q )
     {
         const point3d x = sub( p, v ), y = sub( q, v );
         return dot( x, y ) / length( cross( x, y ) );
+    }
+
+    /// That of the smallest angle of the triangle: smaller is better.
+    [[nodiscard]] inline double largest_cotangent( const point3d& a, const point3d& b, const point3d& c )
+    {
+        return std::max( { cotangent( a, b, c ), cotangent( b, c, a ), cotangent( c, a, b ) } );
     }
 
     /// Nothing for the zero vector or values that are not finite.

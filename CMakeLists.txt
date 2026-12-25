@@ -55,19 +55,28 @@ add_library(tetramesh STATIC
     src/tetramesh/io/vtu.cpp
     src/tetramesh/io/msh.cpp
     src/tetramesh/adjacency.cpp
+    src/tetramesh/arrangement/common_parts.cpp
+    src/tetramesh/arrangement/connect.cpp
+    src/tetramesh/arrangement/connected_faces.cpp
+    src/tetramesh/arrangement/intersections.cpp
+    src/tetramesh/arrangement/split_triangle.cpp
+    src/tetramesh/arrangement/vertex_pool.cpp
+    src/tetramesh/arrangement/winding_number.cpp
+    src/tetramesh/arrangement/working_surface.cpp
+    src/tetramesh/combine.cpp
+    src/tetramesh/combine/body_spaces.cpp
+    src/tetramesh/combine/interior_points.cpp
+    src/tetramesh/combine/short_edges.cpp
+    src/tetramesh/combine/split_bodies.cpp
     src/tetramesh/convex_volume.cpp
     src/tetramesh/imprint.cpp
     src/tetramesh/locate.cpp
     src/tetramesh/quality.cpp
     src/tetramesh/repair.cpp
-    src/tetramesh/repair/connect.cpp
+    src/tetramesh/repair/boundary.cpp
+    src/tetramesh/repair/contacts.cpp
     src/tetramesh/repair/fill_holes.cpp
-    src/tetramesh/repair/intersections.cpp
     src/tetramesh/repair/pieces.cpp
-    src/tetramesh/repair/split_triangle.cpp
-    src/tetramesh/repair/vertex_pool.cpp
-    src/tetramesh/repair/winding_number.cpp
-    src/tetramesh/repair/working_surface.cpp
     src/tetramesh/sizing/region_borders.cpp
     src/tetramesh/sizing/shapes.cpp
     src/tetramesh/sizing/size_evaluator.cpp

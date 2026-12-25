@@ -1,4 +1,4 @@
-#include "tetramesh/repair/connect.hpp"
+#include "tetramesh/arrangement/connect.hpp"
 
 #include "tetramesh/geometry/intersection.hpp"
 #include "tetramesh/geometry/projection.hpp"
@@ -13,7 +13,7 @@
 #include <utility>
 #include <vector>
 
-namespace tetramesh::repair
+namespace tetramesh::arrangement
 {
     using geometry::bounding_box;
     using geometry::point3d;
@@ -64,16 +64,6 @@ namespace tetramesh::repair
                     for ( const index_t v : support::edge_vertices( uses[ 0 ].key ) ) out.push_back( v );
                 } );
             return out;
-        }
-
-        bounding_box widened( bounding_box box, double by )
-        {
-            for ( std::size_t k = 0; k < 3; ++k )
-            {
-                box.lo[ k ] -= by;
-                box.hi[ k ] += by;
-            }
-            return box;
         }
 
         std::size_t apply( working_surface& s, support::union_find& merged )
@@ -139,7 +129,7 @@ namespace tetramesh::repair
         {
             bounding_box box;
             box.include( s.points[ v ] );
-            open.for_each_in( widened( box, tolerance ),
+            open.for_each_in( box.widened( tolerance ),
                               [ & ]( index_t w )
                               {
                                   const double d2 = geometry::point_distance2( s.points[ v ], s.points[ w ] );
@@ -252,7 +242,7 @@ namespace tetramesh::repair
                 box.include( a );
                 box.include( b );
                 std::vector<std::pair<double, index_t>> found;
-                open.for_each_in( widened( box, m_tolerance ),
+                open.for_each_in( box.widened( m_tolerance ),
                                   [ & ]( index_t v )
                                   {
                                       if ( v == t[ 0 ] || v == t[ 1 ] || v == t[ 2 ] ) return;
@@ -291,11 +281,9 @@ namespace tetramesh::repair
             void replace( index_t t, const triple& corners, const std::vector<index_t>& at )
             {
                 const auto [ a, b, c ] = corners;
-                const std::int32_t id = m_surface.surface_ids.empty() ? 0 : m_surface.surface_ids[ t ];
                 m_surface.triangles[ t ] = { a, at.front(), c };
                 for ( std::size_t i = 0; i < at.size(); ++i )
-                    m_surface.add_triangle( { at[ i ], i + 1 < at.size() ? at[ i + 1 ] : b, c }, id,
-                                            index_t{ m_surface.sources[ t ] } );
+                    m_surface.add_part( t, { at[ i ], i + 1 < at.size() ? at[ i + 1 ] : b, c } );
                 split_segment( a, b, at );
             }
 
@@ -332,6 +320,20 @@ namespace tetramesh::repair
         return count;
     }
 
+    join_counts join_edges( working_surface& s, double tolerance, bool closed )
+    {
+        join_counts counts;
+        counts.removed_triangles += remove_invalid_triangles( s, closed ); // copies hide open edges
+        if ( tolerance > 0 )
+        {
+            counts.merged_vertices = merge_open_vertices( s, tolerance );
+            counts.removed_triangles += remove_invalid_triangles( s, closed ); // the merge makes thin ones collapse
+        }
+        counts.split_edges = split_open_edges( s, tolerance );
+        counts.removed_triangles += remove_invalid_triangles( s, closed ); // the splits can make copies
+        return counts;
+    }
+
     void split_segments( working_surface& s, double tolerance )
     {
         if ( s.segments.empty() ) return;
@@ -349,7 +351,7 @@ namespace tetramesh::repair
             box.include( pa );
             box.include( pb );
             if ( edges.at( support::edge_key( a, b ) ).empty() )
-                finder.for_each_in( widened( box, tolerance ),
+                finder.for_each_in( box.widened( tolerance ),
                                     [ & ]( index_t v )
                                     {
                                         const double along = geometry::dot( geometry::sub( s.points[ v ], pa ), ab );
@@ -364,4 +366,4 @@ namespace tetramesh::repair
         }
         s.segments = std::move( out );
     }
-} // namespace tetramesh::repair
+} // namespace tetramesh::arrangement

@@ -251,7 +251,7 @@ namespace tetramesh::repair
                 ++counts.left;
                 continue;
             }
-            for ( const triple& t : added ) s.add_triangle( t, surface_id, invalid_index );
+            for ( const triple& t : added ) s.add_triangle( t, surface_id );
             ++counts.filled;
         }
         return counts;

@@ -1,4 +1,4 @@
-#include "tetramesh/repair/working_surface.hpp"
+#include "tetramesh/arrangement/working_surface.hpp"
 
 #include "tetramesh/geometry/vec3.hpp"
 
@@ -7,35 +7,58 @@
 #include <stdexcept>
 #include <tuple>
 #include <unordered_set>
+#include <utility>
 
-namespace tetramesh::repair
+namespace tetramesh::arrangement
 {
-    void working_surface::add_triangle( const triple& t, std::int32_t surface_id, index_t source, index_t body )
+    void working_surface::add_triangle( const triple& t, std::int32_t surface_id )
     {
         if ( triangles.size() >= invalid_index ) throw std::length_error( "working_surface: too many triangles" );
         triangles.push_back( t );
         if ( !surface_ids.empty() ) surface_ids.push_back( surface_id );
-        sources.push_back( source );
-        bodies.push_back( body );
+        sources.push_back( invalid_index );
+        bodies.push_back( invalid_index );
+        if ( !sides.empty() ) sides.push_back( invalid_index );
     }
+
+    void working_surface::add_part( std::size_t t, const triple& corners )
+    {
+        add_triangle( corners, surface_ids.empty() ? 0 : surface_ids[ t ] );
+        sources.back() = sources[ t ];
+        bodies.back() = bodies[ t ];
+        if ( !sides.empty() ) sides.back() = sides[ t ];
+    }
+
+    namespace
+    {
+        template <class T>
+        void take( std::vector<T>& values, const std::vector<std::size_t>& order )
+        {
+            if ( values.empty() ) return;
+            std::vector<T> taken;
+            taken.reserve( order.size() );
+            for ( const std::size_t t : order ) taken.push_back( values[ t ] );
+            values = std::move( taken );
+        }
+
+        // Keeps these triangles, in this order.
+        void take_triangles( working_surface& s, const std::vector<std::size_t>& order )
+        {
+            take( s.triangles, order );
+            take( s.surface_ids, order );
+            take( s.sources, order );
+            take( s.bodies, order );
+            take( s.sides, order );
+        }
+    } // namespace
 
     std::size_t working_surface::remove_triangles( const std::vector<char>& removed )
     {
-        std::size_t kept = 0;
+        std::vector<std::size_t> kept;
         for ( std::size_t t = 0; t < triangles.size(); ++t )
-        {
-            if ( removed[ t ] ) continue;
-            triangles[ kept ] = triangles[ t ];
-            sources[ kept ] = sources[ t ];
-            bodies[ kept ] = bodies[ t ];
-            if ( !surface_ids.empty() ) surface_ids[ kept ] = surface_ids[ t ];
-            ++kept;
-        }
-        const std::size_t count = triangles.size() - kept;
-        triangles.resize( kept );
-        sources.resize( kept );
-        bodies.resize( kept );
-        if ( !surface_ids.empty() ) surface_ids.resize( kept );
+            if ( !removed[ t ] ) kept.push_back( t );
+        const std::size_t count = triangles.size() - kept.size();
+        if ( count > 0 ) take_triangles( *this, kept );
         return count;
     }
 
@@ -63,19 +86,7 @@ namespace tetramesh::repair
                           {
                               return sources[ a ] < sources[ b ];
                           } );
-        working_surface sorted;
-        if ( !surface_ids.empty() ) sorted.surface_ids.reserve( order.size() );
-        for ( const std::size_t t : order )
-        {
-            sorted.triangles.push_back( triangles[ t ] );
-            sorted.sources.push_back( sources[ t ] );
-            sorted.bodies.push_back( bodies[ t ] );
-            if ( !surface_ids.empty() ) sorted.surface_ids.push_back( surface_ids[ t ] );
-        }
-        triangles = std::move( sorted.triangles );
-        sources = std::move( sorted.sources );
-        bodies = std::move( sorted.bodies );
-        surface_ids = std::move( sorted.surface_ids );
+        take_triangles( *this, order );
     }
 
     void working_surface::rename_vertices( const std::vector<index_t>& new_id )
@@ -90,6 +101,15 @@ namespace tetramesh::repair
             if ( u != v && seen.insert( support::edge_key( u, v ) ).second ) kept.push_back( { u, v } );
         }
         segments = std::move( kept );
+    }
+
+    std::vector<index_t> working_surface::used_vertices() const
+    {
+        std::vector<index_t> out;
+        for ( const triple& t : triangles ) out.insert( out.end(), t.begin(), t.end() );
+        std::sort( out.begin(), out.end() );
+        out.erase( std::unique( out.begin(), out.end() ), out.end() );
+        return out;
     }
 
     geometry::bounding_box working_surface::box_of( const triple& t ) const
@@ -143,4 +163,4 @@ namespace tetramesh::repair
         }
         return pieces;
     }
-} // namespace tetramesh::repair
+} // namespace tetramesh::arrangement

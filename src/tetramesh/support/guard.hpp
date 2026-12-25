@@ -32,4 +32,24 @@ namespace tetramesh::support
             return error{ error_code::cancelled, std::string( who ) + ": stopped by on_progress" };
         }
     }
+
+    /// For functions that throw std::length_error if there are more elements than an index_t can
+    /// number.
+    template <class F>
+    auto guard_with_indices( const char* who, F&& f ) -> decltype( f() )
+    {
+        return guard( who,
+                      [ & ]() -> decltype( f() )
+                      {
+                          try
+                          {
+                              return f();
+                          }
+                          catch ( const std::length_error& )
+                          {
+                              return error{ error_code::unsupported_geometry,
+                                            std::string( who ) + ": too many elements for 32-bit indices" };
+                          }
+                      } );
+    }
 } // namespace tetramesh::support

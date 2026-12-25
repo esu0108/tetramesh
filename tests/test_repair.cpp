@@ -496,6 +496,37 @@ namespace tetramesh
         }
     }
 
+    // Boxes whose faces are in one plane only up to rounding: many lines through almost the same
+    // point.
+    TEST( Repair, SplitsTiltedBoxesThatTouch )
+    {
+        std::mt19937 random( 3 );
+        for ( int i = 0; i < 300; ++i )
+        {
+            const double turn = 0.01 * static_cast<double>( random() % 600 );
+            test::mesh m;
+            for ( int b = 0; b < 2 + i % 5; ++b )
+            {
+                std::array<double, 6> x{};
+                for ( std::size_t k = 0; k < 3; ++k )
+                {
+                    x[ k ] = static_cast<double>( random() % 5 ) / 3;
+                    x[ k + 3 ] = static_cast<double>( 1 + random() % 3 ) / 3;
+                }
+                m.append( test::box_mesh( x[ 0 ], x[ 1 ], x[ 2 ], x[ 3 ], x[ 4 ], x[ 5 ] ) );
+            }
+            for ( std::size_t v = 0; v < m.coords.size(); v += 3 )
+            {
+                const double x = m.coords[ v ], y = m.coords[ v + 1 ];
+                m.coords[ v ] = x * std::cos( turn ) - y * std::sin( turn );
+                m.coords[ v + 1 ] = x * std::sin( turn ) + y * std::cos( turn );
+            }
+            repair_options options;
+            options.plc = true;
+            EXPECT_TRUE( repair_surface( m.view(), options ) ) << i;
+        }
+    }
+
     TEST( Repair, UnfoldsANoisySurface )
     {
         auto m = test::uv_sphere_mesh( 40, 60 );

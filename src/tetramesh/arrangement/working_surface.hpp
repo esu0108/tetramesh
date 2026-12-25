@@ -1,5 +1,5 @@
 #pragma once
-// The surface under repair.
+// A surface whose triangles are split, removed and joined.
 
 #include "tetramesh/geometry/bounding_box.hpp"
 #include "tetramesh/geometry/point.hpp"
@@ -16,7 +16,7 @@
 #include <utility>
 #include <vector>
 
-namespace tetramesh::repair
+namespace tetramesh::arrangement
 {
     using support::triple;
 
@@ -25,11 +25,15 @@ namespace tetramesh::repair
         std::vector<geometry::point3d> points;
         std::vector<triple> triangles;
         std::vector<std::int32_t> surface_ids; ///< empty or per triangle
-        std::vector<index_t> sources;          ///< per triangle; invalid_index: added
-        std::vector<index_t> bodies;           ///< per triangle: equal for those of one closed surface
+        std::vector<index_t> sources;          ///< per triangle; invalid_index: none
+        std::vector<index_t> bodies;           ///< per triangle: the body that it is a part of
+        std::vector<index_t> sides;            ///< empty or per triangle: a number for what is on its sides
         std::vector<std::array<index_t, 2>> segments;
 
-        void add_triangle( const triple& t, std::int32_t surface_id, index_t source, index_t body = invalid_index );
+        /// That is no part of a body or of a triangle of the input.
+        void add_triangle( const triple& t, std::int32_t surface_id );
+        /// Of triangle t: everything but the corners is the same.
+        void add_part( std::size_t t, const triple& corners );
         /// Returns the number of removed triangles.
         std::size_t remove_triangles( const std::vector<char>& removed );
         /// Adds the triangles of a surface with the same points, as other bodies.
@@ -38,6 +42,8 @@ namespace tetramesh::repair
         void sort_by_source();
         /// v becomes new_id[ v ]. Segments that become points or copies are removed.
         void rename_vertices( const std::vector<index_t>& new_id );
+        /// Those of the triangles, in ascending order.
+        [[nodiscard]] std::vector<index_t> used_vertices() const;
         [[nodiscard]] geometry::bounding_box box_of( const triple& t ) const;
         /// The longest side of the bounding box of the triangles.
         [[nodiscard]] double extent() const;
@@ -86,4 +92,4 @@ namespace tetramesh::repair
     {
         return { t[ i ], t[ ( i + 1 ) % 3 ] };
     }
-} // namespace tetramesh::repair
+} // namespace tetramesh::arrangement

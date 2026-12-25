@@ -1,4 +1,4 @@
-#include "tetramesh/repair/winding_number.hpp"
+#include "tetramesh/arrangement/winding_number.hpp"
 
 #include "tetramesh/geometry/bounding_box.hpp"
 #include "tetramesh/geometry/vec3.hpp"
@@ -8,7 +8,7 @@
 #include <numbers>
 #include <numeric>
 
-namespace tetramesh::repair
+namespace tetramesh::arrangement
 {
     using geometry::point3d;
 
@@ -17,8 +17,7 @@ namespace tetramesh::repair
         : m_points( points ), m_triangles( triangles ), m_weights( weights ), m_order( triangles.size() )
     {
         for ( const auto& [ a, b, c ] : triangles )
-            m_centers.push_back(
-                geometry::scale( geometry::add( points[ a ], geometry::add( points[ b ], points[ c ] ) ), 1.0 / 3 ) );
+            m_centers.push_back( geometry::triangle_center( points[ a ], points[ b ], points[ c ] ) );
         std::iota( m_order.begin(), m_order.end(), index_t{ 0 } );
         if ( !m_order.empty() ) build( 0, m_order.size() );
     }
@@ -84,7 +83,14 @@ namespace tetramesh::repair
         return m_weights[ t ] * std::atan2( det, den ) / ( 2 * std::numbers::pi );
     }
 
-    double winding_number::at( const point3d& p, std::size_t skipped ) const
+    winding_number::both_sides winding_number::beside( std::size_t t ) const
+    {
+        // The triangle itself counts half there.
+        const double others = without( m_centers[ t ], t ), half = 0.5 * m_weights[ t ];
+        return { others + half, others - half };
+    }
+
+    double winding_number::without( const point3d& p, std::size_t skipped ) const
     {
         // Beyond this times the radius, a group is a dipole.
         constexpr double far = 4;
@@ -115,4 +121,4 @@ namespace tetramesh::repair
         }
         return sum;
     }
-} // namespace tetramesh::repair
+} // namespace tetramesh::arrangement

@@ -1,11 +1,11 @@
 #pragma once
 // Joins triangles that should share vertices and edges.
 
-#include "tetramesh/repair/working_surface.hpp"
+#include "tetramesh/arrangement/working_surface.hpp"
 
 #include <cstddef>
 
-namespace tetramesh::repair
+namespace tetramesh::arrangement
 {
     /// Merges vertices with equal coordinates. Returns the number of vertices that are no
     /// longer used.
@@ -29,7 +29,17 @@ namespace tetramesh::repair
     /// away. Returns the number of splits.
     std::size_t split_open_edges( working_surface& s, double tolerance );
 
+    struct join_counts
+    {
+        std::size_t merged_vertices = 0;
+        std::size_t removed_triangles = 0;
+        std::size_t split_edges = 0;
+    };
+
+    /// Joins what should share vertices and edges, with the functions above.
+    join_counts join_edges( working_surface& s, double tolerance, bool closed );
+
     /// Splits each constraint segment that is no longer an edge of a triangle, at the vertices
     /// on it, up to the tolerance away.
     void split_segments( working_surface& s, double tolerance );
-} // namespace tetramesh::repair
+} // namespace tetramesh::arrangement

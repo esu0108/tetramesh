@@ -1,17 +1,18 @@
 #include <tetramesh/repair.hpp>
 
-#include "tetramesh/repair/connect.hpp"
+#include "tetramesh/arrangement/connect.hpp"
+#include "tetramesh/arrangement/intersections.hpp"
+#include "tetramesh/arrangement/working_surface.hpp"
+#include "tetramesh/repair/boundary.hpp"
+#include "tetramesh/repair/contacts.hpp"
 #include "tetramesh/repair/fill_holes.hpp"
-#include "tetramesh/repair/intersections.hpp"
 #include "tetramesh/repair/pieces.hpp"
-#include "tetramesh/repair/working_surface.hpp"
 #include "tetramesh/support/guard.hpp"
 #include "tetramesh/surface/check_arrays.hpp"
 
 #include <algorithm>
 #include <cmath>
 #include <numeric>
-#include <stdexcept>
 #include <string>
 
 namespace tetramesh
@@ -90,21 +91,12 @@ namespace tetramesh
             out.triangle_sources = s.sources;
         }
 
-        // Joins what should share vertices and edges, and removes what is left over.
         void join( repair::working_surface& s, double tolerance, bool closed, repair_counts& counts )
         {
-            const auto remove_invalid = [ & ]
-            {
-                counts.removed_triangles += repair::remove_invalid_triangles( s, closed );
-            };
-            remove_invalid(); // copies hide open edges
-            if ( tolerance > 0 )
-            {
-                counts.merged_vertices += repair::merge_open_vertices( s, tolerance );
-                remove_invalid(); // the merge makes thin ones collapse
-            }
-            counts.split_edges += repair::split_open_edges( s, tolerance );
-            remove_invalid(); // the splits can make copies
+            const repair::join_counts joined = repair::join_edges( s, tolerance, closed );
+            counts.merged_vertices += joined.merged_vertices;
+            counts.removed_triangles += joined.removed_triangles;
+            counts.split_edges += joined.split_edges;
             if ( closed ) counts.removed_flaps += repair::remove_flaps( s );
         }
 
@@ -122,45 +114,13 @@ namespace tetramesh
             counts.open_holes = holes.left;
         }
 
-        // Relative to the size of the surface. Coordinates that should be equal differ by a
-        // few units in the last place, about 1e-16; those of computed points by more.
-        constexpr double coordinate_rounding = 1e-13;
-        constexpr double point_rounding = 1e-11;
-
-        // The pieces of the surface that meet others or themselves are marked. In these,
-        // coordinates that differ only by rounding are made equal. No marks at all: there are
-        // no such pieces.
-        struct contacts
-        {
-            repair::working_surface surface;
-            std::vector<std::array<index_t, 2>> intersections;
-            std::vector<char> marked; // per triangle
-        };
-        contacts find_contacts( const repair::working_surface& s, double size, unsigned threads )
-        {
-            contacts out{ s, {}, {} };
-            repair::align_coordinates( out.surface, coordinate_rounding * size );
-            repair::merge_equal_vertices( out.surface );
-            out.intersections = repair::find_intersections( out.surface, threads );
-            std::vector<index_t> meeting;
-            for ( const auto& p : out.intersections ) meeting.insert( meeting.end(), p.begin(), p.end() );
-            for ( std::size_t t = 0; t < s.triangles.size(); ++t )
-                if ( out.surface.triangles[ t ] != s.triangles[ t ] ) meeting.push_back( static_cast<index_t>( t ) );
-            out.marked = repair::pieces_with_contact( out.surface, meeting );
-            for ( std::size_t t = 0; t < s.triangles.size(); ++t )
-                for ( const index_t v : out.surface.triangles[ t ] )
-                    if ( !out.marked[ t ] ) out.surface.points[ v ] = s.points[ v ];
-            if ( std::find( out.marked.begin(), out.marked.end(), 1 ) == out.marked.end() ) out.marked.clear();
-            return out;
-        }
-
         void resolve_intersections( repair::working_surface& s, const repair_options& options, repair_counts& counts )
         {
             const double size = s.extent();
-            contacts found = find_contacts( s, size, options.threads );
+            repair::contacts found = repair::find_contacts( s, size, options.threads );
             if ( found.marked.empty() ) return;
             s = std::move( found.surface );
-            const double tolerance = std::max( point_rounding * size, options.tolerance );
+            const double tolerance = std::max( repair::point_rounding * size, options.tolerance );
             if ( !options.plc ) repair::turn_outward( s, found.marked );
             const std::size_t before = found.intersections.size();
             const std::size_t left = repair::split_intersections( s, std::move( found.intersections ), tolerance,
@@ -204,18 +164,10 @@ namespace tetramesh
 
     result<repair_result> repair_surface( const surface_mesh_view& input, const repair_options& options )
     {
-        return support::guard( "repair_surface",
-                               [ & ]() -> result<repair_result>
-                               {
-                                   try
-                                   {
-                                       return run_repair( input, options );
-                                   }
-                                   catch ( const std::length_error& )
-                                   {
-                                       return error{ error_code::unsupported_geometry,
-                                                     "repair_surface: too many elements for 32-bit indices" };
-                                   }
-                               } );
+        return support::guard_with_indices( "repair_surface",
+                                            [ & ]
+                                            {
+                                                return run_repair( input, options );
+                                            } );
     }
 } // namespace tetramesh

@@ -29,9 +29,9 @@ namespace tetramesh::surface
         /// Whether v is an end of one of them.
         [[nodiscard]] bool has_vertex( index_t v ) const { return m_vertices[ v ] != 0; }
 
-    private:
         void add( index_t a, index_t b );
 
+    private:
         support::edge_hash_set m_edges;
         std::vector<char> m_vertices;
     };

@@ -1,4 +1,4 @@
-#include "tetramesh/repair/split_triangle.hpp"
+#include "tetramesh/arrangement/split_triangle.hpp"
 
 #include "tetramesh/geometry/projection.hpp"
 #include "tetramesh/geometry/vec3.hpp"
@@ -6,13 +6,14 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
 #include <limits>
 #include <unordered_map>
 #include <unordered_set>
 #include <utility>
 
-namespace tetramesh::repair
+namespace tetramesh::arrangement
 {
     using geometry::point3d;
     using support::directed_edge_key;
@@ -26,7 +27,9 @@ namespace tetramesh::repair
         class triangle_parts
         {
         public:
-            triangle_parts( const std::vector<point3d>& points, vertex_pool& pool, const triple& triangle );
+            /// segments: the number that will be connected.
+            triangle_parts( const std::vector<point3d>& points, vertex_pool& pool, const triple& triangle,
+                            std::size_t segments );
 
             // These return false if rounding prevented them.
             [[nodiscard]] bool insert( index_t v );
@@ -55,6 +58,8 @@ namespace tetramesh::repair
             [[nodiscard]] bool is_near( index_t v, const edge& e ) const;
             // False if a part would lose its orientation.
             [[nodiscard]] bool split_edge( const edge& e, index_t v );
+            // Leads the fixed edge through a vertex next to it.
+            [[nodiscard]] bool reroute( const edge& e, index_t v );
 
             // The part with the edge in this direction.
             [[nodiscard]] std::optional<std::size_t> part_with( index_t p, index_t q ) const;
@@ -70,6 +75,7 @@ namespace tetramesh::repair
             std::vector<triple> m_triangles;
             std::unordered_map<std::uint64_t, std::size_t> m_part_at; // directed_edge_key
             std::unordered_set<std::uint64_t> m_fixed;                // edge_key
+            std::size_t m_splits_left; // rounding could make connect() go on
         };
 
         // Along the largest coordinate of the normal.
@@ -84,9 +90,11 @@ namespace tetramesh::repair
             return axis;
         }
 
-        triangle_parts::triangle_parts( const std::vector<point3d>& points, vertex_pool& pool, const triple& triangle )
+        triangle_parts::triangle_parts( const std::vector<point3d>& points, vertex_pool& pool, const triple& triangle,
+                                        std::size_t segments )
             : m_points( points ), m_pool( pool ),
-              m_axis( steepest_axis( points[ triangle[ 0 ] ], points[ triangle[ 1 ] ], points[ triangle[ 2 ] ] ) )
+              m_axis( steepest_axis( points[ triangle[ 0 ] ], points[ triangle[ 1 ] ], points[ triangle[ 2 ] ] ) ),
+              m_splits_left( segments * ( segments + 3 ) )
         {
             m_orientation = side( triangle[ 0 ], triangle[ 1 ], triangle[ 2 ] );
             add_part( triangle );
@@ -237,6 +245,8 @@ namespace tetramesh::repair
 
         index_t triangle_parts::split_at( const edge& e, const edge& uw )
         {
+            if ( m_splits_left == 0 ) return invalid_index;
+            --m_splits_left;
             // The same for every triangle in which the segments cross, up to rounding.
             const point3d &a = m_points[ e.p ], &c = m_points[ uw.p ];
             const point3d ab = geometry::sub( m_points[ e.q ], a ), cd = geometry::sub( m_points[ uw.q ], c );
@@ -244,7 +254,14 @@ namespace tetramesh::repair
             const double share =
                 geometry::dot( geometry::cross( geometry::sub( c, a ), cd ), n ) / geometry::dot( n, n );
             const index_t v = m_pool.add( geometry::add( a, geometry::scale( ab, share ) ) );
-            return has_vertex( v ) || split_edge( e, v ) ? v : invalid_index;
+            if ( v == e.p || v == e.q ) return v;
+            return ( has_vertex( v ) ? reroute( e, v ) : split_edge( e, v ) ) ? v : invalid_index;
+        }
+
+        bool triangle_parts::reroute( const edge& e, index_t v )
+        {
+            m_fixed.erase( edge_key( e.p, e.q ) );
+            return surface::connect( *this, { e.p, v } ) && surface::connect( *this, { v, e.q } );
         }
 
         void triangle_parts::improve()
@@ -296,7 +313,7 @@ namespace tetramesh::repair
                                                        const triple& triangle,
                                                        std::span<const std::array<index_t, 2>> segments )
     {
-        triangle_parts parts( points, pool, triangle );
+        triangle_parts parts( points, pool, triangle, segments.size() );
         for ( const auto& [ u, w ] : segments )
             if ( !parts.insert( u ) || !parts.insert( w ) ) return std::nullopt;
         for ( const auto& [ u, w ] : segments )
@@ -304,4 +321,25 @@ namespace tetramesh::repair
         parts.improve();
         return parts.triangles();
     }
-} // namespace tetramesh::repair
+
+    std::size_t split_triangles( working_surface& s, vertex_pool& pool,
+                                 const std::vector<std::vector<std::array<index_t, 2>>>& segments,
+                                 std::vector<char>* marked )
+    {
+        std::size_t count = 0;
+        for ( std::size_t t = 0; t < segments.size(); ++t )
+        {
+            if ( segments[ t ].empty() ) continue;
+            const auto parts = split_triangle( s.points, pool, s.triangles[ t ], segments[ t ] );
+            if ( !parts || parts->size() == 1 ) continue;
+            ++count;
+            s.triangles[ t ] = parts->front();
+            for ( const triple& part : std::span( *parts ).subspan( 1 ) )
+            {
+                s.add_part( t, part );
+                if ( marked != nullptr ) marked->push_back( char{ ( *marked )[ t ] } );
+            }
+        }
+        return count;
+    }
+} // namespace tetramesh::arrangement

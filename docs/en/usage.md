@@ -179,7 +179,18 @@ options.region_seeds = seeds; // must stay alive until generate() returns
 
 Without seeds, every triangle and segment must border a space that is meshed.
 
-See [examples/regions.cpp](../../examples/regions.cpp) for a complete example.
+**Combining bodies**: [`combine_bodies()`](api/combine.md) combines overlapping bodies, or parts made separately, to one surface. Where bodies overlap, the region is that of the last one. It also finds the seeds.
+
+```cpp
+const std::vector<tetramesh::body> bodies{ { outer.view(), 1 }, { inner.view(), 2 } };
+const auto combined = tetramesh::combine_bodies( bodies );
+if ( !combined || !combined->remaining.is_valid() ) return 1;
+options.plc = true;
+options.region_seeds = combined->region_seeds;
+const auto result = tetramesh::generate( combined->surface.view(), options );
+```
+
+See [examples/regions.cpp](../../examples/regions.cpp) and [examples/combine.cpp](../../examples/combine.cpp) for complete examples.
 
 ## 6. Changing a generated mesh
 

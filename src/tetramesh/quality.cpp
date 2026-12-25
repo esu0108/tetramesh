@@ -60,30 +60,34 @@ namespace tetramesh
         {
             std::array<vec, 4> p;
             vec ab, ac, ad;
+            vec ac_x_ad;
             double volume;
             double shortest_edge;
             double longest_edge;
         };
         basics basics_of( const vec& a, const vec& b, const vec& c, const vec& d )
         {
-            basics s{ { a, b, c, d }, sub( b, a ), sub( c, a ), sub( d, a ), 0, 0, 0 };
-            s.volume = dot( s.ab, cross( s.ac, s.ad ) ) / 6.0;
-            s.shortest_edge = std::numeric_limits<double>::infinity();
-            s.longest_edge = 0;
+            basics s{ { a, b, c, d }, sub( b, a ), sub( c, a ), sub( d, a ), {}, 0, 0, 0 };
+            s.ac_x_ad = cross( s.ac, s.ad );
+            s.volume = dot( s.ab, s.ac_x_ad ) / 6.0;
+            double shortest2 = std::numeric_limits<double>::infinity(), longest2 = 0;
             for ( std::size_t i = 0; i < 4; ++i )
                 for ( std::size_t j = i + 1; j < 4; ++j )
                 {
-                    const double l = length( sub( s.p[ j ], s.p[ i ] ) );
-                    s.shortest_edge = std::min( s.shortest_edge, l );
-                    s.longest_edge = std::max( s.longest_edge, l );
+                    const vec e = sub( s.p[ j ], s.p[ i ] );
+                    const double l2 = dot( e, e );
+                    shortest2 = std::min( shortest2, l2 );
+                    longest2 = std::max( longest2, l2 );
                 }
+            s.shortest_edge = std::sqrt( shortest2 );
+            s.longest_edge = std::sqrt( longest2 );
             return s;
         }
         // | |b|^2 ( c x d ) + |c|^2 ( d x b ) + |d|^2 ( b x c ) | / | 2 b . ( c x d ) |,
         // relative to a.
         double circumradius_of( const basics& s )
         {
-            const vec cd = cross( s.ac, s.ad ), db = cross( s.ad, s.ab ), bc = cross( s.ab, s.ac );
+            const vec &cd = s.ac_x_ad, db = cross( s.ad, s.ab ), bc = cross( s.ab, s.ac );
             const double den = 2.0 * dot( s.ab, cd );
             const double lb = dot( s.ab, s.ab ), lc = dot( s.ac, s.ac ), ld = dot( s.ad, s.ad );
             const vec center{ ( lb * cd[ 0 ] + lc * db[ 0 ] + ld * bc[ 0 ] ) / den,

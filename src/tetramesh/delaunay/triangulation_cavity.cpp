@@ -30,10 +30,11 @@ namespace tetramesh::delaunay
     {
     public:
         cavity_search( const triangulation& tr, index_t p, face_predicate is_constraint, face_predicate can_cross,
-                       edge_predicate is_constraint_edge, tet_predicate may_visit )
+                       edge_predicate is_constraint_edge, const search_region* region )
             : m_tr( tr ), m_store( tr.m_store ), m_p( p ), m_is_constraint( is_constraint ), m_can_cross( can_cross ),
-              m_is_constraint_edge( is_constraint_edge ), m_may_visit( may_visit ), m_must( scratch().must ),
-              m_in( scratch().in ), m_on_boundary( scratch().vertices )
+              m_is_constraint_edge( is_constraint_edge ), m_region( region ),
+              m_nearest_first( region != nullptr && !can_cross ), m_must( scratch().must ), m_in( scratch().in ),
+              m_on_boundary( scratch().vertices )
         {
         }
 
@@ -57,6 +58,8 @@ namespace tetramesh::delaunay
         bool walk( index_t start );
         bool collect_containing();
         bool grow();
+        void expand_later( index_t t );
+        index_t next_to_expand();
         neighbor_state classify( index_t x, std::size_t i, index_t nb );
         bool retry_waiting( bool& progress );
         bool shrink();
@@ -74,7 +77,7 @@ namespace tetramesh::delaunay
         {
             return geometry::orient3d( m_store, f[ 0 ], f[ 1 ], f[ 2 ], m_p );
         }
-        [[nodiscard]] bool visitable( index_t t ) const { return !m_may_visit || m_may_visit( t ); }
+        [[nodiscard]] bool visitable( index_t t ) const { return m_region == nullptr || m_region->contains( t ); }
         [[nodiscard]] bool contains_point( index_t t ) const
         {
             if ( m_tr.is_ghost( t ) ) return false;
@@ -142,7 +145,10 @@ namespace tetramesh::delaunay
         face_predicate m_is_constraint;
         face_predicate m_can_cross;
         edge_predicate m_is_constraint_edge;
-        tet_predicate m_may_visit;
+        const search_region* m_region;
+        // Whether grow() starts where it is most likely to leave the region. Not if there are faces
+        // to cross: the order decides which of them are removed, and must not depend on the region.
+        bool m_nearest_first;
 
         cavity m_out;
         std::optional<error> m_error;
@@ -151,6 +157,13 @@ namespace tetramesh::delaunay
         mark_set& m_on_boundary;
         index_t m_containing = invalid_index; ///< where the walk ended
         std::vector<index_t> m_stack;
+        // Tetrahedra of the cavity whose neighbors are still to be checked.
+        struct open_tetrahedron
+        {
+            index_t t;
+            double distance; ///< to the bounds of the region, if m_nearest_first
+        };
+        std::vector<open_tetrahedron> m_open;
         std::vector<member> m_members;
         std::vector<std::uint64_t> m_boundary_edges;
         std::vector<tet_face> m_waiting;
@@ -161,11 +174,11 @@ namespace tetramesh::delaunay
     result<triangulation::cavity> triangulation::find_cavity( index_t p, index_t start, face_predicate is_constraint,
                                                               face_predicate can_cross,
                                                               edge_predicate is_constraint_edge,
-                                                              tet_predicate may_visit ) const
+                                                              const search_region* region ) const
     {
         if ( p >= m_store.size() || start >= m_tets.size() || !alive( start ) || is_ghost( start ) )
             return error{ error_code::invalid_input, "find_cavity: bad point or start tetrahedron" };
-        return cavity_search( *this, p, is_constraint, can_cross, is_constraint_edge, may_visit ).run( start );
+        return cavity_search( *this, p, is_constraint, can_cross, is_constraint_edge, region ).run( start );
     }
 
     // 1. Walks to a tetrahedron containing p.
@@ -243,14 +256,13 @@ namespace tetramesh::delaunay
         }
         m_stack.assign( m_must.items.begin(), m_must.items.end() );
         std::sort( m_stack.begin(), m_stack.end() ); // The order in the set depends on the library.
+        for ( const index_t t : m_stack ) expand_later( t );
         for ( bool progress = true; progress; )
         {
             progress = false;
-            while ( !m_stack.empty() )
+            while ( !m_open.empty() )
             {
-                const index_t x = m_stack.back();
-                m_stack.pop_back();
-                if ( m_tr.is_ghost( x ) ) continue;
+                const index_t x = next_to_expand();
                 for ( std::size_t i = 0; i < 4; ++i )
                 {
                     const index_t nb = neighbor( x, i );
@@ -266,7 +278,7 @@ namespace tetramesh::delaunay
                         break;
                     case neighbor_state::joins:
                         m_in.insert( nb );
-                        m_stack.push_back( nb );
+                        expand_later( nb );
                         break;
                     }
                 }
@@ -274,6 +286,30 @@ namespace tetramesh::delaunay
             if ( !retry_waiting( progress ) ) return false;
         }
         return true;
+    }
+
+    void triangulation::cavity_search::expand_later( index_t t )
+    {
+        if ( m_tr.is_ghost( t ) ) return;
+        double distance = geometry::bounding_box::inf;
+        if ( m_nearest_first )
+            for ( const index_t v : m_tr.m_tets[ t ].v )
+            {
+                const point3d& q = m_store.approx( v );
+                const auto& [ lo, hi ] = m_region->bounds;
+                for ( std::size_t k = 0; k < 3; ++k )
+                    distance = std::min( { distance, q[ k ] - lo[ k ], hi[ k ] - q[ k ] } );
+            }
+        m_open.push_back( { t, distance } );
+    }
+
+    index_t triangulation::cavity_search::next_to_expand()
+    {
+        if ( m_nearest_first )
+            std::swap( m_open.back(), *std::ranges::min_element( m_open, {}, &open_tetrahedron::distance ) );
+        const index_t t = m_open.back().t;
+        m_open.pop_back();
+        return t;
     }
 
     // What happens to nb, the neighbor of x across face i.
@@ -315,7 +351,7 @@ namespace tetramesh::delaunay
             }
             remove_subfacet( f );
             m_in.insert( nb );
-            m_stack.push_back( nb );
+            expand_later( nb );
             progress = true;
         }
         return true;
@@ -403,13 +439,24 @@ namespace tetramesh::delaunay
                 }
             return false;
         };
+        // Most tetrahedra have too few vertices that can be on constraints.
+        const auto vertices_on_constraints = [ & ]( const std::array<index_t, 4>& v )
+        {
+            return std::ranges::count_if( v,
+                                          [ & ]( index_t x )
+                                          {
+                                              return x != infinite_vertex && !m_store.is_interior( x );
+                                          } );
+        };
         for ( const member& m : m_members )
         {
             if ( m_must.count( m.t ) ) continue;
             const auto& v = m_tr.m_tets[ m.t ].v;
             const bool encloses_vertex = !m_on_boundary.count( v[ 0 ] ) || !m_on_boundary.count( v[ 1 ] ) ||
                                          !m_on_boundary.count( v[ 2 ] ) || !m_on_boundary.count( v[ 3 ] );
-            if ( encloses_vertex || encloses_face( m ) || ( m_is_constraint_edge && encloses_edge( m ) ) )
+            const auto n = vertices_on_constraints( v );
+            if ( encloses_vertex || ( n >= 3 && encloses_face( m ) ) ||
+                 ( n >= 2 && m_is_constraint_edge && encloses_edge( m ) ) )
                 drop.push_back( m.t );
         }
     }

@@ -9,6 +9,7 @@
 #include <cstddef>
 #include <limits>
 #include <optional>
+#include <utility>
 #include <vector>
 
 namespace tetramesh::optimize
@@ -46,8 +47,7 @@ namespace tetramesh::optimize
         return m_context.try_once(
             [ & ]
             {
-                return m_mesh.tr.store().kind( v ) == point_kind::interior ? smooth_interior( v )
-                                                                           : smooth_on_boundary( v );
+                return m_mesh.tr.store().is_interior( v ) ? smooth_interior( v ) : smooth_on_boundary( v );
             },
             [ & ]
             {
@@ -64,7 +64,7 @@ namespace tetramesh::optimize
             const std::array<vec, 4> corners = m_mesh.corners( tet );
             m_rated.push_back( { m_measure.quality( corners ), t, corners, support::place_of( tet, v ) } );
         }
-        std::ranges::stable_sort( m_rated, {}, &star_member::quality );
+        std::swap( m_rated.front(), *std::ranges::min_element( m_rated, {}, &star_member::quality ) );
         m_allowed.reset();
     }
 
@@ -75,14 +75,19 @@ namespace tetramesh::optimize
         {
             s.corners[ s.moving ] = p;
             worst = std::min( worst, m_measure.quality( s.corners, cutoff ) );
-            if ( worst <= cutoff ) return worst;
+            if ( worst <= cutoff )
+            {
+                std::swap( m_rated.front(), s );
+                return worst;
+            }
         }
         if ( !m_measure.has_limits() ) return worst;
-        if ( !m_allowed ) m_allowed = m_measure.allowed_for( m_star );
         limit_budget after;
         for ( const star_member& s : m_rated )
         {
             after.add( m_measure.excess( s.corners, m_mesh.region[ s.t ] ) );
+            if ( after.nothing_over() ) continue;
+            if ( !m_allowed ) m_allowed = m_measure.allowed_for( m_star );
             if ( !after.within( *m_allowed ) ) return -1;
         }
         return worst;

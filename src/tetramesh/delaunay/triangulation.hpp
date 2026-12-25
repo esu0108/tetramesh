@@ -4,6 +4,7 @@
 // vertex; degenerate cases are decided by Simulation of Simplicity (sos.hpp), so the
 // result is unique.
 
+#include "tetramesh/geometry/bounding_box.hpp"
 #include "tetramesh/geometry/point.hpp"
 #include "tetramesh/geometry/point_store.hpp"
 #include "tetramesh/support/function_ref.hpp"
@@ -186,7 +187,7 @@ namespace tetramesh::delaunay
         struct cavity
         {
             bool blocked = false;
-            /// A tetrahedron that `may_visit` rejects is needed. Nothing else is set.
+            /// A tetrahedron outside the search region is needed. Nothing else is set.
             bool foreign = false;
             std::array<index_t, 3> blocking_face{};
             std::vector<index_t> tets;
@@ -195,11 +196,18 @@ namespace tetramesh::delaunay
         using face_predicate = support::function_ref<bool( const std::array<index_t, 3>& )>;
         using edge_predicate = support::function_ref<bool( index_t, index_t )>;
         using tet_predicate = support::function_ref<bool( index_t )>;
-        /// p is in the store but not a vertex yet. `may_visit` limits the tetrahedra that
-        /// the search may enter; it must accept `start`.
+        /// The tetrahedra that a search may enter, and a box around their vertices: a search that
+        /// needs others ends sooner if it is known.
+        struct search_region
+        {
+            tet_predicate contains;
+            geometry::bounding_box bounds = geometry::bounding_box::unbounded();
+        };
+        /// p is in the store but not a vertex yet. region: nullptr for all tetrahedra; it must
+        /// contain `start`.
         [[nodiscard]] result<cavity> find_cavity( index_t p, index_t start, face_predicate is_constraint,
                                                   face_predicate can_cross = {}, edge_predicate is_constraint_edge = {},
-                                                  tet_predicate may_visit = {} ) const;
+                                                  const search_region* region = nullptr ) const;
         /// Connects p to the boundary of the cavity, checked exactly. Returns the new
         /// tetrahedra in the order of the boundary faces.
         [[nodiscard]] result<std::vector<index_t>> commit_cavity( index_t p, const cavity& c,

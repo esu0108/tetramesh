@@ -25,7 +25,9 @@ namespace tetramesh::editing
 
     const index_t* constraint_table::find_face( const triple& f ) const
     {
-        if ( is_interior( f[ 0 ] ) || is_interior( f[ 1 ] ) || is_interior( f[ 2 ] ) ) return nullptr;
+        // Saves most lookups.
+        const geometry::point_store& store = m_mesh.tr.store();
+        if ( store.is_interior( f[ 0 ] ) || store.is_interior( f[ 1 ] ) || store.is_interior( f[ 2 ] ) ) return nullptr;
         if ( m_changes != nullptr )
             if ( const auto it = m_changes->faces.find( f ); it != m_changes->faces.end() )
                 return it->second == invalid_index ? nullptr : &it->second;
@@ -36,7 +38,8 @@ namespace tetramesh::editing
     const input_segment* constraint_table::find_edge( std::uint64_t k ) const
     {
         const auto [ u, v ] = edge_vertices( k );
-        if ( is_interior( u ) || is_interior( v ) ) return nullptr;
+        const geometry::point_store& store = m_mesh.tr.store();
+        if ( store.is_interior( u ) || store.is_interior( v ) ) return nullptr;
         if ( m_changes != nullptr )
             if ( const auto it = m_changes->edges.find( k ); it != m_changes->edges.end() )
                 return it->second == constraint_changes::removed_segment ? nullptr : &it->second;

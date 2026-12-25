@@ -42,13 +42,6 @@ namespace tetramesh::editing
         void erase_edge( std::uint64_t k );
 
     private:
-        // Interior points are never on a constraint: saves most lookups.
-        [[nodiscard]] bool is_interior( index_t v ) const
-        {
-            const auto& s = m_mesh.tr.store();
-            return v < s.size() && s.kind( v ) == geometry::point_kind::interior;
-        }
-
         working_mesh& m_mesh;
         constraint_changes* m_changes;
     };

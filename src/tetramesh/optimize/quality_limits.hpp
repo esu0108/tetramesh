@@ -21,7 +21,7 @@ namespace tetramesh::optimize
         double size = 0;
     };
 
-    /// Per limit: the largest excess and the number of tetrahedra above it.
+    /// Per limit: the largest excess, at least 1, and the number of tetrahedra above it.
     struct limit_budget
     {
         double max_ratio = 1, max_size = 1;
@@ -34,6 +34,8 @@ namespace tetramesh::optimize
             over_ratio += e.ratio > 1 ? 1 : 0;
             over_size += e.size > 1 ? 1 : 0;
         }
+        /// Then it is within every budget.
+        [[nodiscard]] bool nothing_over() const { return over_ratio == 0 && over_size == 0; }
         [[nodiscard]] bool within( const limit_budget& b ) const
         {
             return max_ratio <= b.max_ratio && max_size <= b.max_size && over_ratio <= b.over_ratio &&

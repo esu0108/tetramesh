@@ -240,7 +240,7 @@ namespace tetramesh::optimize
         {
             const auto on_surface = [ & ]( index_t v )
             {
-                return m_mesh.tr.store().kind( v ) != geometry::point_kind::interior;
+                return !m_mesh.tr.store().is_interior( v );
             };
             std::vector<rated_tetrahedron> work = poor_tetrahedra();
             std::erase_if( work,

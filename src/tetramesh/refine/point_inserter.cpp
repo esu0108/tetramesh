@@ -78,7 +78,7 @@ namespace tetramesh::refine
     point_inserter::attempt point_inserter::insert( index_t p, index_t start, const checks& how, std::size_t& counter )
     {
         m_state.options.progress.check();
-        const bool interior = m_mesh.tr.store().kind( p ) == point_kind::interior;
+        const bool interior = m_mesh.tr.store().is_interior( p );
         insert_request r;
         r.point = p;
         r.start = start;

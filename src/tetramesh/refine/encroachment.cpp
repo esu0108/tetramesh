@@ -33,7 +33,7 @@ namespace tetramesh::refine
 
     bool encroachment::counts_for_edge( index_t w ) const
     {
-        return w >= m_state.options.given_points && m_mesh.tr.store().kind( w ) == geometry::point_kind::interior;
+        return w >= m_state.options.given_points && m_mesh.tr.store().is_interior( w );
     }
 
     bool encroachment::counts_for_face( index_t w, const triple& f ) const

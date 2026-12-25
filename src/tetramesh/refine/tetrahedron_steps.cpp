@@ -9,7 +9,6 @@
 
 namespace tetramesh::refine
 {
-    using geometry::point_kind;
     using support::sorted;
 
     void tetrahedron_steps::leave_to_protection_pass( const queued_tetrahedron& q )
@@ -105,8 +104,7 @@ namespace tetramesh::refine
             return m_constraints.split_subsegment( k );
         const vec midpoint = scale( add( m_state.mesh.position( a ), m_state.mesh.position( b ) ), 0.5 );
         const geometry::point_store& store = m_state.mesh.tr.store();
-        if ( store.kind( a ) == point_kind::interior || store.kind( b ) == point_kind::interior )
-            return insert_midpoint( q, midpoint );
+        if ( store.is_interior( a ) || store.is_interior( b ) ) return insert_midpoint( q, midpoint );
         if ( !m_region.owns( a ) || !m_region.owns( b ) )
         {
             m_region.defer( deferral::sequential );

@@ -62,7 +62,19 @@ namespace tetramesh::geometry
             return r;
         }
 
-        const interval& tidied( const interval& x ) noexcept
+        // A number that is not negative, and whose difference is the sum. A determinant of these is
+        // the sum of the absolute values of its terms.
+        struct magnitude
+        {
+            double value;
+
+            friend magnitude operator+( magnitude a, magnitude b ) noexcept { return { a.value + b.value }; }
+            friend magnitude operator-( magnitude a, magnitude b ) noexcept { return { a.value + b.value }; }
+            friend magnitude operator*( magnitude a, magnitude b ) noexcept { return { a.value * b.value }; }
+        };
+
+        template <typename T>
+        T tidied( const T& x )
         {
             return x;
         }
@@ -71,7 +83,9 @@ namespace tetramesh::geometry
         {
             return x.compressed();
         }
-        expansion square( const expansion& x )
+        // An interval has a better one.
+        template <typename T>
+        T square( const T& x )
         {
             return x * x;
         }
@@ -187,18 +201,43 @@ namespace tetramesh::geometry
         {
             constexpr double unit_roundoff = 0x1p-53;
 
-            struct fdiff
+            // The rounded differences between N points and the point w.
+            template <std::size_t N>
+            struct rounded_differences
             {
-                double v;
-                double e; // error bound
-            };
+                std::array<std::array<double, 3>, N> v;
+                std::array<double, N> point_error; // of both points, on every axis
 
-            fdiff rounded_difference( const point_store& s, index_t u, index_t w, std::size_t axis ) noexcept
-            {
-                const double d = s.approx( u )[ axis ] - s.approx( w )[ axis ];
-                return { d, ( s.approx_error( u ) + s.approx_error( w ) + 2.0 * unit_roundoff * std::fabs( d ) ) *
-                                ( 1.0 + 4.0 * unit_roundoff ) };
-            }
+                rounded_differences( const point_store& s, const std::array<index_t, N>& points, index_t w ) noexcept
+                {
+                    const point3d& pw = s.approx( w );
+                    const double error = s.approx_error( w );
+                    for ( std::size_t i = 0; i < N; ++i )
+                    {
+                        const point3d& pu = s.approx( points[ i ] );
+                        for ( std::size_t k = 0; k < 3; ++k ) v[ i ][ k ] = pu[ k ] - pw[ k ];
+                        point_error[ i ] = s.approx_error( points[ i ] ) + error;
+                    }
+                }
+
+                // Bounds the error of a difference, given that of the points and |xt|.
+                static double error( double of_points, double difference ) noexcept
+                {
+                    return ( of_points + 2.0 * unit_roundoff * difference ) * ( 1.0 + 4.0 * unit_roundoff );
+                }
+                // |xt| + grow * e
+                [[nodiscard]] std::array<std::array<magnitude, 3>, N> magnitudes( double grow ) const noexcept
+                {
+                    std::array<std::array<magnitude, 3>, N> m{};
+                    for ( std::size_t i = 0; i < N; ++i )
+                        for ( std::size_t k = 0; k < 3; ++k )
+                        {
+                            const double x = std::fabs( v[ i ][ k ] );
+                            m[ i ][ k ] = { x + grow * error( point_error[ i ], x ) };
+                        }
+                    return m;
+                }
+            };
 
             int certify_rounded( double det, double p_hi, double p_lo, double theta ) noexcept
             {
@@ -213,29 +252,20 @@ namespace tetramesh::geometry
                 return 0;
             }
 
-            // The largest |xt| and e of all differences.
-            struct largest_difference
+            // The same with a simpler and larger bound. Let v be the largest |xt|, and e at least as
+            // large as every error. P is a sum of n products of K differences, so
+            // P(|xt| + e) - P(|xt|) <= n K e (v + e)^(K-1) and P(|xt|) <= n (v + e)^K.
+            template <int K, std::size_t N>
+            int certify_quickly( double det, const rounded_differences<N>& x, double n, double theta ) noexcept
             {
                 double v = 0;
-                double e = 0;
-
-                void include( const fdiff& x ) noexcept
-                {
-                    v = std::max( v, std::fabs( x.v ) );
-                    e = std::max( e, x.e );
-                }
-            };
-
-            // The same with a simpler bound. P is a sum of n products of k differences, so with
-            // the largest values v and e in place of all, P(|xt| + e) - P(|xt|) <=
-            // n k e (v + e)^(k-1) and P(|xt|) <= n (v + e)^k.
-            template <int K>
-            int certify_quickly( double det, const largest_difference& x, double n, double theta ) noexcept
-            {
-                const double w = x.v + x.e;
-                double power = n; // n w^(k-1)
+                for ( const auto& row : x.v )
+                    for ( const double d : row ) v = std::max( v, std::fabs( d ) );
+                const double e = x.error( *std::max_element( x.point_error.begin(), x.point_error.end() ), v );
+                const double w = v + e;
+                double power = n; // n w^(K-1)
                 for ( int i = 1; i < K; ++i ) power *= w;
-                const double bound = power * ( K * x.e + theta * w ) * ( 1.0 + 32.0 * unit_roundoff );
+                const double bound = power * ( K * e + theta * w ) * ( 1.0 + 32.0 * unit_roundoff );
                 if ( !std::isfinite( det ) || !std::isfinite( bound ) || power * w < 0x1p-900 ) return 0;
                 if ( det > bound ) return 1;
                 if ( -det > bound ) return -1;
@@ -245,76 +275,30 @@ namespace tetramesh::geometry
 
         int orient3d_rounded( const point_store& s, index_t a, index_t b, index_t c, index_t d ) noexcept
         {
-            fdiff x[ 3 ][ 3 ];
-            std::array<std::array<double, 3>, 3> rows{};
-            largest_difference largest;
-            const index_t p[ 3 ] = { a, b, c };
-            for ( std::size_t i = 0; i < 3; ++i )
-                for ( std::size_t k = 0; k < 3; ++k )
-                {
-                    x[ i ][ k ] = rounded_difference( s, p[ i ], d, k );
-                    rows[ i ][ k ] = x[ i ][ k ].v;
-                    largest.include( x[ i ][ k ] );
-                }
-            const double det = orient3d_determinant( rows[ 0 ], rows[ 1 ], rows[ 2 ] );
+            const rounded_differences<3> x( s, { a, b, c }, d );
+            const double det = orient3d_determinant( x.v[ 0 ], x.v[ 1 ], x.v[ 2 ] );
             constexpr double theta = 8.0 * unit_roundoff;
-            if ( const int quick = certify_quickly<3>( det, largest, 6, theta ); quick != 0 ) return -quick;
-            auto perm = [ & ]( double grow )
+            if ( const int quick = certify_quickly<3>( det, x, 6, theta ); quick != 0 ) return -quick;
+            const auto p = [ & ]( double grow )
             {
-                auto m = [ & ]( std::size_t i, std::size_t k )
-                {
-                    return std::fabs( x[ i ][ k ].v ) + grow * x[ i ][ k ].e;
-                };
-                return m( 0, 2 ) * ( m( 1, 0 ) * m( 2, 1 ) + m( 2, 0 ) * m( 1, 1 ) ) +
-                       m( 1, 2 ) * ( m( 2, 0 ) * m( 0, 1 ) + m( 0, 0 ) * m( 2, 1 ) ) +
-                       m( 2, 2 ) * ( m( 0, 0 ) * m( 1, 1 ) + m( 1, 0 ) * m( 0, 1 ) );
+                const auto m = x.magnitudes( grow );
+                return orient3d_determinant( m[ 0 ], m[ 1 ], m[ 2 ] ).value;
             };
-            return -certify_rounded( det, perm( 1.0 ), perm( 0.0 ), theta );
+            return -certify_rounded( det, p( 1.0 ), p( 0.0 ), theta );
         }
 
         int insphere_rounded( const point_store& s, index_t a, index_t b, index_t c, index_t d, index_t e ) noexcept
         {
-            fdiff x[ 4 ][ 3 ];
-            largest_difference largest;
-            const index_t p[ 4 ] = { a, b, c, d };
-            for ( std::size_t i = 0; i < 4; ++i )
-                for ( std::size_t k = 0; k < 3; ++k )
-                {
-                    x[ i ][ k ] = rounded_difference( s, p[ i ], e, k );
-                    largest.include( x[ i ][ k ] );
-                }
-            // D, or P if `absolute`.
-            auto eval = [ & ]( bool absolute, double grow )
-            {
-                auto m = [ & ]( std::size_t i, std::size_t k )
-                {
-                    return absolute ? std::fabs( x[ i ][ k ].v ) + grow * x[ i ][ k ].e : x[ i ][ k ].v;
-                };
-                const double sg = absolute ? 1.0 : -1.0;
-                const double aex = m( 0, 0 ), aey = m( 0, 1 ), aez = m( 0, 2 );
-                const double bex = m( 1, 0 ), bey = m( 1, 1 ), bez = m( 1, 2 );
-                const double cex = m( 2, 0 ), cey = m( 2, 1 ), cez = m( 2, 2 );
-                const double dex = m( 3, 0 ), dey = m( 3, 1 ), dez = m( 3, 2 );
-                const double ab = aex * bey + sg * ( bex * aey );
-                const double bc = bex * cey + sg * ( cex * bey );
-                const double cd = cex * dey + sg * ( dex * cey );
-                const double da = dex * aey + sg * ( aex * dey );
-                const double ac = aex * cey + sg * ( cex * aey );
-                const double bd = bex * dey + sg * ( dex * bey );
-                const double abc = aez * bc + sg * ( bez * ac ) + cez * ab;
-                const double bcd = bez * cd + sg * ( cez * bd ) + dez * bc;
-                const double cda = cez * da + dez * ac + aez * cd;
-                const double dab = dez * ab + aez * bd + bez * da;
-                const double alift = aex * aex + aey * aey + aez * aez;
-                const double blift = bex * bex + bey * bey + bez * bez;
-                const double clift = cex * cex + cey * cey + cez * cez;
-                const double dlift = dex * dex + dey * dey + dez * dez;
-                return ( dlift * abc + sg * ( clift * dab ) ) + ( blift * cda + sg * ( alift * bcd ) );
-            };
-            const double det = eval( false, 0.0 );
+            const rounded_differences<4> x( s, { a, b, c, d }, e );
+            const double det = insphere_determinant( x.v[ 0 ], x.v[ 1 ], x.v[ 2 ], x.v[ 3 ] );
             constexpr double theta = 16.0 * unit_roundoff;
-            if ( const int quick = certify_quickly<5>( det, largest, 72, theta ); quick != 0 ) return -quick;
-            return -certify_rounded( det, eval( true, 1.0 ), eval( true, 0.0 ), theta );
+            if ( const int quick = certify_quickly<5>( det, x, 72, theta ); quick != 0 ) return -quick;
+            const auto p = [ & ]( double grow )
+            {
+                const auto m = x.magnitudes( grow );
+                return insphere_determinant( m[ 0 ], m[ 1 ], m[ 2 ], m[ 3 ] ).value;
+            };
+            return -certify_rounded( det, p( 1.0 ), p( 0.0 ), theta );
         }
 
         int orient3d_interval( const point_store& s, index_t a, index_t b, index_t c, index_t d ) noexcept

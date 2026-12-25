@@ -12,7 +12,7 @@ Version numbers have the form `major.minor.patch`. While the version is 0.x, a n
 
 **Changes**
 
-- **Faster**: refining large meshes no longer examines the same candidates again and again. The structure checks during the generation do less, and more steps run in parallel, such as the validation of the input. For some shapes, the mesh differs slightly from that of 0.7.0.
+- **Faster**: refining large meshes no longer examines the same candidates again and again. The structure checks during the generation do less, and more steps run in parallel, such as the validation of the input. The refinement and the optimization also skip computations that do not affect the result. For some shapes, the mesh differs slightly from that of 0.7.0.
 - At points added inside the volume, `mesh_diagnostics::feature_size` is now an upper bound instead of the exact value.
 
 **Fixes**

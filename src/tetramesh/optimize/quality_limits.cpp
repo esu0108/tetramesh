@@ -117,6 +117,6 @@ namespace tetramesh::optimize
         limit_budget after;
         for ( const tetrahedron_vertices& v : tets )
             after.add( excess( m_mesh.corners( v ), m_mesh.region[ old.front() ] ) );
-        return after.within( allowed_for( old ) );
+        return after.nothing_over() || after.within( allowed_for( old ) );
     }
 } // namespace tetramesh::optimize

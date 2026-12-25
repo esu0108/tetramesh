@@ -75,5 +75,24 @@ namespace tetramesh::rounds
             EXPECT_EQ( std::set<region_id>( regions.begin(), regions.end() ).size(), 3u );
             EXPECT_EQ( spatial_regions( {}, 4, 0, 1 ).region_of( { 0, 0, 0 } ), 0u );
         }
+
+        TEST( SpatialRegions, BoundsContainTheRegionOnly )
+        {
+            const auto points = random_points( 2000 );
+            for ( const std::size_t count : { 1u, 2u, 5u, 32u } )
+            {
+                const spatial_regions s( points, count, 1, 1 );
+                for ( region_id r = 0; r < count; ++r )
+                {
+                    const geometry::bounding_box box = s.bounds( r );
+                    for ( const auto& p : points )
+                    {
+                        // Those on an upper border belong to the next region.
+                        const bool below = p[ 0 ] < box.hi[ 0 ] && p[ 1 ] < box.hi[ 1 ] && p[ 2 ] < box.hi[ 2 ];
+                        EXPECT_EQ( s.region_of( p ) == r, box.contains( p ) && below );
+                    }
+                }
+            }
+        }
     } // namespace
 } // namespace tetramesh::rounds

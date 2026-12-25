@@ -101,24 +101,27 @@ namespace tetramesh::refine
         {
             return m_constraints.is_constraint( f );
         };
-        const auto can_cross = [ this, &r ]( const triple& f )
+        const auto is_crossable = [ this, &r ]( const triple& f )
         {
             const index_t* facet = m_constraints.find_face( sorted( f ) );
             const auto& crossable = r.crossable_facets;
             return facet != nullptr && std::find( crossable.begin(), crossable.end(), *facet ) != crossable.end();
         };
+        delaunay::triangulation::face_predicate can_cross;
+        if ( !r.crossable_facets.empty() ) can_cross = is_crossable;
         const auto is_constraint_edge = [ this, &r ]( index_t a, index_t b )
         {
             const std::uint64_t k = edge_key( a, b );
             return k != r.splitting_edge && m_constraints.has_edge( k );
         };
-        const auto may_visit = [ this ]( index_t t )
+        if ( m_round == nullptr )
+            return m_mesh.tr.find_cavity( r.point, r.start, is_constraint, can_cross, is_constraint_edge );
+        const auto is_own = [ this ]( index_t t )
         {
             return owns( t );
         };
-        if ( m_round == nullptr )
-            return m_mesh.tr.find_cavity( r.point, r.start, is_constraint, can_cross, is_constraint_edge );
-        return m_mesh.tr.find_cavity( r.point, r.start, is_constraint, can_cross, is_constraint_edge, may_visit );
+        const delaunay::triangulation::search_region region{ is_own, m_round->region.bounds };
+        return m_mesh.tr.find_cavity( r.point, r.start, is_constraint, can_cross, is_constraint_edge, &region );
     }
 
     void constrained_editor::find_encroached( const insert_request& r, const cavity& c )
@@ -171,7 +174,7 @@ namespace tetramesh::refine
         if ( m_feature_size == nullptr ) return !( nearest < r.floor.at( infinity ) );
         // If p keeps the distance for the upper bound, it also does for the exact size. Only
         // points on constraints need the exact size later.
-        const bool is_interior = m_mesh.tr.store().kind( r.point ) == geometry::point_kind::interior;
+        const bool is_interior = m_mesh.tr.store().is_interior( r.point );
         if ( !is_interior || nearest < r.floor.at( size ) )
         {
             size = std::min( size, m_feature_field->at( p, size, directions_into( p, c ) ) );

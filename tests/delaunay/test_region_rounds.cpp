@@ -71,7 +71,8 @@ namespace tetramesh::delaunay
             {
                 return false;
             };
-            const auto cavity = tr.find_cavity( p, near, no_constraint, {}, {}, owned );
+            const triangulation::search_region own{ owned };
+            const auto cavity = tr.find_cavity( p, near, no_constraint, {}, {}, owned ? &own : nullptr );
             EXPECT_TRUE( cavity ) << cavity.error().message;
             if ( !cavity || cavity->foreign ) return false;
             const auto created = tr.commit_cavity( p, *cavity, region );
@@ -143,6 +144,48 @@ namespace tetramesh::delaunay
                 if ( tr.is_ghost( near ) ) near = 0;
             }
             return in_rounds;
+        }
+
+        TEST( RegionRounds, BoundsDoNotChangeTheCavity )
+        {
+            const auto no_constraint = []( const std::array<index_t, 3>& )
+            {
+                return false;
+            };
+            auto built = triangulation::build( random_points( 2000, 1, 3 ) );
+            ASSERT_TRUE( built );
+            triangulation& tr = *built;
+            // The region x < 0.
+            const auto owned = [ & ]( index_t t )
+            {
+                return std::ranges::all_of( tr.tet( t ).v,
+                                            [ & ]( index_t v )
+                                            {
+                                                return v == infinite_vertex || tr.store().approx( v )[ 0 ] < 0;
+                                            } );
+            };
+            geometry::bounding_box bounds;
+            bounds.include( point3d{ -1, -1, -1 } );
+            bounds.include( point3d{ 0, 1, 1 } );
+            const triangulation::search_region unbounded{ owned }, bounded{ owned, bounds };
+            std::size_t inside = 0, foreign = 0;
+            for ( index_t t = 0; t < tr.slot_count(); t += 3 )
+            {
+                if ( !tr.alive( t ) || tr.is_ghost( t ) || !owned( t ) ) continue;
+                point3d center{ 0, 0, 0 };
+                for ( const index_t v : tr.tet( t ).v )
+                    for ( std::size_t k = 0; k < 3; ++k ) center[ k ] += tr.store().approx( v )[ k ] / 4;
+                const index_t p = point_editor( tr ).add_interior( center );
+                const auto without = tr.find_cavity( p, t, no_constraint, {}, {}, &unbounded );
+                const auto with = tr.find_cavity( p, t, no_constraint, {}, {}, &bounded );
+                point_editor( tr ).remove_last();
+                ASSERT_TRUE( without && with );
+                EXPECT_EQ( without->foreign, with->foreign );
+                EXPECT_EQ( without->tets, with->tets );
+                ++( with->foreign ? foreign : inside );
+            }
+            EXPECT_GT( inside, 100u );
+            EXPECT_GT( foreign, 100u );
         }
 
         TEST( RegionRounds, EqualsTheSequentialTriangulation )

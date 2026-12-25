@@ -152,6 +152,16 @@ namespace tetramesh::optimize
         double triangle_quality( std::size_t i, std::size_t j, std::size_t k, sign side, double cutoff )
         {
             const index_t x = m_ring[ i ], y = m_ring[ j ], z = m_ring[ k ];
+            const bool positive = side == sign::positive;
+            const tetrahedron_vertices with_a =
+                positive ? tetrahedron_vertices{ x, y, z, m_a } : tetrahedron_vertices{ y, x, z, m_a };
+            const tetrahedron_vertices with_b =
+                positive ? tetrahedron_vertices{ y, x, z, m_b } : tetrahedron_vertices{ x, y, z, m_b };
+            const double quality_a = m_measure.quality( with_a, cutoff );
+            if ( quality_a <= cutoff ) return quality_a;
+            const double quality_b = m_measure.quality( with_b, cutoff );
+            if ( quality_b <= cutoff ) return quality_b;
+            // The sides in exact arithmetic, only now because that takes longer.
             sides& s = m_sides[ i ][ j ][ k ];
             if ( !s.known )
             {
@@ -160,15 +170,8 @@ namespace tetramesh::optimize
                 s.a = geometry::orient3d( store, x, y, z, m_a );
                 if ( s.a != sign::zero ) s.b = geometry::orient3d( store, x, y, z, m_b );
             }
-            const bool positive = side == sign::positive;
             if ( s.a != side || s.b != ( positive ? sign::negative : sign::positive ) ) return -1.0;
-            const tetrahedron_vertices with_a =
-                positive ? tetrahedron_vertices{ x, y, z, m_a } : tetrahedron_vertices{ y, x, z, m_a };
-            const tetrahedron_vertices with_b =
-                positive ? tetrahedron_vertices{ y, x, z, m_b } : tetrahedron_vertices{ x, y, z, m_b };
-            const double quality_a = m_measure.quality( with_a, cutoff );
-            if ( quality_a <= cutoff ) return quality_a;
-            return std::min( quality_a, m_measure.quality( with_b, cutoff ) );
+            return std::min( quality_a, quality_b );
         }
 
         const working_mesh& m_mesh;

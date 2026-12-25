@@ -41,12 +41,28 @@ namespace tetramesh::rounds
             return m_tree[ n ].region;
         }
 
+        /// The box of a region; infinite where it has no neighbor.
+        [[nodiscard]] geometry::bounding_box bounds( region_id region ) const
+        {
+            geometry::bounding_box box = geometry::bounding_box::unbounded();
+            // The regions of the second child follow those of the first one.
+            for ( std::uint32_t n = 0; m_tree[ n ].region == no_region; )
+            {
+                const node& at = m_tree[ n ];
+                const bool second = region >= at.second_first;
+                ( second ? box.lo : box.hi )[ at.axis ] = at.value;
+                n = at.child[ second ? 1 : 0 ];
+            }
+            return box;
+        }
+
     private:
         struct node
         {
             std::size_t axis = 0;
             double value = 0;
             std::array<std::uint32_t, 2> child{};
+            std::size_t second_first = 0; ///< the first region of the second child
             region_id region = no_region; ///< of a leaf
         };
 
@@ -94,6 +110,7 @@ namespace tetramesh::rounds
                                   return coord( u ) < coord( v ) || ( coord( u ) == coord( v ) && u < v );
                               } );
             n.value = coord( ids[ m ] );
+            n.second_first = p.first + p.count / 2;
             return true;
         }
 

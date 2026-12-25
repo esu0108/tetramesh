@@ -16,6 +16,9 @@ namespace tetramesh::geometry
         point3d lo{ inf, inf, inf };
         point3d hi{ -inf, -inf, -inf };
 
+        /// Contains every point.
+        [[nodiscard]] static bounding_box unbounded() noexcept { return { { -inf, -inf, -inf }, { inf, inf, inf } }; }
+
         void include( const point3d& p ) noexcept
         {
             for ( std::size_t k = 0; k < 3; ++k )

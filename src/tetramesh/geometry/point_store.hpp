@@ -48,7 +48,7 @@ namespace tetramesh::geometry
     enum class point_kind : std::uint8_t
     {
         input,    ///< given to the constructor
-        interior, ///< added, with exact coordinates
+        interior, ///< added inside the volume, so on no constraint; with exact coordinates
         segment,
         facet,
         unused, ///< reserved for a parallel round and not used
@@ -89,6 +89,11 @@ namespace tetramesh::geometry
         [[nodiscard]] const common_planes& planes() const noexcept { return *m_planes; }
         [[nodiscard]] const std::shared_ptr<const common_planes>& shared_planes() const noexcept { return m_planes; }
         [[nodiscard]] point_kind kind( index_t v ) const noexcept { return m_kind[ v ]; }
+        /// False for ids that are none of the store.
+        [[nodiscard]] bool is_interior( index_t v ) const noexcept
+        {
+            return v < size() && m_kind[ v ] == point_kind::interior;
+        }
         /// Input or interior.
         [[nodiscard]] bool is_explicit( index_t v ) const noexcept
         {

@@ -43,7 +43,7 @@ namespace tetramesh::optimize
         // The centroid of the neighbors, and the apex that makes the worst tetrahedron
         // regular.
         std::vector<vec> smoothing_targets( index_t v ) const;
-        // Fills m_rated, the worst first, so that star_quality() can stop early.
+        // Fills m_rated, with the worst at the front.
         void rate_star( index_t v );
         // Worst quality with v at p; -1 if the limits do not allow it. Exact only above
         // the cutoff.
@@ -58,7 +58,9 @@ namespace tetramesh::optimize
         // The tetrahedra around the vertex being smoothed: in the mesh, and outside it. The
         // latter must stay valid too.
         std::vector<index_t> m_star, m_unmeshed;
-        std::vector<star_member> m_rated;      ///< m_star with its qualities
+        /// m_star with its qualities. star_quality() moves the one that ended it to the front:
+        /// that one often rules out the next position too.
+        std::vector<star_member> m_rated;
         std::optional<limit_budget> m_allowed; ///< for m_star, once needed
         std::vector<index_t> m_around;
     };

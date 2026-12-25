@@ -133,11 +133,19 @@ namespace tetramesh::refine
     std::vector<candidate> tetrahedron_refiner::take_waiting()
     {
         std::vector<candidate> candidates = m_waiting.take( m_state.options.threads );
-        std::erase_if( candidates,
-                       [ & ]( const candidate& c )
-                       {
-                           return !m_state.is_current( c.tetrahedron ) || m_steps.skipped( c.tetrahedron.v );
-                       } );
+        const auto parts = support::map_chunks<std::vector<candidate>>(
+            candidates.size(), 4096, m_state.options.threads,
+            [ & ]( std::size_t begin, std::size_t end )
+            {
+                std::vector<candidate> part;
+                for ( std::size_t j = begin; j < end; ++j )
+                    if ( const queued_tetrahedron& q = candidates[ j ].tetrahedron;
+                         m_state.is_current( q ) && !m_steps.skipped( q.v ) )
+                        part.push_back( candidates[ j ] );
+                return part;
+            } );
+        candidates.clear();
+        for ( const auto& part : parts ) candidates.insert( candidates.end(), part.begin(), part.end() );
         return candidates;
     }
 

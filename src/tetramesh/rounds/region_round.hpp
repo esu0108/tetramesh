@@ -4,6 +4,7 @@
 // borders are left alone. The borders differ from round to round.
 
 #include "tetramesh/delaunay/triangulation.hpp"
+#include "tetramesh/geometry/bounding_box.hpp"
 #include "tetramesh/geometry/point_store.hpp"
 #include "tetramesh/rounds/spatial_regions.hpp"
 #include "tetramesh/support/parallel.hpp"
@@ -52,6 +53,8 @@ namespace tetramesh::rounds
         std::vector<region_id>* vertex_region = nullptr;
         /// For the changes to the triangulation.
         delaunay::triangulation::region_context* context = nullptr;
+        /// All its points are inside.
+        geometry::bounding_box bounds;
 
         /// The infinite vertex belongs to every region.
         [[nodiscard]] bool owns( index_t v ) const
@@ -99,7 +102,8 @@ namespace tetramesh::rounds
         }
         [[nodiscard]] round_region region( std::size_t k )
         {
-            return { static_cast<region_id>( k ), &m_vertex_region, &m_context[ k ] };
+            return { static_cast<region_id>( k ), &m_vertex_region, &m_context[ k ],
+                     m_split.bounds( static_cast<region_id>( k ) ) };
         }
 
         // The arguments have a number for each region. points: of every kind.

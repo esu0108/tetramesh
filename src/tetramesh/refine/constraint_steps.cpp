@@ -90,16 +90,32 @@ namespace tetramesh::refine
             m_context.skipped.insert( k );
             return {};
         }
-        const auto [ outcome, p ] = m_inserter.insert_on_segment( k, segment, t, facets_at( k, segment ) );
-        if ( outcome != insert_outcome::inserted )
+        return insert_in_subsegment( k, segment, t );
+    }
+
+    result<void> constraint_steps::insert_in_subsegment( std::uint64_t k, const input_segment& segment, double t )
+    {
+        const splittable_constraints::split_in_progress in_progress( m_context.splittable, k );
+        const std::vector<index_t> facets = facets_at( k, segment );
+        point_inserter::attempt attempt = m_inserter.insert_on_segment( k, segment, t, facets );
+        while ( attempt.outcome == insert_outcome::encroaches )
         {
-            if ( outcome != insert_outcome::foreign ) m_context.skipped.insert( k );
+            const std::vector<std::uint64_t> first = m_inserter.encroached_edges(); // A copy: the splits change it.
+            if ( const auto split = split_subsegments( first, 0.0 ); !split ) return split.error();
+            if ( m_region.deferred() ) return {};
+            attempt = m_inserter.insert_on_segment( k, segment, t, facets );
+        }
+        if ( attempt.outcome != insert_outcome::inserted )
+        {
+            if ( attempt.outcome != insert_outcome::foreign ) m_context.skipped.insert( k );
             return {};
         }
+        const index_t p = attempt.id;
         if ( m_region.in_round() )
             m_region.get()->chain_points.push_back( { segment, t, p } );
         else
             m_state.chains.add( { segment, t, p } );
+        const auto [ u, v ] = edge_vertices( k );
         m_context.queue.push( edge_key( u, p ) );
         m_context.queue.push( edge_key( p, v ) );
         return {};

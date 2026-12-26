@@ -16,6 +16,19 @@ namespace tetramesh::test
         return false;
     };
 
+    /// Two tetrahedra with faces 012 and 013 in the plane z = 0. The point lies in face 013, and
+    /// in the circumcircle of the other if `obtuse`, which has an obtuse angle at vertex 2.
+    struct faces_in_a_plane
+    {
+        explicit faces_in_a_plane( bool obtuse )
+            : points{ { -1, 0, 0 }, { 1, 0, 0 }, { 0, obtuse ? -0.3 : -3.0, 0 }, { 0, 4, 0 }, { 0, 1, -2 } }
+        {
+        }
+        std::vector<std::array<double, 3>> points;
+        std::vector<std::array<index_t, 4>> tetrahedra{ { 0, 1, 2, 4 }, { 1, 0, 3, 4 } };
+        std::array<double, 3> point{ 0, 0.5, 0 };
+    };
+
     /// In the unit cube.
     inline std::vector<std::array<double, 3>> random_points( std::size_t n, unsigned seed )
     {

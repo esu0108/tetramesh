@@ -6,9 +6,8 @@
 #include "tetramesh/refine/point_inserter.hpp"
 #include "tetramesh/refine/refinement_state.hpp"
 #include "tetramesh/refine/refinement_region.hpp"
+#include "tetramesh/refine/splittable_constraints.hpp"
 #include "tetramesh/refine/work_queue.hpp"
-
-#include <cstdint>
 
 namespace tetramesh::refine
 {
@@ -24,26 +23,18 @@ namespace tetramesh::refine
         encroachment encroached;
         work_queue queue;
         given_up skipped;
+        splittable_constraints splittable;
         point_inserter inserter;
 
         /// region: nullptr for the main loop. main: that of the main loop, for a region.
         step_context( refinement_state& s, refinement_region* r, const step_context* main )
             : state( s ), region( r ), constraints( s.mesh, r != nullptr ? &r->changes : nullptr ),
               encroached( s, constraints ), queue( s.mesh, constraints, encroached ),
-              skipped( main != nullptr ? &main->skipped : nullptr ), inserter( s, constraints, queue, region )
+              skipped( main != nullptr ? &main->skipped : nullptr ), splittable( constraints, skipped ),
+              inserter( s, constraints, splittable, queue, region )
         {
         }
         step_context( const step_context& ) = delete;
         step_context& operator=( const step_context& ) = delete;
-
-        /// Still a constraint, and not given up.
-        [[nodiscard]] bool splittable( std::uint64_t edge ) const
-        {
-            return constraints.has_edge( edge ) && !skipped.contains( edge );
-        }
-        [[nodiscard]] bool splittable( const triple& face ) const
-        {
-            return constraints.has_face( face ) && !skipped.contains( face );
-        }
     };
 } // namespace tetramesh::refine

@@ -67,6 +67,7 @@ namespace tetramesh::delaunay
         void collect_members();
         void find_enclosed( std::vector<index_t>& drop );
         bool check_boundary_face( index_t x, std::size_t i, std::vector<index_t>& drop );
+        void find_edges_between();
         bool remove( std::vector<index_t>& drop );
         void collect_boundary();
 
@@ -386,6 +387,7 @@ namespace tetramesh::delaunay
             for ( std::size_t i = 0; i < 4; ++i )
                 if ( !joined[ i ] && !check_boundary_face( x, i, drop ) ) return false;
         if ( drop.empty() ) return true;
+        find_edges_between();
         // Removing tetrahedra encloses nothing new: those around a vertex or an edge are connected
         // by faces, so that it is on the boundary once some of them are gone.
         while ( !drop.empty() )
@@ -503,6 +505,30 @@ namespace tetramesh::delaunay
                          "find_cavity: the point coincides with a vertex or cannot be connected" );
         drop.push_back( x );
         return true;
+    }
+
+    void triangulation::cavity_search::find_edges_between()
+    {
+        if ( !m_is_constraint_edge ) return;
+        const auto add_edges_of = [ & ]( const triple& f )
+        {
+            const int axis = geometry::projection_axis( m_store, f[ 0 ], f[ 1 ], f[ 2 ] );
+            for ( std::size_t e = 0; e < 3; ++e )
+            {
+                const index_t a = f[ e ], b = f[ ( e + 1 ) % 3 ], c = f[ ( e + 2 ) % 3 ];
+                const sign s = geometry::orient2d_dropped( m_store, a, b, m_p, axis );
+                if ( s != sign::zero && s != geometry::orient2d_dropped( m_store, a, b, c, axis ) &&
+                     m_is_constraint_edge( a, b ) )
+                    m_out.edges_between.push_back( { a, b } );
+            }
+        };
+        for ( const auto& [ x, joined ] : m_members )
+            for ( std::size_t i = 0; i < 4; ++i )
+            {
+                if ( joined[ i ] ) continue;
+                const triple f = face( x, i );
+                if ( !is_infinite( f ) && m_is_constraint( f ) && side( f ) == sign::zero ) add_edges_of( f );
+            }
     }
 
     void triangulation::cavity_search::collect_boundary()

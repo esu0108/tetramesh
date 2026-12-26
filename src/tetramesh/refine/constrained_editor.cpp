@@ -54,11 +54,8 @@ namespace tetramesh::refine
             m_blocking = c->blocking_face;
             return refuse( insert_outcome::blocked );
         }
-        if ( r.check_encroachment )
-        {
-            find_encroached( r, *c );
-            if ( !m_hit_edges.empty() || !m_hit_faces.empty() ) return refuse( insert_outcome::encroaches );
-        }
+        find_encroached( r, *c );
+        if ( !m_hit_edges.empty() || !m_hit_faces.empty() ) return refuse( insert_outcome::encroaches );
         if ( !keeps_distance( r, *c ) )
         {
             ++m_below_floor;
@@ -128,6 +125,15 @@ namespace tetramesh::refine
     {
         m_hit_edges.clear();
         m_hit_faces.clear();
+        for ( const auto& [ a, b ] : c.edges_between )
+            if ( const std::uint64_t k = edge_key( a, b ); m_splittable( k ) ) m_hit_edges.push_back( k );
+        if ( r.check_encroachment ) find_encroached_in_cavity( r, c );
+        sort_unique( m_hit_edges );
+        sort_unique( m_hit_faces );
+    }
+
+    void constrained_editor::find_encroached_in_cavity( const insert_request& r, const cavity& c )
+    {
         const vec p = m_mesh.position( r.point );
         for ( index_t t : c.tets )
         {
@@ -152,8 +158,6 @@ namespace tetramesh::refine
                     m_hit_faces.push_back( f );
             }
         }
-        sort_unique( m_hit_edges );
-        sort_unique( m_hit_faces );
     }
 
     bool constrained_editor::keeps_distance( const insert_request& r, const cavity& c )

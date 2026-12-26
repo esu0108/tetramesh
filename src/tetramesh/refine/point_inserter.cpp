@@ -21,10 +21,11 @@ namespace tetramesh::refine
         return *this;
     }
 
-    point_inserter::point_inserter( refinement_state& state, constraint_table& constraints, work_queue& created,
+    point_inserter::point_inserter( refinement_state& state, constraint_table& constraints,
+                                    const splittable_constraints& splittable, work_queue& created,
                                     current_region region )
         : m_state( state ), m_mesh( state.mesh ), m_created( created ), m_region( region ),
-          m_editor( m_mesh, constraints, region.in_round() ? &region.get()->access : nullptr ),
+          m_editor( m_mesh, constraints, splittable, region.in_round() ? &region.get()->access : nullptr ),
           m_points( m_mesh.tr, region.get() )
     {
         if ( state.floor.has_local() ) m_editor.set_feature_size( &state.floor.feature_size(), &state.field );

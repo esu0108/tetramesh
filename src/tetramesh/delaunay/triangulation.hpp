@@ -192,6 +192,10 @@ namespace tetramesh::delaunay
             std::array<index_t, 3> blocking_face{};
             std::vector<index_t> tets;
             std::vector<cavity_face> boundary;
+            /// Constraint edges between p and a constraint face in the same plane whose
+            /// circumcircle contains p. If they are not split before p is inserted, the mesh is
+            /// not Delaunay there: the tetrahedron at the face stays.
+            std::vector<std::array<index_t, 2>> edges_between;
         };
         using face_predicate = support::function_ref<bool( const std::array<index_t, 3>& )>;
         using edge_predicate = support::function_ref<bool( index_t, index_t )>;

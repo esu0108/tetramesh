@@ -39,6 +39,8 @@ namespace tetramesh::refine
     private:
         [[nodiscard]] result<void> visit_subsegment( std::uint64_t k );
         [[nodiscard]] result<void> visit_subfacet( const triple& f );
+        // Splits the subsegments on which the point encroaches first.
+        result<void> insert_in_subsegment( std::uint64_t k, const input_segment& segment, double t );
         // The input facets that contain subsegment k and have the segment as a side.
         std::vector<index_t> facets_at( std::uint64_t k, const input_segment& segment );
         // Splits the sides of f that the point encroaches on. Returns whether there were any.

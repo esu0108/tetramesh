@@ -6,6 +6,7 @@
 #include "tetramesh/editing/constraint_table.hpp"
 #include "tetramesh/refine/feature_size.hpp"
 #include "tetramesh/refine/meshed_directions.hpp"
+#include "tetramesh/refine/splittable_constraints.hpp"
 #include "tetramesh/editing/working_mesh.hpp"
 #include "tetramesh/rounds/region_round.hpp"
 #include "tetramesh/support/function_ref.hpp"
@@ -41,6 +42,7 @@ namespace tetramesh::refine
     {
         index_t point = invalid_index; ///< in the store; removed again unless inserted
         index_t start = invalid_index; ///< where the search starts
+        /// Otherwise only the cavity's edges_between count as encroached on.
         bool check_encroachment = true;
         bool check_faces = true; ///< also subfacets, not only subsegments
         /// The facets the point lies in.
@@ -57,8 +59,9 @@ namespace tetramesh::refine
         using created_callback = support::function_ref<void( index_t )>;
 
         /// round: nullptr outside rounds.
-        constrained_editor( working_mesh& mesh, constraint_table& constraints, round_access* round )
-            : m_mesh( mesh ), m_constraints( constraints ), m_round( round )
+        constrained_editor( working_mesh& mesh, constraint_table& constraints, const splittable_constraints& splittable,
+                            round_access* round )
+            : m_mesh( mesh ), m_constraints( constraints ), m_splittable( splittable ), m_round( round )
         {
         }
 
@@ -102,8 +105,10 @@ namespace tetramesh::refine
         using cavity = delaunay::triangulation::cavity;
 
         result<cavity> find_cavity( const insert_request& r ) const;
-        // Fills m_hit_edges and m_hit_faces.
+        // Fills m_hit_edges and m_hit_faces: the edges to be split before the point can be
+        // inserted, and with check_encroachment, the constraints of the cavity it is close to.
         void find_encroached( const insert_request& r, const cavity& c );
+        void find_encroached_in_cavity( const insert_request& r, const cavity& c );
         // Every new edge joins p to the boundary of the cavity, so this bounds the
         // shortest one. Stores the feature size of p.
         bool keeps_distance( const insert_request& r, const cavity& c );
@@ -177,6 +182,7 @@ namespace tetramesh::refine
 
         working_mesh& m_mesh;
         constraint_table& m_constraints;
+        const splittable_constraints& m_splittable;
         round_access* m_round;
         std::vector<std::uint64_t> m_hit_edges;
         std::vector<triple> m_hit_faces;

@@ -8,6 +8,7 @@
 #include "tetramesh/geometry/common_planes.hpp"
 #include "tetramesh/geometry/point_store.hpp"
 #include "tetramesh/geometry/vec3.hpp"
+#include "tetramesh/support/mesh_keys.hpp"
 #include "tetramesh/support/stopwatch.hpp"
 
 #include <gtest/gtest.h>
@@ -97,6 +98,37 @@ namespace tetramesh::delaunay
             const auto c = tr.find_cavity( p, around.front(), no_constraint );
             ASSERT_TRUE( c );
             EXPECT_EQ( c->tets.size(), tets.size() );
+        }
+
+        TEST( Cavity, FindsTheEdgeBeforeAFaceWhoseCircumcircleContainsThePoint )
+        {
+            const auto is_constraint = []( const std::array<index_t, 3>& f )
+            {
+                return std::find( f.begin(), f.end(), index_t{ 4 } ) == f.end();
+            };
+            const auto contains_the_point = []( const std::array<index_t, 3>& f )
+            {
+                return support::sorted( f ) == std::array<index_t, 3>{ 0, 1, 3 };
+            };
+            const auto is_constraint_edge = []( index_t a, index_t b )
+            {
+                return a != 4 && b != 4;
+            };
+            for ( const bool obtuse : { true, false } )
+            {
+                const test::faces_in_a_plane shape( obtuse );
+                auto tr =
+                    triangulation::from_tetrahedra( geometry::point_store( shape.points ), shape.tetrahedra ).value();
+                const index_t p = point_editor( tr ).add_interior( shape.point );
+                std::vector<index_t> around;
+                tr.star( 3, around );
+                const auto c =
+                    tr.find_cavity( p, around.front(), is_constraint, contains_the_point, is_constraint_edge );
+                ASSERT_TRUE( c );
+                EXPECT_EQ( c->tets.size(), 2u ); // with the ghost beyond the face
+                ASSERT_EQ( c->edges_between.size(), obtuse ? 1u : 0u );
+                for ( const auto& [ a, b ] : c->edges_between ) EXPECT_EQ( std::minmax( a, b ), std::minmax( 0u, 1u ) );
+            }
         }
     } // namespace
 } // namespace tetramesh::delaunay

@@ -7,6 +7,7 @@
 #include "tetramesh/refine/point_source.hpp"
 #include "tetramesh/refine/refinement_state.hpp"
 #include "tetramesh/refine/refinement_region.hpp"
+#include "tetramesh/refine/splittable_constraints.hpp"
 #include "tetramesh/refine/work_queue.hpp"
 
 #include <cstddef>
@@ -45,19 +46,19 @@ namespace tetramesh::refine
         };
 
         /// created: gets the new tetrahedra and their constraints.
-        point_inserter( refinement_state& state, constraint_table& constraints, work_queue& created,
-                        current_region region );
+        point_inserter( refinement_state& state, constraint_table& constraints,
+                        const splittable_constraints& splittable, work_queue& created, current_region region );
 
         // If the region has no room for the point or does not own its cavity, these defer the
         // current step and return insert_outcome::foreign.
         /// start: the tetrahedron where the search for p begins.
         attempt insert_interior( const vec& p, index_t start, bool check_encroachment = true );
         /// Splits subsegment k at parameter t of its segment. facets: the input facets that
-        /// have the segment as a side. Encroachment is not checked.
+        /// have the segment as a side. Of encroachment, only cavity::edges_between is checked.
         attempt insert_on_segment( std::uint64_t k, const input_segment& segment, double t,
                                    std::span<const index_t> facets );
         /// The point lies in subfacet f of the facet, or next to it. Only encroachment on
-        /// subsegments is checked.
+        /// subsegments is checked, or cavity::edges_between alone.
         attempt insert_on_facet( const triple& f, index_t facet, const facet_position& at, bool check_encroachment );
 
         /// Flips faces around these tetrahedra until the mesh is Delaunay there.

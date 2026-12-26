@@ -3,6 +3,7 @@
 
 #include "tetramesh/geometry/point_store.hpp"
 #include "tetramesh/geometry/predicates.hpp"
+#include "tetramesh/support/flat_hash_map.hpp"
 #include "tetramesh/support/parallel.hpp"
 
 #include <algorithm>
@@ -75,17 +76,20 @@ namespace tetramesh::refine
 
     void constrained_editor::push_star( index_t p, const cavity& c, std::span<const index_t> created )
     {
+        // A face between two new tetrahedra is checked from the later one.
+        support::flat_hash_set<index_t, support::mix_hash> earlier;
+        earlier.reserve( created.size() );
         for ( std::size_t k = 0; k < created.size(); ++k )
         {
+            earlier.insert( created[ k ] );
             if ( m_mesh.tr.is_ghost( created[ k ] ) ) continue;
             const auto& tet = m_mesh.tr.tet( created[ k ] );
-            const auto before = created.first( k );
             std::uint32_t faces = 0;
             for ( std::size_t i = 0; i < 4; ++i )
             {
                 const bool check = tet.v[ i ] == p
                                        ? !c.boundary[ k ].settled
-                                       : std::find( before.begin(), before.end(), tet.neighbor( i ) ) != before.end();
+                                       : earlier.contains( tet.neighbor( i ) );
                 if ( check ) faces |= 1u << i;
             }
             if ( faces != 0 ) m_flip_stack.push_back( { created[ k ], tet.v, faces } );
@@ -181,14 +185,15 @@ namespace tetramesh::refine
         // On a constraint outside the output, where no tetrahedron would use the point.
         if ( nearest2 == infinity ) return false;
         const double nearest = std::sqrt( nearest2 );
-        if ( m_feature_size == nullptr ) return !( nearest < r.floor.at( infinity ) );
+        const edge_floor floor = r.floor();
+        if ( m_feature_size == nullptr ) return !( nearest < floor.at( infinity ) );
         // If p keeps the distance for the upper bound, it also does for the exact size. Only
         // points on constraints need the exact size later.
         const bool is_interior = m_mesh.tr.store().is_interior( r.point );
-        if ( !is_interior || nearest < r.floor.at( size ) )
+        if ( !is_interior || nearest < floor.at( size ) )
         {
             size = std::min( size, m_feature_field->at( p, size, directions_into( p, c ) ) );
-            if ( nearest < r.floor.at( size ) ) return false;
+            if ( nearest < floor.at( size ) ) return false;
         }
         if ( m_feature_size->size() <= r.point )
             m_feature_size->resize( std::size_t{ r.point } + 1, size ); // never in a round

@@ -19,21 +19,15 @@ namespace tetramesh::refine
 
     result<void> tetrahedron_steps::refine( index_t t )
     {
-        if ( m_state.too_large( t ) ) m_inserter.set_purpose( split_floor::to_meet( m_state.size_of( t ) ) );
+        m_inserter.set_refined( m_state.sized( t ) );
         auto r = insert_circumcenter( { t, m_state.mesh.tr.tet( t ).v } );
-        m_inserter.set_purpose( {} );
+        m_inserter.set_refined( std::nullopt );
         return r;
     }
 
     result<void> tetrahedron_steps::insert_circumcenter( const queued_tetrahedron& q )
     {
-        const vec center = m_state.circumcenter( q.v );
-        if ( m_state.left_to_protection_pass( q.id, center ) )
-        {
-            leave_to_protection_pass( q );
-            return {};
-        }
-        switch ( m_inserter.insert_interior( center, q.id ).outcome )
+        switch ( m_inserter.insert_interior( m_state.circumcenter( q.v ), q.id ).outcome )
         {
         case insert_outcome::inserted:
         case insert_outcome::foreign:

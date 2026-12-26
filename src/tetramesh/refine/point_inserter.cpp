@@ -87,7 +87,11 @@ namespace tetramesh::refine
         r.check_faces = how.faces;
         r.crossable_facets = how.facets;
         r.splitting_edge = how.subsegment;
-        r.floor = m_state.floor.at( m_mesh.position( p ), start, m_purpose );
+        const auto floor = [ & ]
+        {
+            return m_state.floor.at( m_mesh.position( p ), start, purpose() );
+        };
+        r.floor = floor;
         const insert_outcome outcome = m_editor.insert( r,
                                                         [ this ]( index_t t )
                                                         {

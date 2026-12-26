@@ -62,11 +62,18 @@ namespace tetramesh::refine
             EXPECT_EQ( restore_pairs( 10, true, 1 ), 20u );
         }
 
-        TEST( ConstrainedEditor, APointWaitsForTheEdgeBetweenUnlessItIsGivenUp )
+        // Inserts the point of test::faces_in_a_plane into one of two facets that meet at the
+        // edge ( 0, 1 ).
+        struct insertion_beside_an_edge
         {
-            const std::uint64_t between = edge_key( 0, 1 );
-            for ( const bool is_given_up : { false, true } )
+            insert_outcome outcome;
+            std::size_t edges_to_split;
+            std::size_t points;
+            int floor_calls = 0;
+
+            explicit insertion_beside_an_edge( bool is_given_up )
             {
+                const std::uint64_t between = edge_key( 0, 1 );
                 const test::faces_in_a_plane shape( true );
                 auto tr =
                     triangulation::from_tetrahedra( geometry::point_store( shape.points ), shape.tetrahedra ).value();
@@ -87,16 +94,38 @@ namespace tetramesh::refine
                 std::vector<index_t> around;
                 tr.star( 3, around );
                 const std::array<index_t, 1> facets{ 1 };
+                const auto no_floor = [ this ]
+                {
+                    ++floor_calls;
+                    return edge_floor();
+                };
                 insert_request r;
                 r.point = delaunay::point_editor( tr ).add_interior( shape.point );
                 r.start = around.front();
                 r.check_encroachment = false;
                 r.crossable_facets = facets;
-                const insert_outcome outcome = editor.insert( r, []( index_t ) {} );
-                EXPECT_EQ( outcome, is_given_up ? insert_outcome::inserted : insert_outcome::encroaches );
-                EXPECT_EQ( editor.hit_edges().size(), is_given_up ? 0u : 1u );
-                EXPECT_EQ( tr.store().size(), is_given_up ? 6u : 5u );
+                r.floor = no_floor;
+                outcome = editor.insert( r, []( index_t ) {} );
+                edges_to_split = editor.hit_edges().size();
+                points = tr.store().size();
             }
+        };
+
+        TEST( ConstrainedEditor, APointWaitsForTheEdgeBetweenUnlessItIsGivenUp )
+        {
+            const insertion_beside_an_edge waits( false ), goes_ahead( true );
+            EXPECT_EQ( waits.outcome, insert_outcome::encroaches );
+            EXPECT_EQ( waits.edges_to_split, 1u );
+            EXPECT_EQ( waits.points, 5u );
+            EXPECT_EQ( goes_ahead.outcome, insert_outcome::inserted );
+            EXPECT_EQ( goes_ahead.edges_to_split, 0u );
+            EXPECT_EQ( goes_ahead.points, 6u );
+        }
+
+        TEST( ConstrainedEditor, TheFloorIsComputedOnlyIfNothingElsePreventsTheInsertion )
+        {
+            EXPECT_EQ( insertion_beside_an_edge( false ).floor_calls, 0 );
+            EXPECT_EQ( insertion_beside_an_edge( true ).floor_calls, 1 );
         }
 
         TEST( SplittableConstraints, LeaveOutThoseBeingSplit )

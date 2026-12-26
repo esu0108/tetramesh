@@ -35,6 +35,14 @@ namespace tetramesh::refine
         [[nodiscard]] std::size_t deferred() const noexcept { return m_deferred; }
 
     private:
+        enum class next_step
+        {
+            none, ///< no longer in the mesh, given up, or good
+            protection_pass,
+            refine
+        };
+        [[nodiscard]] next_step next_step_for( const queued_tetrahedron& q ) const;
+
         // Refines the first of m_sequential, or else of the queue.
         [[nodiscard]] result<void> refine_next();
         // Empties the queue. Refines the candidates in rounds, or leaves the large ones to

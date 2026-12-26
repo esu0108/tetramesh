@@ -100,19 +100,26 @@ namespace tetramesh::refine
         return longest;
     }
 
-    double refinement_state::size_of( index_t t ) const
+    double refinement_state::size_of( const sized_tetrahedron& t ) const
     {
-        const auto& v = mesh.tr.tet( t ).v;
+        const auto& v = t.v;
         return options.size->of_tetrahedron(
             { mesh.position( v[ 0 ] ), mesh.position( v[ 1 ] ), mesh.position( v[ 2 ] ), mesh.position( v[ 3 ] ) },
-            mesh.region[ t ] );
+            t.region );
     }
 
     bool refinement_state::too_large( index_t t ) const
     {
-        if ( options.size == nullptr ) return false;
-        const auto [ a, b ] = longest_edge( mesh.tr.tet( t ).v );
-        return length( sub( mesh.position( a ), mesh.position( b ) ) ) > size_of( t );
+        return purpose_of( sized( t ) ).is_size();
+    }
+
+    split_floor::purpose refinement_state::purpose_of( const sized_tetrahedron& t ) const
+    {
+        if ( options.size == nullptr ) return {};
+        const auto [ a, b ] = longest_edge( t.v );
+        const double size = size_of( t );
+        return length( sub( mesh.position( a ), mesh.position( b ) ) ) > size ? split_floor::to_meet( size )
+                                                                              : split_floor::purpose();
     }
 
     bool refinement_state::is_bad( index_t t ) const
@@ -122,7 +129,7 @@ namespace tetramesh::refine
         const auto shape = detail::size_shape_of( mesh.position( v[ 0 ] ), mesh.position( v[ 1 ] ),
                                                   mesh.position( v[ 2 ] ), mesh.position( v[ 3 ] ) );
         if ( options.max_radius_edge_ratio > 0 && shape.radius_edge_ratio > options.max_radius_edge_ratio ) return true;
-        return options.size != nullptr && shape.longest_edge > size_of( t );
+        return options.size != nullptr && shape.longest_edge > size_of( sized( t ) );
     }
 
     bool refinement_state::left_to_protection_pass( index_t t, const vec& center ) const

@@ -13,6 +13,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <initializer_list>
+#include <optional>
 #include <span>
 #include <vector>
 
@@ -75,9 +76,13 @@ namespace tetramesh::refine
         /// Points that regions inserted from the budget of the main loop.
         void spend( std::size_t points ) noexcept { m_budget -= points < m_budget ? points : m_budget; }
 
-        /// Points may be closer together while a tetrahedron is refined for its size.
-        void set_purpose( const split_floor::purpose& purpose ) { m_purpose = purpose; }
-        [[nodiscard]] const split_floor::purpose& purpose() const noexcept { return m_purpose; }
+        /// The tetrahedron being refined, if any. Points may be closer together while it is
+        /// above the size.
+        void set_refined( const std::optional<sized_tetrahedron>& t ) { m_refined = t; }
+        [[nodiscard]] split_floor::purpose purpose() const
+        {
+            return m_refined ? m_state.purpose_of( *m_refined ) : split_floor::purpose();
+        }
 
         [[nodiscard]] step_counts counts() const;
 
@@ -101,7 +106,7 @@ namespace tetramesh::refine
         constrained_editor m_editor;
         point_source m_points;
         std::size_t m_budget = 0;
-        split_floor::purpose m_purpose;
+        std::optional<sized_tetrahedron> m_refined;
         step_counts m_counts; // without those of the editor
         std::vector<index_t> m_around;
     };

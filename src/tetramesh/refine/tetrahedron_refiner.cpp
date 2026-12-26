@@ -23,6 +23,13 @@ namespace tetramesh::refine
         return m_sequential.empty() ? run_rounds() : refine_next();
     }
 
+    tetrahedron_refiner::next_step tetrahedron_refiner::next_step_for( const queued_tetrahedron& q ) const
+    {
+        if ( !m_state.is_current( q ) || m_steps.skipped( q.v ) || !m_state.is_bad( q.id ) ) return next_step::none;
+        return m_state.left_to_protection_pass( q.id, m_state.circumcenter( q.v ) ) ? next_step::protection_pass
+                                                                                    : next_step::refine;
+    }
+
     result<void> tetrahedron_refiner::refine_next()
     {
         if ( m_sequential.empty() )
@@ -30,8 +37,10 @@ namespace tetramesh::refine
         if ( m_sequential.empty() ) return {};
         const queued_tetrahedron q = m_sequential.front();
         m_sequential.pop_front();
-        if ( !m_state.is_current( q ) || m_steps.skipped( q.v ) || !m_state.is_bad( q.id ) ) return {};
-        return m_steps.refine_tetrahedron( q.id );
+        const next_step step = next_step_for( q );
+        if ( step == next_step::refine ) return m_steps.refine_tetrahedron( q.id );
+        if ( step == next_step::protection_pass ) m_steps.leave_to_protection_pass( q );
+        return {};
     }
 
     result<void> tetrahedron_refiner::run_rounds()
@@ -104,13 +113,12 @@ namespace tetramesh::refine
                 for ( std::size_t j = begin; j < end; ++j )
                 {
                     const queued_tetrahedron& q = queue[ j ];
-                    // Left out if it is no longer in the mesh, given up, or good.
-                    if ( !m_state.is_current( q ) || m_steps.skipped( q.v ) || !m_state.is_bad( q.id ) ) continue;
+                    const next_step step = next_step_for( q );
+                    if ( step == next_step::protection_pass ) p.for_protection_pass.push_back( q );
+                    if ( step != next_step::refine ) continue;
                     const vec center = m_state.circumcenter( q.v );
                     if ( !geometry::is_finite( center ) )
                         p.contents.flat.push_back( q );
-                    else if ( m_state.left_to_protection_pass( q.id, center ) )
-                        p.for_protection_pass.push_back( q );
                     else
                         p.contents.candidates.push_back( { q, center,
                                                            length( sub( m_state.mesh.position( q.v[ 0 ] ), center ) ),

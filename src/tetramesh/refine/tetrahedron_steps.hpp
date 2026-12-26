@@ -19,7 +19,8 @@ namespace tetramesh::refine
         }
 
         /// Inserts the circumcenter of t, or splits the constraints in its way. If t is still
-        /// in the mesh after a split, it is queued again.
+        /// in the mesh after a split, it is queued again. t must be bad and not left to the
+        /// protection pass.
         [[nodiscard]] result<void> refine( index_t t );
         /// The main loop does not try it again.
         void leave_to_protection_pass( const queued_tetrahedron& q );

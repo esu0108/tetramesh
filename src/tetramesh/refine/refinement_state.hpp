@@ -29,6 +29,13 @@ namespace tetramesh::refine
         tetrahedron_vertices v;
     };
 
+    /// What decides the size of a tetrahedron, also once it is no longer in the mesh.
+    struct sized_tetrahedron
+    {
+        tetrahedron_vertices v;
+        std::int32_t region;
+    };
+
     struct refinement_state
     {
         working_mesh& mesh;
@@ -83,10 +90,13 @@ namespace tetramesh::refine
         {
             return mesh.usable( q.id ) && mesh.tr.tet( q.id ).v == q.v;
         }
-        /// The longest edge allowed for t.
-        [[nodiscard]] double size_of( index_t t ) const;
-        /// Whether the longest edge is above size_of( t ).
+        [[nodiscard]] sized_tetrahedron sized( index_t t ) const { return { mesh.tr.tet( t ).v, mesh.region[ t ] }; }
+        /// The longest edge allowed for a tetrahedron.
+        [[nodiscard]] double size_of( const sized_tetrahedron& t ) const;
+        /// Whether the longest edge is above size_of().
         [[nodiscard]] bool too_large( index_t t ) const;
+        /// Why an edge is made while t is refined.
+        [[nodiscard]] split_floor::purpose purpose_of( const sized_tetrahedron& t ) const;
         /// Whether t is above the size or the radius-edge bound.
         [[nodiscard]] bool is_bad( index_t t ) const;
         [[nodiscard]] bool is_protected( index_t v ) const { return protected_vertices.radius( v ) > 0; }

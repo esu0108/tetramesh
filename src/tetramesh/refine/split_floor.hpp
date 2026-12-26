@@ -36,6 +36,9 @@ namespace tetramesh::refine
             /// The size asked for, if that is why. It can be smaller than that at the new
             /// point.
             double size = std::numeric_limits<double>::infinity();
+
+            /// Whether it is to meet a size.
+            [[nodiscard]] bool is_size() const { return size < std::numeric_limits<double>::infinity(); }
         };
         /// To meet a size. Without any local bound, the same constraints near a small angle
         /// can be split again and again.

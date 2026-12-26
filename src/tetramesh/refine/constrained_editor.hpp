@@ -49,8 +49,9 @@ namespace tetramesh::refine
         std::span<const index_t> crossable_facets{};
         /// The subsegment the point splits.
         std::uint64_t splitting_edge = no_edge;
-        /// Smallest distance from the point to other vertices.
-        edge_floor floor;
+        /// Returns the smallest distance from the point to other vertices. Called only if
+        /// nothing else prevents the insertion.
+        support::function_ref<edge_floor()> floor;
     };
 
     class constrained_editor

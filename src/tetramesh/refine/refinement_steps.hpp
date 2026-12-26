@@ -30,7 +30,8 @@ namespace tetramesh::refine
         [[nodiscard]] result<void> split_next_constraint() { return m_constraints.split_next(); }
         /// The same until no constraint is queued.
         [[nodiscard]] result<void> split_constraints();
-        /// Inserts the circumcenter of t, or splits the constraints in its way.
+        /// Inserts the circumcenter of t, or splits the constraints in its way. t must be bad
+        /// and not left to the protection pass.
         [[nodiscard]] result<void> refine_tetrahedron( index_t t ) { return m_tetrahedra.refine( t ); }
         /// Inserts p only if no constraint has to be split for it. Returns its id, or
         /// invalid_index. t: where the search for p begins.

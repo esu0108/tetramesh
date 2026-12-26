@@ -6,6 +6,10 @@ Version numbers have the form `major.minor.patch`. While the version is 0.x, a n
 
 ## Unreleased
 
+**Changes**
+
+- **Faster**: the refinement of solids with a fine surface and few points inside, such as a sphere of small triangles, takes less than half the time in the cases measured. This does not change the meshes.
+
 **Fixes**
 
 - Around surface edges that still had to be split, the refinement could leave tetrahedra behind that did not fit the new points. The surface was then split far too often in some shapes, such as spheres with marked areas: up to twice the tetrahedra. The meshes of such shapes change.

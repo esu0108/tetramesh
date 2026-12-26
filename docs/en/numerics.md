@@ -4,13 +4,17 @@
 
 tetramesh evaluates all geometric predicates exactly, such as on which side of a face a point lies or whether it is inside a circumsphere. This page gives the assumptions behind them, and derives when floating-point arithmetic alone is enough.
 
-The only exception is `merge_coplanar_facets` with triangles that are slightly off a common plane. A sign then counts as 0 if moving each point by δ can change it. This is estimated by δ times the sum of the lengths of the gradients of the determinant with respect to the points.
+The only exception is `merge_coplanar_facets` with triangles that are slightly off a common plane. One principle then decides all signs:
 
-δ is `coplanar_tolerance`. If neighboring faces have a bend that is only slightly larger, δ is reduced to 1/1000 of that bend, though not below the actual distances of the merged vertices from their planes and the size of the rounding errors. Otherwise, small parts of such faces would count as coplanar.
+> Where a point should be is only known up to the measured deviation of its planes. A sign is trusted only if it stays the same wherever the points are within that range, and counts as 0 otherwise.
 
-The circumsphere of a thin tetrahedron can be so uncertain that even a point far inside it gets the sign 0. When a point is inserted inside the volume, the rounded coordinates decide in this case.
+- The deviation of a plane is the largest distance from it to a vertex of the merged triangles, measured from the input coordinates. It is 0 if the vertices are exactly coplanar.
+- The error ε of a point is the largest deviation of the planes it belongs to. For a point added on a segment or a face, it is the largest ε of the original vertices. For vertices without such a plane, and for points added inside the volume, it is 0.
+- Whether a sign can change is estimated by the sum, over the points, of ε times the length of the gradient of the determinant with respect to the point. Four points of the same plane always count as coplanar.
 
-If signs contradict each other because of δ, the mesh is made again with exact predicates only.
+`coplanar_tolerance` decides only which triangles are merged into one plane. ε is measured from the result, not set by it.
+
+If signs that count as 0 contradict each other, the mesh is made again with exact predicates only.
 
 ## 1. How predicates are evaluated
 
@@ -81,16 +85,18 @@ These computations assume that double operations are rounded as IEEE 754 specifi
 
 If other parts of the program are built with `-ffast-math`, GCC and some other compilers make the whole program treat subnormal numbers as 0. With coordinates in the range of §3, no subnormal numbers occur in the predicates, so this has no effect.
 
-## 6. Rough bounds for predicates with a tolerance
+## 6. Rough bounds for uncertain signs
 
-With merged planes, a predicate counts as 0 if |determinant| ≤ δ G, where G is the sum of the lengths of the gradients with respect to the points. Computing G takes time, so an upper bound Ḡ ≥ G that is easy to compute is tried first. If |determinant| > δ Ḡ, the predicate is not 0, and G is not needed.
+With merged planes, a predicate counts as 0 if |determinant| ≤ Σ εᵢ gᵢ, where εᵢ is the error of point i, and gᵢ the length of the gradient with respect to it. Computing the right side takes time, so an upper bound that is easy to compute is tried first. Let ε be the largest εᵢ, G = Σ gᵢ, and Ḡ ≥ G an upper bound. If |determinant| > ε Ḡ, the predicate is not 0, and the right side is not needed.
 
 Take one of the points as the origin, and let M be the largest absolute coordinate of the others. Then |x| ≤ √3 M, and so |x × y| ≤ 3 M². The gradient with respect to the origin is the negative sum of the other gradients, so it is not longer than their lengths together.
 
 - **orient3d**: the gradient with respect to each of the three points is the cross product of the other two, with a length of at most 3 M². With the origin, G ≤ 2 × 3 × 3 M² = 18 M².
 - **insphere**: the gradient with respect to a point x, with the other three points p, q, r, is 2 (p · (q × r)) x − (|p|² q × r + |q|² r × p + |r|² p × q). The length of the first term is at most 2 × 3√3 M³ × √3 M = 18 M⁴, and that of the second at most 3 × 3 M² × 3 M² = 27 M⁴. With all four points and the origin, G ≤ 2 × 4 × 45 M⁴ = 360 M⁴.
 
-To allow for rounding errors, Ḡ is 20 M² and 400 M⁴.
+- **Circles in a plane**, with the components u and v of the two axes that are kept: the gradient with respect to a point x, with the other two points p, q, is 2 (p_u q_v − p_v q_u) x, plus the components p_v |q|² − |p|² q_v in the direction of u and |p|² q_u − p_u |q|² in that of v. The length of the first term is at most 2 × 2 M² × √3 M = 4√3 M³. The two components are at most 6 M³ each, so their length is at most 6√2 M³. With all three points and the origin, G ≤ 2 × 3 × (4√3 + 6√2) M³ < 93 M³.
+
+To allow for rounding errors, Ḡ is 20 M², 400 M⁴, and 100 M³, in this order.
 
 ## References
 

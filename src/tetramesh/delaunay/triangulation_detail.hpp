@@ -153,7 +153,7 @@ namespace tetramesh::delaunay
         struct capacity_exceeded
         {
         };
-        /// Signs that are 0 within a tolerance contradict each other.
+        /// Uncertain signs, which count as 0, contradict each other.
         struct contradicting_signs
         {
         };

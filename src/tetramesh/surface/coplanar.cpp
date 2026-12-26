@@ -1,6 +1,6 @@
 #include "tetramesh/surface/coplanar.hpp"
 
-#include "tetramesh/geometry/tolerant_predicates.hpp"
+#include "tetramesh/geometry/uncertain_predicates.hpp"
 #include "tetramesh/support/mesh_maps.hpp"
 #include "tetramesh/support/union_find.hpp"
 

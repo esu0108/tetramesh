@@ -13,7 +13,7 @@ Version numbers have the form `major.minor.patch`. While the version is 0.x, a n
 **Fixes**
 
 - Around surface edges that still had to be split, the refinement could leave tetrahedra behind that did not fit the new points. The surface was then split far too often in some shapes, such as spheres with marked areas: up to twice the tetrahedra. The meshes of such shapes change.
-- With a large `coplanar_tolerance` such as `1e-7`, round surfaces could be split far too often, depending on the order of the input: up to more than twice the tetrahedra, or a refinement that did not end within minutes. Such meshes can differ from those of 0.8.1. With the default tolerance, only a few shapes change.
+- With a large `coplanar_tolerance` such as `1e-7`, round surfaces could be split far too often, depending on the order of the input: up to more than twice the tetrahedra, or a refinement that did not end within minutes. `coplanar_tolerance` now decides only which triangles are merged into one plane. How far points may be off a plane in the calculations follows from the measured distances of the merged vertices. The meshes of shapes with faces that rounding moved slightly off their planes, such as tilted ones, change.
 
 ## 0.8.1 (2026-12-26)
 

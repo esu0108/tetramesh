@@ -161,13 +161,13 @@ namespace tetramesh
 
         TEST( MergeTilted, FallbackIsReported )
         {
-            const auto m = tilted( test::stacked_slabs_mesh( 0, 2 ) );
+            const auto m = tilted( test::ellipsoid_mesh( 15, 30, 2, 1, 0.3 ) );
             generate_options o;
             const auto merged = generate( m.view(), o );
             ASSERT_TRUE( merged ) << merged.error().message;
             EXPECT_FALSE( merged->statistics.exact_fallback );
             EXPECT_GT( merged->mesh.coplanar_tolerance, 0 );
-            o.coplanar_tolerance = 1e-3; // far too large for this shape
+            o.coplanar_tolerance = 1e-3; // neighbors on the curved surface count as coplanar
             const auto fallback = generate( m.view(), o );
             ASSERT_TRUE( fallback ) << fallback.error().message;
             EXPECT_TRUE( fallback->statistics.exact_fallback );

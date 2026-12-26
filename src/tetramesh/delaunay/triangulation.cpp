@@ -364,7 +364,7 @@ namespace tetramesh::delaunay
 
     void triangulation::grow_cavity( index_t p, index_t start )
     {
-        // Signs within a tolerance may contradict each other. make_star_shaped() corrects that.
+        // Uncertain signs may contradict each other. make_star_shaped() corrects that.
         assert( m_store.has_planes() || in_conflict( start, p ) );
         if ( m_epoch >= 0xFFFFFFF0u )
         {

@@ -22,7 +22,7 @@ add_library(tetramesh STATIC
     src/tetramesh/geometry/intersection.cpp
     src/tetramesh/geometry/point_store.cpp
     src/tetramesh/geometry/point_predicates.cpp
-    src/tetramesh/geometry/tolerant_predicates.cpp
+    src/tetramesh/geometry/uncertain_predicates.cpp
     src/tetramesh/validation/surface_validation.cpp
     src/tetramesh/spatial/insertion_order.cpp
     src/tetramesh/spatial/box_tree.cpp

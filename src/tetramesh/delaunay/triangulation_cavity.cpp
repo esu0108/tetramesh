@@ -34,8 +34,7 @@ namespace tetramesh::delaunay
             : m_tr( tr ), m_store( tr.m_store ), m_p( p ), m_is_constraint( is_constraint ), m_can_cross( can_cross ),
               m_is_constraint_edge( is_constraint_edge ), m_region( region ),
               m_nearest_first( region != nullptr && !can_cross ),
-              m_coordinates_decide( m_store.has_planes() && m_store.is_interior( p ) ), m_must( scratch().must ),
-              m_in( scratch().in ), m_on_boundary( scratch().vertices )
+              m_must( scratch().must ), m_in( scratch().in ), m_on_boundary( scratch().vertices )
         {
         }
 
@@ -79,20 +78,6 @@ namespace tetramesh::delaunay
         [[nodiscard]] sign side( const triple& f ) const
         {
             return geometry::orient3d( m_store, f[ 0 ], f[ 1 ], f[ 2 ], m_p );
-        }
-        // Whether p is inside the circumsphere of t, which is no ghost.
-        [[nodiscard]] bool joins_by_sphere( index_t t ) const
-        {
-            if ( !m_coordinates_decide ) return m_tr.in_conflict( t, m_p );
-            const std::array<index_t, 4>& v = m_tr.m_tets[ t ].v;
-            if ( const sign s = geometry::insphere( m_store, v[ 0 ], v[ 1 ], v[ 2 ], v[ 3 ], m_p ); s != sign::zero )
-                return s == sign::positive;
-            const auto at = [ this ]( index_t x )
-            {
-                return m_store.approx( x );
-            };
-            const sign s = geometry::insphere( at( v[ 0 ] ), at( v[ 1 ] ), at( v[ 2 ] ), at( v[ 3 ] ), at( m_p ) );
-            return s != sign::zero ? s == sign::positive : m_tr.in_conflict( t, m_p );
         }
         [[nodiscard]] bool visitable( index_t t ) const { return m_region == nullptr || m_region->contains( t ); }
         [[nodiscard]] bool contains_point( index_t t ) const
@@ -166,9 +151,6 @@ namespace tetramesh::delaunay
         // Whether grow() starts where it is most likely to leave the region. Not if there are faces
         // to cross: the order decides which of them are removed, and must not depend on the region.
         bool m_nearest_first;
-        // Whether the rounded coordinates decide what the tolerance leaves open. The ids would keep
-        // thin tetrahedra between p and the surface out, even if p is far inside their spheres.
-        bool m_coordinates_decide;
 
         cavity m_out;
         std::optional<error> m_error;
@@ -341,13 +323,13 @@ namespace tetramesh::delaunay
         const bool constraint = m_is_constraint( f );
         if ( !visitable( nb ) )
         {
-            const bool stays_out = constraint ? !( m_can_cross && m_can_cross( f ) ) : !joins_by_sphere( nb );
+            const bool stays_out = constraint ? !( m_can_cross && m_can_cross( f ) ) : !m_tr.in_conflict( nb, m_p );
             return stays_out ? neighbor_state::outside : neighbor_state::foreign;
         }
-        if ( !constraint ) return joins_by_sphere( nb ) ? neighbor_state::joins : neighbor_state::outside;
+        if ( !constraint ) return m_tr.in_conflict( nb, m_p ) ? neighbor_state::joins : neighbor_state::outside;
         if ( !m_can_cross || !m_can_cross( f ) || side( f ) != sign::zero ) return neighbor_state::outside;
         if ( geometry::incircle_coplanar( m_store, f[ 0 ], f[ 1 ], f[ 2 ], m_p ) != sign::positive &&
-             !joins_by_sphere( nb ) )
+             !m_tr.in_conflict( nb, m_p ) )
             return neighbor_state::outside;
         if ( !attached( f ) ) return neighbor_state::waits;
         remove_subfacet( f );

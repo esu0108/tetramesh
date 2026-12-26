@@ -77,21 +77,18 @@ namespace tetramesh::delaunay
         // the tolerance.
         TEST( Cavity, NoThinTetrahedronStaysBetweenThePointAndTheSurface )
         {
-            constexpr double tolerance = 1e-7;
+            constexpr double error = 1e-12;
             const std::vector<point3d> points{
-                { 0, 0, 0 }, { 1, 0, 0 }, { 1, 1, 0 }, { 0, 1, 5 * tolerance }, { 0.5, 0.5, -1 } };
-            const std::vector<std::vector<index_t>> no_planes;
+                { 0, 0, 0 }, { 1, 0, 0 }, { 1, 1, 0 }, { 0, 1, 1e6 * error }, { 0.5, 0.5, -1 } };
+            const std::vector<geometry::common_plane> planes{ { { 0, 1, 2 }, error } };
             const geometry::point_store store(
-                points, std::make_shared<const geometry::common_planes>( points.size(), no_planes, tolerance ) );
+                points, std::make_shared<const geometry::common_planes>( points.size(), planes ) );
             std::vector<std::array<index_t, 4>> tets{ { 0, 1, 2, 4 }, { 0, 2, 3, 4 }, { 0, 1, 2, 3 } };
             for ( auto& v : tets )
                 if ( geometry::orient3d( store, v[ 0 ], v[ 1 ], v[ 2 ], v[ 3 ] ) == geometry::sign::negative )
                     std::swap( v[ 0 ], v[ 1 ] );
             auto tr = triangulation::from_tetrahedra( store, tets ).value();
             const index_t p = point_editor( tr ).add_interior( { 0.5, 0.4, -0.3 } );
-            const auto& thin = tets[ 2 ];
-            ASSERT_EQ( geometry::insphere( tr.store(), thin[ 0 ], thin[ 1 ], thin[ 2 ], thin[ 3 ], p ),
-                       geometry::sign::zero );
 
             std::vector<index_t> around;
             tr.star( 4, around );

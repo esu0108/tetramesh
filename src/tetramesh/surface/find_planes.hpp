@@ -13,8 +13,7 @@ namespace tetramesh::surface
 {
     /// The planes of connected triangles whose corners are not farther from them than the merge
     /// tolerance. nullptr if these triangles are exactly coplanar: then exact predicates find them
-    /// as well. The sign tolerance of the result is the merge tolerance, or less if neighbors that
-    /// were not merged are almost coplanar.
+    /// as well. The merge tolerance decides only which triangles have a common plane.
     [[nodiscard]] std::shared_ptr<const geometry::common_planes>
     find_planes( const geometry::point_store& store, std::span<const index_t> triangles, double merge_tolerance );
 

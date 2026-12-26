@@ -181,7 +181,7 @@ namespace tetramesh::geometry
     [[nodiscard]] bool quantize_facet_parameters( double& t, double& s ) noexcept;
 
     // Exact predicates, with the signs of predicates.hpp. If the store has common planes,
-    // orient3d, insphere and incircle_coplanar are 0 within their tolerance.
+    // orient3d, insphere and incircle_coplanar are 0 if the errors of the points can change them.
     [[nodiscard]] sign orient3d( const point_store& s, index_t a, index_t b, index_t c, index_t d );
     [[nodiscard]] sign insphere( const point_store& s, index_t a, index_t b, index_t c, index_t d, index_t e );
     [[nodiscard]] sign orient3d( const point_store& s, index_t a, index_t b, index_t c, const point3d& d );

@@ -164,7 +164,7 @@ namespace tetramesh::delaunay
         }
         catch ( const contradicting_signs& )
         {
-            return error{ error_code::internal_error, "signs within the tolerance contradict each other" };
+            return error{ error_code::internal_error, "uncertain signs contradict each other" };
         }
     }
 
@@ -307,7 +307,7 @@ namespace tetramesh::delaunay
         }
         catch ( const contradicting_signs& )
         {
-            return error{ error_code::internal_error, "signs within the tolerance contradict each other" };
+            return error{ error_code::internal_error, "uncertain signs contradict each other" };
         }
     }
 } // namespace tetramesh::delaunay

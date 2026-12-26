@@ -4,6 +4,12 @@
 
 Version numbers have the form `major.minor.patch`. While the version is 0.x, a new minor version may change the public API. In that case, this file describes how to migrate.
 
+## Unreleased
+
+**Fixes**
+
+- With a large `coplanar_tolerance` such as `1e-7`, round surfaces could be split far too often, depending on the order of the input: up to more than twice the tetrahedra, or a refinement that did not end within minutes. Such meshes can differ from those of 0.8.1. With the default tolerance, only a few shapes change.
+
 ## 0.8.1 (2026-12-26)
 
 Fixes the extremely slow refinement of some round surfaces, and errors in distances and in `imprint()`. The public API is that of 0.8.0. The meshes of some shapes differ from those of 0.8.0.

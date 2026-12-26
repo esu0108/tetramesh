@@ -1,6 +1,8 @@
 // Insertion in parallel rounds: the Delaunay triangulation is unique, so the result must
 // equal the sequential one, for any number of threads.
 
+#include "triangulations.hpp"
+
 #include "tetramesh/delaunay/point_editor.hpp"
 #include "tetramesh/delaunay/triangulation.hpp"
 #include "tetramesh/delaunay/validate.hpp"
@@ -67,12 +69,8 @@ namespace tetramesh::delaunay
         bool insert_point( triangulation& tr, index_t p, index_t near, triangulation::tet_predicate owned,
                            triangulation::region_context* region )
         {
-            const auto no_constraint = []( const std::array<index_t, 3>& )
-            {
-                return false;
-            };
             const triangulation::search_region own{ owned };
-            const auto cavity = tr.find_cavity( p, near, no_constraint, {}, {}, owned ? &own : nullptr );
+            const auto cavity = tr.find_cavity( p, near, test::no_constraint, {}, {}, owned ? &own : nullptr );
             EXPECT_TRUE( cavity ) << cavity.error().message;
             if ( !cavity || cavity->foreign ) return false;
             const auto created = tr.commit_cavity( p, *cavity, region );
@@ -148,10 +146,6 @@ namespace tetramesh::delaunay
 
         TEST( RegionRounds, BoundsDoNotChangeTheCavity )
         {
-            const auto no_constraint = []( const std::array<index_t, 3>& )
-            {
-                return false;
-            };
             auto built = triangulation::build( random_points( 2000, 1, 3 ) );
             ASSERT_TRUE( built );
             triangulation& tr = *built;
@@ -176,8 +170,8 @@ namespace tetramesh::delaunay
                 for ( const index_t v : tr.tet( t ).v )
                     for ( std::size_t k = 0; k < 3; ++k ) center[ k ] += tr.store().approx( v )[ k ] / 4;
                 const index_t p = point_editor( tr ).add_interior( center );
-                const auto without = tr.find_cavity( p, t, no_constraint, {}, {}, &unbounded );
-                const auto with = tr.find_cavity( p, t, no_constraint, {}, {}, &bounded );
+                const auto without = tr.find_cavity( p, t, test::no_constraint, {}, {}, &unbounded );
+                const auto with = tr.find_cavity( p, t, test::no_constraint, {}, {}, &bounded );
                 point_editor( tr ).remove_last();
                 ASSERT_TRUE( without && with );
                 EXPECT_EQ( without->foreign, with->foreign );

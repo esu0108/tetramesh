@@ -27,6 +27,7 @@ add_executable(tetramesh_tests
     delaunay/test_concurrent_queries.cpp
     delaunay/test_region_rounds.cpp
     test_work_shares.cpp
+    delaunay/test_cavity.cpp
     delaunay/test_star.cpp
     constrained/test_segment_recovery.cpp
     constrained/test_facet_recovery.cpp

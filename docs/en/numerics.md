@@ -4,7 +4,13 @@
 
 tetramesh evaluates all geometric predicates exactly, such as on which side of a face a point lies or whether it is inside a circumsphere. This page gives the assumptions behind them, and derives when floating-point arithmetic alone is enough.
 
-The only exception is `merge_coplanar_facets` with triangles that are slightly off a common plane. A sign then counts as 0 if moving each point by δ can change it. δ is `coplanar_tolerance`. If neighboring faces have a bend that is only slightly larger, δ is reduced to 1/1000 of that bend, though not below the actual distances of the merged vertices from their planes and the size of the rounding errors. Otherwise, small parts of such faces would count as coplanar. Whether a sign can change is estimated by δ times the sum of the lengths of the gradients of the determinant with respect to the points. If such signs contradict each other, the mesh is made again with exact predicates only.
+The only exception is `merge_coplanar_facets` with triangles that are slightly off a common plane. A sign then counts as 0 if moving each point by δ can change it. This is estimated by δ times the sum of the lengths of the gradients of the determinant with respect to the points.
+
+δ is `coplanar_tolerance`. If neighboring faces have a bend that is only slightly larger, δ is reduced to 1/1000 of that bend, though not below the actual distances of the merged vertices from their planes and the size of the rounding errors. Otherwise, small parts of such faces would count as coplanar.
+
+The circumsphere of a thin tetrahedron can be so uncertain that even a point far inside it gets the sign 0. When a point is inserted inside the volume, the rounded coordinates decide in this case.
+
+If signs contradict each other because of δ, the mesh is made again with exact predicates only.
 
 ## 1. How predicates are evaluated
 

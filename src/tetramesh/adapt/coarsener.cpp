@@ -124,7 +124,7 @@ namespace tetramesh::remesh
             std::optional<subsegments> m_subsegments;
             std::vector<subfacet> m_subfacets;
             std::vector<tetrahedron_vertices> m_new;
-            std::vector<tetrahedron_space> m_spaces;
+            std::vector<std::int32_t> m_regions; // of m_new
         };
 
         coarsen_statistics coarsener::run()
@@ -143,7 +143,7 @@ namespace tetramesh::remesh
         std::vector<short_edge> coarsener::short_edges() const
         {
             std::vector<short_edge> out;
-            for ( const auto& [ key, region ] : m_mesh.meshed_edges() )
+            for ( const auto& [ key, region ] : m_mesh.all_edges() )
             {
                 const auto [ a, b ] = edge_vertices( key );
                 if ( rank( a ) == boundary_rank::fixed && rank( b ) == boundary_rank::fixed ) continue;
@@ -362,13 +362,13 @@ namespace tetramesh::remesh
         void coarsener::contract_star( index_t v, index_t u )
         {
             m_new.clear();
-            m_spaces.clear();
+            m_regions.clear();
             for ( const index_t t : m_star )
             {
                 const auto& tv = m_mesh.tr.tet( t ).v;
                 if ( has_vertex( tv, u ) ) continue;
                 m_new.push_back( replaced( tv, v, u ) );
-                m_spaces.push_back( m_mesh.space( t ) );
+                m_regions.push_back( m_mesh.region[ t ] );
             }
         }
 
@@ -383,16 +383,12 @@ namespace tetramesh::remesh
 
         bool coarsener::keeps_targets() const
         {
-            const auto measured = [ & ]( std::size_t j )
-            {
-                return m_spaces[ j ].meshed && is_finite( m_new[ j ] );
-            };
             // The cheap test, which rejects most.
             for ( std::size_t j = 0; j < m_new.size(); ++j )
-                if ( measured( j ) && !m_mesh.is_positive_rounded( m_new[ j ] ) ) return false;
+                if ( is_finite( m_new[ j ] ) && !m_mesh.is_positive_rounded( m_new[ j ] ) ) return false;
             worst_quality after;
             for ( std::size_t j = 0; j < m_new.size(); ++j )
-                if ( measured( j ) ) measure( m_new[ j ], m_spaces[ j ].region, after );
+                if ( is_finite( m_new[ j ] ) ) measure( m_new[ j ], m_regions[ j ], after );
             const double max_ratio = m_options.max_radius_edge_ratio;
             const auto within = [ & ]( double dihedral, double ratio, double size )
             {
@@ -402,7 +398,7 @@ namespace tetramesh::remesh
             worst_quality before;
             for ( const index_t t : m_star )
             {
-                if ( !m_mesh.usable( t ) ) continue;
+                if ( !m_mesh.is_tetrahedron( t ) ) continue;
                 const auto& v = m_mesh.tr.tet( t ).v;
                 if ( m_mesh.is_positive_rounded( v ) )
                     measure( v, m_mesh.region[ t ], before );
@@ -416,7 +412,7 @@ namespace tetramesh::remesh
         void coarsener::update_after( index_t v, index_t u )
         {
             m_mesh.ensure_slots();
-            for ( std::size_t j = 0; j < m_created.size(); ++j ) m_mesh.set_space( m_created[ j ], m_spaces[ j ] );
+            for ( std::size_t j = 0; j < m_created.size(); ++j ) m_mesh.region[ m_created[ j ] ] = m_regions[ j ];
             // Each subfacet was found from both sides.
             for ( const subfacet& f : m_subfacets ) m_constraints.erase_face( f.face );
             for ( const subfacet& f : m_subfacets )

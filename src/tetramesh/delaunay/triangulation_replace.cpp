@@ -1,4 +1,5 @@
 #include "tetramesh/support/mesh_keys.hpp"
+#include "tetramesh/delaunay/ghost_pairs.hpp"
 #include "tetramesh/delaunay/triangulation_detail.hpp"
 
 #include <algorithm>
@@ -15,34 +16,6 @@ namespace tetramesh::delaunay
 
     namespace
     {
-        // Sorted vertices, and the parity of the permutation that sorts them.
-        struct face_key
-        {
-            std::array<index_t, 3> s;
-            bool odd;
-        };
-
-        face_key make_face_key( std::array<index_t, 3> f ) noexcept
-        {
-            bool odd = false;
-            if ( f[ 0 ] > f[ 1 ] )
-            {
-                std::swap( f[ 0 ], f[ 1 ] );
-                odd = !odd;
-            }
-            if ( f[ 1 ] > f[ 2 ] )
-            {
-                std::swap( f[ 1 ], f[ 2 ] );
-                odd = !odd;
-            }
-            if ( f[ 0 ] > f[ 1 ] )
-            {
-                std::swap( f[ 0 ], f[ 1 ] );
-                odd = !odd;
-            }
-            return { f, odd };
-        }
-
         bool contains_infinite( const std::array<index_t, 4>& v )
         {
             return v[ 0 ] == infinite_vertex || v[ 1 ] == infinite_vertex || v[ 2 ] == infinite_vertex ||
@@ -92,6 +65,7 @@ namespace tetramesh::delaunay
         bool collect_region();
         bool collect_new_faces();
         bool pair_faces();
+        bool pair_ghosts( const std::array<index_t, 3>& key );
         bool link_faces();
         bool check_ghosts();
         bool check_vertices();
@@ -215,9 +189,35 @@ namespace tetramesh::delaunay
                 continue;
             }
             const auto first = static_cast<std::size_t>( m_table[ i ] );
-            if ( m_partner[ first ] >= 0 ) return fail( "a face is shared by more than two tetrahedra (overlap)" );
+            if ( m_partner[ first ] >= 0 )
+            {
+                if ( !pair_ghosts( m_entries[ k ].key ) )
+                    return fail( "a face is shared by more than two tetrahedra (overlap)" );
+                continue;
+            }
             m_partner[ first ] = static_cast<std::int32_t>( k );
             m_partner[ k ] = static_cast<std::int32_t>( first );
+        }
+        return true;
+    }
+
+    // Pairs all entries with this key again.
+    bool triangulation::replacement::pair_ghosts( const std::array<index_t, 3>& key )
+    {
+        if ( key[ 2 ] != infinite_vertex ) return false;
+        std::vector<ghost_at_edge> ghosts;
+        for ( std::size_t k = 0; k < m_entries.size(); ++k )
+        {
+            const entry& e = m_entries[ k ];
+            if ( e.key != key ) continue;
+            const auto& v = e.boundary ? m_tr.m_tets[ tet_of( e.ref ) ].v : m_new_tets[ tet_of( e.ref ) ];
+            ghosts.push_back( ghost_seen_from_edge( v, face_of( e.ref ), static_cast<index_t>( k ) ) );
+        }
+        if ( !pair_across_gaps( m_tr.m_store, key[ 0 ], key[ 1 ], ghosts ) ) return false;
+        for ( std::size_t k = 0; k < ghosts.size(); k += 2 )
+        {
+            m_partner[ ghosts[ k ].id ] = static_cast<std::int32_t>( ghosts[ k + 1 ].id );
+            m_partner[ ghosts[ k + 1 ].id ] = static_cast<std::int32_t>( ghosts[ k ].id );
         }
         return true;
     }
@@ -327,7 +327,7 @@ namespace tetramesh::delaunay
         if ( m_removed_vertex != invalid_index )
         {
             // Input points can share a vertex; a removed vertex is never one of them.
-            if ( m_removed_vertex < m_tr.m_vertex_tet.size() ) m_tr.m_vertex_tet[ m_removed_vertex ] = invalid_index;
+            m_tr.m_star_seeds.set( m_removed_vertex, invalid_index );
             if ( m_removed_vertex < m_tr.m_vertex_of_point.size() )
                 m_tr.m_vertex_of_point[ m_removed_vertex ] = invalid_index;
         }

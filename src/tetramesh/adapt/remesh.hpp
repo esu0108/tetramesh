@@ -30,7 +30,6 @@ namespace tetramesh::remesh
         std::optional<delaunay::triangulation> tr;
         editing::face_map constraint_faces;
         editing::edge_map constraint_edges;
-        std::vector<char> meshed;         ///< per tetrahedron slot
         std::vector<std::int32_t> region; ///< per tetrahedron slot
 
         bool merged = false;                                       ///< with merged coplanar groups
@@ -41,10 +40,7 @@ namespace tetramesh::remesh
         std::vector<index_t> segment_list;                         ///< their vertex pairs
         bool uncovered = false;                                    ///< part of the input is not in the given mesh
 
-        [[nodiscard]] editing::working_mesh mesh()
-        {
-            return { *tr, constraint_faces, constraint_edges, meshed, region };
-        }
+        [[nodiscard]] editing::working_mesh mesh() { return { *tr, constraint_faces, constraint_edges, region }; }
     };
 
     [[nodiscard]] result<domain_state> rebuild( const tet_mesh& mesh, const surface_mesh_view& input, unsigned threads,

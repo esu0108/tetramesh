@@ -39,9 +39,8 @@ namespace tetramesh::refine
             auto tr = triangulation::from_tetrahedra( geometry::point_store( points ), tets );
             EXPECT_TRUE( tr );
             if ( !tr ) return 0;
-            std::vector<char> meshed( tr->slot_count(), 1 );
             std::vector<std::int32_t> region( tr->slot_count(), 0 );
-            working_mesh mesh{ *tr, faces, edges, meshed, region };
+            working_mesh mesh{ *tr, faces, edges, region };
             constraint_table table( mesh );
             std::vector<index_t> all;
             for ( index_t t = 0; t < tr->slot_count(); ++t )
@@ -82,9 +81,8 @@ namespace tetramesh::refine
                 faces[ { 0, 1, 3 } ] = 1;
                 edge_map edges;
                 edges[ between ] = { 0, 1 };
-                std::vector<char> meshed( tr.slot_count(), 1 );
                 std::vector<std::int32_t> region( tr.slot_count(), 0 );
-                working_mesh mesh{ tr, faces, edges, meshed, region };
+                working_mesh mesh{ tr, faces, edges, region };
                 constraint_table table( mesh );
                 given_up skipped;
                 if ( is_given_up ) skipped.insert( between );
@@ -137,9 +135,8 @@ namespace tetramesh::refine
             const std::uint64_t a = edge_key( 0, 1 ), b = edge_key( 1, 2 );
             edges[ a ] = { 0, 1 };
             edges[ b ] = { 1, 2 };
-            std::vector<char> meshed( tr.slot_count(), 1 );
             std::vector<std::int32_t> region( tr.slot_count(), 0 );
-            working_mesh mesh{ tr, faces, edges, meshed, region };
+            working_mesh mesh{ tr, faces, edges, region };
             const constraint_table table( mesh );
             const given_up skipped;
             splittable_constraints splittable( table, skipped );

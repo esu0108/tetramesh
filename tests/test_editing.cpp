@@ -25,12 +25,11 @@ namespace tetramesh::editing
                 m_faces[ { 0, 1, 2 } ] = 5;
                 m_edges[ support::edge_key( 0, 1 ) ] = input_segment{ 0, 1 };
             }
-            [[nodiscard]] working_mesh mesh() { return { *m_tr, m_faces, m_edges, m_meshed, m_region }; }
+            [[nodiscard]] working_mesh mesh() { return { *m_tr, m_faces, m_edges, m_region }; }
 
             std::optional<delaunay::triangulation> m_tr;
             face_map m_faces;
             edge_map m_edges;
-            std::vector<char> m_meshed;
             std::vector<std::int32_t> m_region;
         };
 

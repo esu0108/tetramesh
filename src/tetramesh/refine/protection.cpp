@@ -26,9 +26,9 @@ namespace tetramesh::refine
         constexpr double infinity = std::numeric_limits<double>::infinity();
         constexpr double acute_angle = protection_regions::acute_angle_deg * std::numbers::pi / 180.0;
 
-        // The smallest angle at uv between two constraint faces with only meshed
-        // tetrahedra between them, in radians. 0 if there is none.
-        double smallest_meshed_wedge( const working_mesh& mesh, index_t u, index_t v )
+        // The smallest angle at uv between two constraint faces with only tetrahedra between
+        // them, in radians. 0 if there is none.
+        double smallest_wedge( const working_mesh& mesh, index_t u, index_t v )
         {
             std::vector<index_t> ring;
             mesh.finite_edge_star( u, v, ring );
@@ -57,7 +57,6 @@ namespace tetramesh::refine
             for ( std::size_t i = 0; i < ring.size(); ++i )
             {
                 double& sum = angle[ wedges.find( i ) ];
-                if ( !mesh.meshed[ ring[ i ] ] ) sum = -infinity;
                 const auto [ c, d ] = opposite_edge( mesh.tr.tet( ring[ i ] ).v, u, v );
                 const vec a = across_edge( c ), b = across_edge( d );
                 if ( length( a ) > 0 && length( b ) > 0 ) sum += angle_between( a, b );
@@ -215,7 +214,7 @@ namespace tetramesh::refine
                     for ( const auto& [ edge, segment ] : std::span( edges ).subspan( begin, end - begin ) )
                     {
                         const auto [ u, v ] = edge_vertices( edge );
-                        const double angle = smallest_meshed_wedge( mesh, u, v );
+                        const double angle = smallest_wedge( mesh, u, v );
                         if ( angle > 0 && angle * 180.0 / std::numbers::pi < narrow )
                             part.push_back( edge_key( segment[ 0 ], segment[ 1 ] ) );
                     }

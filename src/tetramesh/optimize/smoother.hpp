@@ -35,7 +35,7 @@ namespace tetramesh::optimize
         bool smooth_vertex( index_t v );
         bool smooth_interior( index_t v );
         bool smooth_on_boundary( index_t v );
-        // Fills m_star and m_unmeshed; false if v cannot be moved.
+        // Fills m_star; false if v cannot be moved.
         bool interior_star( index_t v );
         bool boundary_star( index_t v );
         std::optional<boundary_chart> chart_of( index_t v ) const;
@@ -55,13 +55,10 @@ namespace tetramesh::optimize
         working_mesh& m_mesh;
         const constraint_table& m_constraints;
         const quality_measure& m_measure;
-        // The tetrahedra around the vertex being smoothed: in the mesh, and outside it. The
-        // latter must stay valid too.
-        std::vector<index_t> m_star, m_unmeshed;
+        std::vector<index_t> m_star; ///< the tetrahedra around the vertex being smoothed
         /// m_star with its qualities. star_quality() moves the one that ended it to the front:
         /// that one often rules out the next position too.
         std::vector<star_member> m_rated;
         std::optional<limit_budget> m_allowed; ///< for m_star, once needed
-        std::vector<index_t> m_around;
     };
 } // namespace tetramesh::optimize

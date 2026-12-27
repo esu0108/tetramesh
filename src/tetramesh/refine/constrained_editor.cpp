@@ -170,10 +170,9 @@ namespace tetramesh::refine
         const vec p = m_mesh.position( r.point );
         double nearest2 = infinity;
         double size = infinity; // an upper bound of the feature size at p
-        // Points on the other side of a surface of the output do not matter.
         for ( const auto& b : c.boundary )
         {
-            if ( !m_mesh.usable( b.owner ) ) continue;
+            if ( !m_mesh.is_tetrahedron( b.owner ) ) continue;
             for ( const index_t x : b.face )
             {
                 const vec d = sub( m_mesh.position( x ), p );
@@ -182,8 +181,6 @@ namespace tetramesh::refine
                 if ( m_feature_size != nullptr ) size = std::min( size, ( *m_feature_size )[ x ] + std::sqrt( d2 ) );
             }
         }
-        // On a constraint outside the output, where no tetrahedron would use the point.
-        if ( nearest2 == infinity ) return false;
         const double nearest = std::sqrt( nearest2 );
         const edge_floor floor = r.floor();
         if ( m_feature_size == nullptr ) return !( nearest < floor.at( infinity ) );
@@ -205,7 +202,7 @@ namespace tetramesh::refine
     {
         meshed_directions directions( p );
         for ( const auto& b : c.boundary )
-            if ( m_mesh.usable( b.owner ) )
+            if ( m_mesh.is_tetrahedron( b.owner ) )
                 directions.add( m_mesh.position( b.face[ 0 ] ), m_mesh.position( b.face[ 1 ] ),
                                 m_mesh.position( b.face[ 2 ] ) );
         return directions;
@@ -235,13 +232,13 @@ namespace tetramesh::refine
     {
         const index_t p = r.point;
         const std::vector<subfacet> split = subfacets_inside( c );
-        std::vector<tetrahedron_space> spaces;
-        spaces.reserve( c.boundary.size() );
-        for ( const auto& b : c.boundary ) spaces.push_back( m_mesh.space( b.owner ) );
+        std::vector<std::int32_t> regions;
+        regions.reserve( c.boundary.size() );
+        for ( const auto& b : c.boundary ) regions.push_back( m_mesh.region[ b.owner ] );
         const auto created = m_mesh.tr.commit_cavity( p, c, context() );
         if ( !created ) return {};
         m_mesh.ensure_slots();
-        for ( std::size_t k = 0; k < created->size(); ++k ) m_mesh.set_space( ( *created )[ k ], spaces[ k ] );
+        for ( std::size_t k = 0; k < created->size(); ++k ) m_mesh.region[ ( *created )[ k ] ] = regions[ k ];
         for ( const auto& [ f, facet ] : split )
         {
             m_constraints.erase_face( f );
@@ -460,12 +457,12 @@ namespace tetramesh::refine
         index_t parent = old.front();
         for ( index_t t : old )
             if ( !m_mesh.tr.is_ghost( t ) ) parent = t;
-        std::vector<tetrahedron_space> spaces( tets.size(), m_mesh.space( parent ) );
-        for ( std::size_t k = 0; k < parents.size(); ++k ) spaces[ k ] = m_mesh.space( parents[ k ] );
+        std::vector<std::int32_t> regions( tets.size(), m_mesh.region[ parent ] );
+        for ( std::size_t k = 0; k < parents.size(); ++k ) regions[ k ] = m_mesh.region[ parents[ k ] ];
         std::vector<index_t> new_tets;
         if ( !m_mesh.tr.replace_tetrahedra( old, tets, &new_tets, context() ) ) return flip_result::impossible;
         m_mesh.ensure_slots();
-        for ( std::size_t k = 0; k < new_tets.size(); ++k ) m_mesh.set_space( new_tets[ k ], spaces[ k ] );
+        for ( std::size_t k = 0; k < new_tets.size(); ++k ) m_mesh.region[ new_tets[ k ] ] = regions[ k ];
         created = std::move( new_tets );
         return flip_result::flipped;
     }

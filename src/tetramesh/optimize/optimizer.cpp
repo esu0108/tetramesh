@@ -77,7 +77,7 @@ namespace tetramesh::optimize
             std::vector<char> vertices_to_repair() const;
             [[nodiscard]] bool is_inverted( index_t t ) const
             {
-                return m_mesh.usable( t ) && !m_mesh.is_positive_rounded( m_mesh.tr.tet( t ).v );
+                return m_mesh.is_tetrahedron( t ) && !m_mesh.is_positive_rounded( m_mesh.tr.tet( t ).v );
             }
             // In the order of the slots.
             std::vector<index_t> inverted_tetrahedra() const;
@@ -196,7 +196,7 @@ namespace tetramesh::optimize
             std::erase_if( next,
                            [ & ]( std::size_t j )
                            {
-                               return !m_mesh.usable( work[ j ].t );
+                               return !m_mesh.is_tetrahedron( work[ j ].t );
                            } );
             return next;
         }
@@ -220,7 +220,7 @@ namespace tetramesh::optimize
                     std::vector<rated_tetrahedron> part;
                     for ( auto t = static_cast<index_t>( begin ); t < end; ++t )
                     {
-                        if ( !m_mesh.usable( t ) ) continue;
+                        if ( !m_mesh.is_tetrahedron( t ) ) continue;
                         const auto& v = m_mesh.tr.tet( t ).v;
                         if ( m_options.repair_only && !near[ v[ 0 ] ] && !near[ v[ 1 ] ] && !near[ v[ 2 ] ] &&
                              !near[ v[ 3 ] ] )
@@ -299,7 +299,7 @@ namespace tetramesh::optimize
                                              {
                                                  detail::smallest_dihedral smallest;
                                                  for ( auto t = static_cast<index_t>( begin ); t < end; ++t )
-                                                     if ( m_mesh.usable( t ) )
+                                                     if ( m_mesh.is_tetrahedron( t ) )
                                                          smallest.include( m_mesh.corners( m_mesh.tr.tet( t ).v ) );
                                                  return smallest.degrees();
                                              } );

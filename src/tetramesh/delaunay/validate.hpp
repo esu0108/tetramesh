@@ -17,13 +17,13 @@ namespace tetramesh::delaunay
 
     enum class check_level
     {
-        /// each tetrahedron with its neighbors: orientation, adjacency, locally convex hull.
-        /// Tetrahedra that are not neighbors may still overlap.
+        /// each tetrahedron with its neighbors: orientation, adjacency. Tetrahedra that are not
+        /// neighbors may still overlap.
         neighbors,
-        /// also: the tetrahedra fill the hull once
-        structure,
-        /// as structure, but the domain need not be convex
+        /// also: the tetrahedra around each edge form one ring, and those at each vertex are found
         domain,
+        /// also: the tetrahedra fill a convex hull once
+        structure,
         /// also: locally Delaunay, and every point is a vertex
         local,
         /// also: no vertex in any circumsphere, no overlap; for small inputs

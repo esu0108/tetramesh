@@ -8,8 +8,13 @@ Version numbers have the form `major.minor.patch`. While the version is 0.x, a n
 
 The public API is that of 0.8.2.
 
+**Changes**
+
+- **Refinement without the outside**: The tetrahedra that fill the space around the solids, and cavities that are not meshed, are now removed before the refinement. Points across a narrow gap, for example, could make the mesh finer than needed. Solids next to each other with a narrow gap between them now need fewer tetrahedra, and hollow cylinders, for example, are meshed in about half the time. Refined meshes differ from those of 0.8.2 for most shapes.
+
 **Fixes**
 
+- For meshes of solids that touch only along an edge, `refine_mesh()` and the other functions that change a mesh failed.
 - For shapes such as hollow cylinders with electrodes, a difference in about the 16th digit of the coordinates could make the generation tens of times slower and give several times as many tetrahedra. There were two causes:
   - Signs that were only rounding noise were trusted, and contradicted each other. This left tetrahedra that were not Delaunay, around which the refinement kept adding points, or flipped the diagonal of a nearly flat quadrilateral back and forth until a limit was reached.
   - When the edges of long, narrow faces at small angles were recovered, each split to avoid the points of the neighboring edge led to the next one, which gave tens of times the points needed. Such shapes now need fewer tetrahedra, whatever their last digits are.

@@ -97,9 +97,8 @@ namespace tetramesh::delaunay
                                         } );
             editing::face_map faces;
             editing::edge_map segments;
-            std::vector<char> meshed;
             std::vector<std::int32_t> region;
-            const editing::working_mesh mesh{ m_tr, faces, segments, meshed, region };
+            const editing::working_mesh mesh{ m_tr, faces, segments, region };
             std::vector<index_t> ring;
             for ( const auto& [ a, b ] : edges )
             {

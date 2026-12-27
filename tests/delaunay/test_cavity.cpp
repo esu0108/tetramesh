@@ -73,6 +73,42 @@ namespace tetramesh::delaunay
                                         } );
         }
 
+        // The top of the cube has two triangles. Their circumcircle contains the point.
+        TEST( Cavity, APointOnTheHullReplacesAllItsTrianglesInConflict )
+        {
+            std::vector<point3d> points;
+            for ( const double z : { 0.0, 1.0 } )
+                for ( const auto& [ x, y ] : { std::array{ 0.0, 0.0 }, { 1.0, 0.0 }, { 1.0, 1.0 }, { 0.0, 1.0 } } )
+                    points.push_back( { x, y, z } );
+            points.push_back( { 0.5, 0.5, 0.5 } );
+            triangulation tr = triangulation::build( points ).value();
+            const auto is_top = [ & ]( const std::array<index_t, 3>& f )
+            {
+                return std::ranges::all_of( f,
+                                            []( index_t v )
+                                            {
+                                                return v >= 4 && v < 8;
+                                            } );
+            };
+            const bool diagonal_46 = tr.has_edge( 4, 6 );
+            ASSERT_NE( diagonal_46, tr.has_edge( 5, 7 ) );
+            const std::array<index_t, 3> triangle =
+                diagonal_46 ? std::array<index_t, 3>{ 4, 5, 6 } : std::array<index_t, 3>{ 4, 5, 7 };
+            const index_t p = point_editor( tr ).add_on_facet( triangle, 0.25, 0.25 );
+            index_t start = 0;
+            while ( !tr.alive( start ) || tr.is_ghost( start ) ) ++start;
+            const auto c = tr.find_cavity( p, start, is_top, is_top );
+            ASSERT_TRUE( c );
+            ASSERT_TRUE( tr.commit_cavity( p, *c ) );
+            for ( index_t v = 4; v < 8; ++v )
+            {
+                EXPECT_TRUE( tr.has_edge( p, v ) );
+                EXPECT_TRUE( tr.has_face( p, v, v == 7 ? 4 : v + 1 ) );
+            }
+            EXPECT_FALSE( tr.has_edge( 4, 6 ) );
+            EXPECT_FALSE( tr.has_edge( 5, 7 ) );
+        }
+
         // Under a square face, one corner of which lies above the plane of the others by 5 times
         // the tolerance.
         TEST( Cavity, NoThinTetrahedronStaysBetweenThePointAndTheSurface )

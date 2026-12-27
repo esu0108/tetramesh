@@ -43,14 +43,14 @@ namespace tetramesh::optimize
             foreign = true; // no slots left: the next round
             return false;
         }
-        const tetrahedron_space space = mesh.space( old.front() );
+        const std::int32_t in_region = mesh.region[ old.front() ];
         std::vector<index_t> created;
         if ( !mesh.tr.replace_tetrahedra( old, tets, &created, region != nullptr ? region->context : nullptr ) )
             return false;
         // These include all vertices of the old ones.
         touch( created );
         mesh.ensure_slots();
-        for ( index_t t : created ) mesh.set_space( t, space );
+        for ( index_t t : created ) mesh.region[ t ] = in_region;
         return true;
     }
 } // namespace tetramesh::optimize

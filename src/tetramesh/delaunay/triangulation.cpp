@@ -38,9 +38,64 @@ namespace tetramesh::delaunay
         for ( index_t x : v )
         {
             if ( x == infinite_vertex ) continue;
-            if ( x >= m_vertex_tet.size() ) m_vertex_tet.resize( std::size_t{ x } + 1, invalid_index );
-            m_vertex_tet[ x ] = t;
+            m_star_seeds.replace_lost( x, t,
+                                       [ & ]( index_t seed )
+                                       {
+                                           return alive( seed ) && support::place_of( m_tets[ seed ].v, x ) != 4;
+                                       } );
         }
+    }
+
+    template <typename F>
+    index_t triangulation::walk_star( index_t u, std::vector<index_t>& seen, F&& f ) const
+    {
+        mark_set& mark = scratch().star;
+        mark.reset();
+        for ( const index_t t : seen ) mark.add( t );
+        // Walk through the faces that contain u.
+        for ( std::size_t k = 0; k < seen.size(); ++k )
+        {
+            if ( f( seen[ k ] ) ) return seen[ k ];
+            const tetrahedron& t = m_tets[ seen[ k ] ];
+            for ( std::size_t i = 0; i < 4; ++i )
+                if ( t.v[ i ] != u && mark.add( t.neighbor( i ) ) ) seen.push_back( t.neighbor( i ) );
+        }
+        return invalid_index;
+    }
+
+    template <typename F>
+    index_t triangulation::find_at_vertex( index_t u, std::vector<index_t>& seen, F&& f ) const
+    {
+        seen.clear();
+        if ( const index_t t = m_star_seeds.first( u ); t != invalid_index ) seen.push_back( t );
+        for ( const index_t t : m_star_seeds.others( u ) ) seen.push_back( t );
+        return walk_star( u, seen, f );
+    }
+
+    void triangulation::find_other_star_parts( std::span<const index_t> ghosts )
+    {
+        // Every part has a ghost.
+        std::vector<char> in_known_part( 4 * ghosts.size(), 0 );     // per corner
+        std::vector<index_t> number( m_tets.size(), invalid_index ); // of a ghost
+        for ( std::size_t g = 0; g < ghosts.size(); ++g ) number[ ghosts[ g ] ] = static_cast<index_t>( g );
+        std::vector<index_t> part;
+        for ( std::size_t g = 0; g < ghosts.size(); ++g )
+            for ( std::size_t i = 0; i < 4; ++i )
+            {
+                const index_t v = m_tets[ ghosts[ g ] ].v[ i ];
+                if ( v == infinite_vertex || in_known_part[ 4 * g + i ] ) continue;
+                part.assign( 1, ghosts[ g ] );
+                bool has_first = false;
+                walk_star( v, part,
+                           [ & ]( index_t t )
+                           {
+                               has_first = has_first || t == m_star_seeds.first( v );
+                               if ( number[ t ] != invalid_index )
+                                   in_known_part[ 4 * number[ t ] + support::place_of( m_tets[ t ].v, v ) ] = 1;
+                               return false;
+                           } );
+                if ( !has_first ) m_star_seeds.add_part( v, ghosts[ g ] );
+            }
     }
 
     index_t triangulation::allocate( region_context* in_round )
@@ -111,7 +166,7 @@ namespace tetramesh::delaunay
         }
         support::grow_to( m_mark, m_tets.size(), std::uint32_t{ 0 } );
         m_vertex_of_point.resize( m_store.size(), invalid_index );
-        m_vertex_tet.resize( m_store.size(), invalid_index );
+        m_star_seeds.resize( m_store.size() );
     }
 
     void triangulation::end_round( std::span<region_context> regions )
@@ -142,15 +197,14 @@ namespace tetramesh::delaunay
             if ( t.v[ 0 ] == invalid_index ) continue;
             for ( index_t& v : t.v ) v = rename( v );
         }
-        std::vector<index_t> vop( m_store.size(), invalid_index ), vt( m_store.size(), invalid_index );
+        std::vector<index_t> vop( m_store.size(), invalid_index );
         for ( std::size_t v = 0; v < map.size(); ++v )
         {
             if ( map[ v ] == invalid_index ) continue;
             if ( v < m_vertex_of_point.size() ) vop[ map[ v ] ] = rename( m_vertex_of_point[ v ] );
-            if ( v < m_vertex_tet.size() ) vt[ map[ v ] ] = m_vertex_tet[ v ];
         }
         m_vertex_of_point = std::move( vop );
-        m_vertex_tet = std::move( vt );
+        m_star_seeds.rename( map, m_store.size() );
         if ( m_last_inserted != invalid_index && m_last_inserted < map.size() )
             m_last_inserted = map[ m_last_inserted ];
         m_cavity_vertices_valid = false;
@@ -189,26 +243,11 @@ namespace tetramesh::delaunay
 
     void triangulation::collect_star( index_t u, std::vector<index_t>& out, bool include_ghosts ) const
     {
-        out.clear();
-        const index_t start = incident_tetrahedron( u );
-        if ( start == invalid_index ) return;
-        auto& sc = scratch();
-        mark_set& mark = sc.star;
-        mark.reset();
-        // Walk through the faces that contain u.
-        std::vector<index_t>& seen = out;
-        seen.push_back( start );
-        mark.add( start );
-        for ( std::size_t k = 0; k < seen.size(); ++k )
-        {
-            const tetrahedron& t = m_tets[ seen[ k ] ];
-            for ( std::size_t i = 0; i < 4; ++i )
-            {
-                if ( t.v[ i ] == u ) continue;
-                const index_t n = t.neighbor( i );
-                if ( mark.add( n ) ) seen.push_back( n );
-            }
-        }
+        find_at_vertex( u, out,
+                        []( index_t )
+                        {
+                            return false;
+                        } );
         if ( !include_ghosts )
         {
             out.erase( std::remove_if( out.begin(), out.end(),
@@ -243,56 +282,23 @@ namespace tetramesh::delaunay
 
     index_t triangulation::tetrahedron_at_edge( index_t u, index_t v ) const
     {
-        const index_t start = u == v ? invalid_index : incident_tetrahedron( u );
-        if ( start == invalid_index ) return invalid_index;
-        auto& sc = scratch();
-        mark_set& mark = sc.star;
-        mark.reset();
-        std::vector<index_t>& seen = sc.edge_walk;
-        seen.clear();
-        seen.push_back( start );
-        mark.add( start );
-        for ( std::size_t k = 0; k < seen.size(); ++k )
-        {
-            const tetrahedron& t = m_tets[ seen[ k ] ];
-            for ( std::size_t i = 0; i < 4; ++i )
-            {
-                const index_t w = t.v[ i ];
-                if ( w == v ) return seen[ k ];
-                if ( w == u ) continue;
-                const index_t n = t.neighbor( i );
-                if ( mark.add( n ) ) seen.push_back( n );
-            }
-        }
-        return invalid_index;
+        if ( u == v ) return invalid_index;
+        return find_at_vertex( u, scratch().edge_walk,
+                               [ & ]( index_t t )
+                               {
+                                   return support::place_of( m_tets[ t ].v, v ) != 4;
+                               } );
     }
 
     bool triangulation::has_face( index_t a, index_t b, index_t c ) const
     {
-        const index_t start = a == b || b == c || a == c ? invalid_index : incident_tetrahedron( a );
-        if ( start == invalid_index ) return false;
-        auto& sc = scratch();
-        mark_set& mark = sc.star;
-        mark.reset();
-        std::vector<index_t>& seen = sc.edge_walk;
-        seen.clear();
-        seen.push_back( start );
-        mark.add( start );
-        for ( std::size_t k = 0; k < seen.size(); ++k )
+        if ( a == b || b == c || a == c ) return false;
+        const auto has = [ & ]( index_t t )
         {
-            const tetrahedron& t = m_tets[ seen[ k ] ];
-            const auto& v = t.v;
-            const bool hb = v[ 0 ] == b || v[ 1 ] == b || v[ 2 ] == b || v[ 3 ] == b;
-            const bool hc = v[ 0 ] == c || v[ 1 ] == c || v[ 2 ] == c || v[ 3 ] == c;
-            if ( hb && hc ) return true;
-            for ( std::size_t i = 0; i < 4; ++i )
-            {
-                if ( v[ i ] == a ) continue;
-                const index_t n = t.neighbor( i );
-                if ( mark.add( n ) ) seen.push_back( n );
-            }
-        }
-        return false;
+            const auto& v = m_tets[ t ].v;
+            return support::place_of( v, b ) != 4 && support::place_of( v, c ) != 4;
+        };
+        return find_at_vertex( a, scratch().edge_walk, has ) != invalid_index;
     }
 
     index_t triangulation::locate( index_t p )
@@ -429,7 +435,7 @@ namespace tetramesh::delaunay
             }
             if ( finite_hint == invalid_index && !is_ghost( nt ) ) finite_hint = nt;
             for ( index_t v : b.v )
-                if ( v != infinite_vertex ) m_vertex_tet[ v ] = nt;
+                if ( v != infinite_vertex ) m_star_seeds.set( v, nt );
         }
         std::sort( m_links.begin(), m_links.end(),
                    []( const pending_link& a, const pending_link& b )

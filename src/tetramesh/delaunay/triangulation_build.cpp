@@ -1,5 +1,6 @@
 #include "tetramesh/geometry/vec3.hpp"
 #include "tetramesh/support/mesh_keys.hpp"
+#include "tetramesh/delaunay/ghost_pairs.hpp"
 #include "tetramesh/delaunay/triangulation_detail.hpp"
 
 #include <algorithm>
@@ -50,7 +51,7 @@ namespace tetramesh::delaunay
             m_tets.push_back( { v, { invalid_index, invalid_index, invalid_index, invalid_index } } );
             for ( std::size_t i = 0; i < 4; ++i )
                 faces.push_back( { support::sorted( support::inward_face( v, i ) ), encode( t, i ) } );
-            for ( index_t x : v ) m_vertex_tet[ x ] = t;
+            for ( index_t x : v ) m_star_seeds.set( x, t );
         }
         std::sort( faces.begin(), faces.end() );
         std::vector<index_t> boundary;
@@ -68,37 +69,72 @@ namespace tetramesh::delaunay
         return boundary;
     }
 
-    result<void> triangulation::add_ghosts( std::span<const index_t> boundary )
+    result<void> triangulation::close_boundary( std::span<const index_t> boundary )
     {
+        const auto ghosts = add_ghosts( boundary );
+        if ( !ghosts ) return ghosts.error();
+        find_other_star_parts( *ghosts );
+        return {};
+    }
+
+    result<std::vector<index_t>> triangulation::add_ghosts( std::span<const index_t> boundary )
+    {
+        std::vector<index_t> ghosts;
+        ghosts.reserve( boundary.size() );
         std::vector<face_at> faces; // those with the infinite vertex
         faces.reserve( 3 * boundary.size() );
         for ( const index_t face : boundary )
         {
             // Two vertices are swapped to keep the orientation of ghosts.
             const std::size_t i = face_of( face );
-            const auto ghost = static_cast<index_t>( m_tets.size() );
+            const index_t ghost = allocate();
             tetrahedron g{ m_tets[ tet_of( face ) ].v, { invalid_index, invalid_index, invalid_index, invalid_index } };
             g.v[ i ] = infinite_vertex;
             std::swap( g.v[ ( i + 1 ) % 4 ], g.v[ ( i + 2 ) % 4 ] );
-            m_tets.push_back( g );
+            m_tets[ ghost ] = g;
+            ghosts.push_back( ghost );
             link( face, encode( ghost, i ) );
             for ( std::size_t k = 0; k < 4; ++k )
                 if ( k != i )
                     faces.push_back( { support::sorted( support::inward_face( g.v, k ) ), encode( ghost, k ) } );
         }
         std::sort( faces.begin(), faces.end() );
-        const auto same = [ & ]( std::size_t i, std::size_t j )
+        std::vector<ghost_at_edge> around;
+        for ( std::size_t i = 0; i < faces.size(); )
         {
-            return j < faces.size() && faces[ i ].key == faces[ j ].key;
-        };
-        for ( std::size_t i = 0; i < faces.size(); i += 2 )
-        {
-            if ( !same( i, i + 1 ) || same( i, i + 2 ) )
-                return error{ error_code::invalid_input,
-                              "from_tetrahedra: a boundary edge is not shared by exactly two boundary faces" };
-            link( faces[ i ].face, faces[ i + 1 ].face );
+            const support::triple& key = faces[ i ].key;
+            around.clear();
+            for ( ; i < faces.size() && faces[ i ].key == key; ++i )
+            {
+                const index_t face = faces[ i ].face;
+                around.push_back( ghost_seen_from_edge( m_tets[ tet_of( face ) ].v, face_of( face ), face ) );
+            }
+            if ( !pair_across_gaps( m_store, key[ 0 ], key[ 1 ], around ) )
+                return error{ error_code::invalid_input, "the boundary of the tetrahedra is not closed at an edge" };
+            for ( std::size_t k = 0; k < around.size(); k += 2 ) link( around[ k ].id, around[ k + 1 ].id );
         }
-        return {};
+        return ghosts;
+    }
+
+    result<void> triangulation::keep_tetrahedra( tet_predicate kept )
+    {
+        std::vector<char> stays( m_tets.size(), 0 );
+        for ( index_t t = 0; t < m_tets.size(); ++t ) stays[ t ] = alive( t ) && !is_ghost( t ) && kept( t ) ? 1 : 0;
+        m_star_seeds.clear( m_store.size() );
+        std::vector<index_t> boundary;
+        for ( index_t t = 0; t < m_tets.size(); ++t )
+        {
+            if ( !stays[ t ] ) continue;
+            m_hint = t;
+            for ( std::size_t i = 0; i < 4; ++i )
+            {
+                m_star_seeds.set( m_tets[ t ].v[ i ], t );
+                if ( !stays[ m_tets[ t ].neighbor( i ) ] ) boundary.push_back( encode( t, i ) );
+            }
+        }
+        for ( index_t t = 0; t < stays.size(); ++t )
+            if ( !stays[ t ] && alive( t ) ) release( t );
+        return close_boundary( boundary );
     }
 
     void triangulation::initialize( index_t a, index_t b, index_t c, index_t d )
@@ -106,12 +142,12 @@ namespace tetramesh::delaunay
         if ( geometry::orient3d( m_store, a, b, c, d ) == sign::negative ) std::swap( b, c );
         m_tets.assign( 1, { { a, b, c, d }, {} } );
         const std::array<index_t, 4> faces{ encode( 0, 0 ), encode( 0, 1 ), encode( 0, 2 ), encode( 0, 3 ) };
-        const result<void> closed = add_ghosts( faces );
+        for ( index_t v : { a, b, c, d } ) m_star_seeds.set( v, 0 );
+        const result<void> closed = close_boundary( faces );
         assert( closed );
         ( void )closed;
         m_mark.assign( m_tets.size(), 0 );
         m_hint = 0;
-        for ( index_t v : { a, b, c, d } ) m_vertex_tet[ v ] = 0;
     }
 
     std::vector<std::array<index_t, 4>> triangulation::finite_tetrahedra() const
@@ -140,7 +176,7 @@ namespace tetramesh::delaunay
             if ( v >= infinite_vertex )
                 return error{ error_code::unsupported_geometry, "too many vertices for 32-bit indices" };
             m_vertex_of_point.push_back( invalid_index );
-            m_vertex_tet.push_back( invalid_index );
+            m_star_seeds.resize( m_store.size() );
             index_t near = t <= 0.5 ? incident_tetrahedron( m_vertex_of_point[ a ] )
                                     : incident_tetrahedron( m_vertex_of_point[ b ] );
             if ( near != invalid_index && is_ghost( near ) )
@@ -180,11 +216,11 @@ namespace tetramesh::delaunay
             tr.m_store = std::move( store );
             tr.m_vertex_of_point.resize( n );
             for ( std::size_t v = 0; v < n; ++v ) tr.m_vertex_of_point[ v ] = static_cast<index_t>( v );
-            tr.m_vertex_tet.assign( n, invalid_index );
+            tr.m_star_seeds.clear( n );
             tr.m_tets.reserve( tets.size() * 5 / 4 + 16 );
             const auto boundary = tr.add_tetrahedra( tets );
             if ( !boundary ) return boundary.error();
-            if ( auto r = tr.add_ghosts( *boundary ); !r ) return r.error();
+            if ( auto r = tr.close_boundary( *boundary ); !r ) return r.error();
             tr.m_mark.assign( tr.m_tets.size(), 0 );
             tr.m_stats.input_points = n;
             tr.m_stats.inserted_points = n;
@@ -278,7 +314,7 @@ namespace tetramesh::delaunay
             triangulation tr;
             tr.m_store = geometry::point_store( points, options.planes );
             tr.m_vertex_of_point.assign( n, invalid_index );
-            tr.m_vertex_tet.assign( n, invalid_index );
+            tr.m_star_seeds.clear( n );
             tr.m_rng = options.seed;
             tr.m_stats.input_points = n;
             const std::vector<index_t> first = independent_points( tr.m_store, order );

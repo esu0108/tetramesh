@@ -55,7 +55,7 @@ namespace tetramesh::optimize
 
         [[nodiscard]] bool is_poor( index_t t ) const
         {
-            return mesh.usable( t ) && measure.quality( mesh.tr.tet( t ).v ) < threshold;
+            return mesh.is_tetrahedron( t ) && measure.quality( mesh.tr.tet( t ).v ) < threshold;
         }
 
         /// Whether t may be changed. If not, sets `foreign`.

@@ -4,6 +4,7 @@
 // vertex; degenerate cases are decided by Simulation of Simplicity (sos.hpp), so the
 // result is unique.
 
+#include "tetramesh/delaunay/star_seeds.hpp"
 #include "tetramesh/geometry/bounding_box.hpp"
 #include "tetramesh/geometry/point.hpp"
 #include "tetramesh/geometry/point_store.hpp"
@@ -92,11 +93,14 @@ namespace tetramesh::delaunay
                                                           const delaunay_options& options = {} );
 
         /// The triangulation of a domain from its tetrahedra. Its boundary faces get
-        /// ghosts, so the outside is never entered. The domain need not be convex.
+        /// ghosts, so the outside is never entered. The domain need not be convex, and parts of
+        /// it may touch only along edges or at vertices.
         /// Errors: invalid_input (not a valid domain), unsupported_geometry (capacity),
         /// out_of_memory.
         [[nodiscard]] static result<triangulation> from_tetrahedra( geometry::point_store store,
                                                                     std::span<const std::array<index_t, 4>> tets );
+
+        using tet_predicate = support::function_ref<bool( index_t )>;
 
         /// The input points, then the added ones.
         [[nodiscard]] const geometry::point_store& store() const noexcept { return m_store; }
@@ -119,10 +123,7 @@ namespace tetramesh::delaunay
         [[nodiscard]] const delaunay_statistics& statistics() const noexcept { return m_stats; }
 
         /// A tetrahedron or ghost at v; invalid_index if v is no vertex.
-        [[nodiscard]] index_t incident_tetrahedron( index_t v ) const noexcept
-        {
-            return v < m_vertex_tet.size() ? m_vertex_tet[ v ] : invalid_index;
-        }
+        [[nodiscard]] index_t incident_tetrahedron( index_t v ) const noexcept { return m_star_seeds.first( v ); }
 
         /// A tetrahedron or ghost with the edge uv; invalid_index if it is none.
         [[nodiscard]] index_t tetrahedron_at_edge( index_t u, index_t v ) const;
@@ -147,6 +148,10 @@ namespace tetramesh::delaunay
         /// p is inside the (perturbed) circumsphere of t; for a ghost, beyond its hull
         /// face, or in its plane and inside the circumcircle.
         [[nodiscard]] bool in_conflict( index_t t, index_t p ) const;
+
+        /// Removes the other tetrahedra. The rest has ghosts as after from_tetrahedra().
+        /// Errors: invalid_input (the boundary is not closed). The triangulation is unusable then.
+        [[nodiscard]] result<void> keep_tetrahedra( tet_predicate kept );
 
         /// Inserts a + t (b - a) for two input points; t as in point_store::add_implicit().
         /// Returns the new vertex, or an existing one at the same position.
@@ -199,7 +204,6 @@ namespace tetramesh::delaunay
         };
         using face_predicate = support::function_ref<bool( const std::array<index_t, 3>& )>;
         using edge_predicate = support::function_ref<bool( index_t, index_t )>;
-        using tet_predicate = support::function_ref<bool( index_t )>;
         /// The tetrahedra that a search may enter, and a box around their vertices: a search that
         /// needs others ends sooner if it is known.
         struct search_region
@@ -242,8 +246,11 @@ namespace tetramesh::delaunay
         void initialize( index_t a, index_t b, index_t c, index_t d );
         // Returns the boundary faces (encoded).
         result<std::vector<index_t>> add_tetrahedra( std::span<const std::array<index_t, 4>> tets );
-        // One ghost per boundary face.
-        result<void> add_ghosts( std::span<const index_t> boundary );
+        // Adds one ghost per boundary face. m_star_seeds must have a tetrahedron at each vertex, and
+        // gets those of the other parts.
+        result<void> close_boundary( std::span<const index_t> boundary );
+        result<std::vector<index_t>> add_ghosts( std::span<const index_t> boundary );
+        void find_other_star_parts( std::span<const index_t> ghosts );
         void link( index_t a, index_t b ); // encoded faces
         void set_vertices( index_t t, const std::array<index_t, 4>& v );
 
@@ -277,6 +284,13 @@ namespace tetramesh::delaunay
         [[nodiscard]] std::uint32_t outside() const { return m_epoch + 1; }
         index_t locate( index_t p );
         void collect_star( index_t u, std::vector<index_t>& out, bool include_ghosts ) const;
+        // Calls f( t ) for the tetrahedra and ghosts at u that are connected to those in `seen`, which
+        // gets all of them, until it returns true. Returns that one; invalid_index if there is none.
+        template <typename F>
+        index_t walk_star( index_t u, std::vector<index_t>& seen, F&& f ) const;
+        // The same for all tetrahedra and ghosts at u.
+        template <typename F>
+        index_t find_at_vertex( index_t u, std::vector<index_t>& seen, F&& f ) const;
         index_t allocate( region_context* in_round = nullptr );
         void release( index_t t, region_context* in_round = nullptr );
 
@@ -286,7 +300,7 @@ namespace tetramesh::delaunay
         std::vector<std::uint32_t> m_mark; // per tetrahedron: in_cavity(), outside() or an older mark
         std::uint32_t m_epoch = 0;         // increased by 2 for every cavity
         std::vector<index_t> m_vertex_of_point;
-        std::vector<index_t> m_vertex_tet; // one tetrahedron at each vertex
+        star_seeds m_star_seeds;
         index_t m_hint = 0;
         std::uint64_t m_rng = 0;
         delaunay_statistics m_stats;

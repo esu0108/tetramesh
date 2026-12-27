@@ -125,17 +125,6 @@ namespace tetramesh
             EXPECT_FALSE( delaunay::triangulation::from_tetrahedra( geometry::point_store( pts ), bad ) );
         }
 
-        // Four boundary faces meet at the shared edge.
-        TEST( Triangulation, FromTetrahedraRejectsAnEdgeWithFourBoundaryFaces )
-        {
-            const std::vector<geometry::point3d> pts{ { 0, 0, 0 }, { 0, 0, 1 },  { 1, 0, 0 },
-                                                      { 0, 1, 0 }, { -1, 0, 0 }, { 0, -1, 0 } };
-            const std::vector<std::array<index_t, 4>> one{ { 0, 2, 3, 1 } };
-            const std::vector<std::array<index_t, 4>> two{ { 0, 2, 3, 1 }, { 0, 4, 5, 1 } };
-            EXPECT_TRUE( delaunay::triangulation::from_tetrahedra( geometry::point_store( pts ), one ) );
-            EXPECT_FALSE( delaunay::triangulation::from_tetrahedra( geometry::point_store( pts ), two ) );
-        }
-
         TEST( Adapt, RefinesWhereTheElementSizesAsk )
         {
             // Only the part left of x = 1.5 is refined; the far part must stay the same.

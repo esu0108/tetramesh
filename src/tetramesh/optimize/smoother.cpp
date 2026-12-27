@@ -130,18 +130,16 @@ namespace tetramesh::optimize
         {
             return m_mesh.is_positive( m_mesh.tr.tet( t ).v );
         };
-        return std::all_of( m_star.begin(), m_star.end(), positive ) &&
-               std::all_of( m_unmeshed.begin(), m_unmeshed.end(), positive );
+        return std::all_of( m_star.begin(), m_star.end(), positive );
     }
 
     bool smoother::interior_star( index_t v )
     {
         m_mesh.tr.star_with_ghosts( v, m_star );
-        m_unmeshed.clear();
         return std::all_of( m_star.begin(), m_star.end(),
                             [ & ]( index_t t )
                             {
-                                return m_mesh.usable( t ) && m_context.owns( t );
+                                return m_mesh.is_tetrahedron( t ) && m_context.owns( t );
                             } );
     }
 
@@ -211,22 +209,13 @@ namespace tetramesh::optimize
 
     bool smoother::boundary_star( index_t v )
     {
-        m_mesh.tr.star_with_ghosts( v, m_around );
-        m_star.clear();
-        m_unmeshed.clear();
-        for ( index_t t : m_around )
-        {
-            const auto& tv = m_mesh.tr.tet( t ).v;
-            if ( m_mesh.tr.is_ghost( t ) )
-            {
-                const std::size_t infinite = support::place_of( tv, delaunay::infinite_vertex );
-                if ( !m_constraints.is_constraint( support::inward_face( tv, infinite ) ) ) return false;
-                continue;
-            }
-            if ( !m_context.owns( t ) ) return false;
-            ( m_mesh.meshed[ t ] ? m_star : m_unmeshed ).push_back( t );
-        }
-        return !m_star.empty();
+        m_mesh.tr.star( v, m_star );
+        // Empty for a point of the boundary recovery outside the meshed spaces.
+        return !m_star.empty() && std::all_of( m_star.begin(), m_star.end(),
+                                               [ & ]( index_t t )
+                                               {
+                                                   return m_context.owns( t );
+                                               } );
     }
 
     std::optional<smoother::boundary_chart> smoother::segment_chart_of( index_t v ) const
@@ -241,16 +230,15 @@ namespace tetramesh::optimize
         // Between the neighbors on the segment.
         c.low = -1;
         c.high = 2;
-        for ( const auto* tets : { &m_star, &m_unmeshed } )
-            for ( index_t t : *tets )
-                for ( index_t x : m_mesh.tr.tet( t ).v )
-                {
-                    if ( x == v || !m_constraints.has_edge( edge_key( v, x ) ) ) continue;
-                    const double u = segment_parameter( store, x, segment );
-                    if ( !std::isfinite( u ) ) return std::nullopt;
-                    if ( u < c.now.t ) c.low = std::max( c.low, u );
-                    if ( u > c.now.t ) c.high = std::min( c.high, u );
-                }
+        for ( index_t t : m_star )
+            for ( index_t x : m_mesh.tr.tet( t ).v )
+            {
+                if ( x == v || !m_constraints.has_edge( edge_key( v, x ) ) ) continue;
+                const double u = segment_parameter( store, x, segment );
+                if ( !std::isfinite( u ) ) return std::nullopt;
+                if ( u < c.now.t ) c.low = std::max( c.low, u );
+                if ( u > c.now.t ) c.high = std::min( c.high, u );
+            }
         if ( !( c.low >= 0 && c.high <= 1 && c.low < c.now.t && c.now.t < c.high ) ) return std::nullopt;
         return c;
     }
@@ -301,7 +289,6 @@ namespace tetramesh::optimize
             return false;
         }
         m_context.touch( m_star );
-        m_context.touch( m_unmeshed );
         ++m_context.counts.smoothed;
         ++m_context.counts.boundary_smoothed;
         return true;

@@ -8,23 +8,23 @@
 
 namespace tetramesh::editing
 {
-    std::vector<meshed_edge> working_mesh::meshed_edges() const
+    std::vector<edge_of_region> working_mesh::all_edges() const
     {
-        std::vector<meshed_edge> edges_of_all;
+        std::vector<edge_of_region> edges_of_all;
         for ( index_t t = 0; t < tr.slot_count(); ++t )
-            if ( usable( t ) )
+            if ( is_tetrahedron( t ) )
                 for_each_edge( tr.tet( t ).v,
                                [ & ]( index_t a, index_t b )
                                {
                                    edges_of_all.push_back( { edge_key( a, b ), region[ t ] } );
                                } );
         std::stable_sort( edges_of_all.begin(), edges_of_all.end(),
-                          []( const meshed_edge& a, const meshed_edge& b )
+                          []( const edge_of_region& a, const edge_of_region& b )
                           {
                               return a.key < b.key;
                           } );
         edges_of_all.erase( std::unique( edges_of_all.begin(), edges_of_all.end(),
-                                         []( const meshed_edge& a, const meshed_edge& b )
+                                         []( const edge_of_region& a, const edge_of_region& b )
                                          {
                                              return a.key == b.key;
                                          } ),
@@ -66,12 +66,12 @@ namespace tetramesh::editing
         std::vector<sizing::region_border> borders;
         for ( index_t t = 0; t < tr.slot_count(); ++t )
         {
-            if ( !usable( t ) ) continue;
+            if ( !is_tetrahedron( t ) ) continue;
             const auto& tet = tr.tet( t );
             for ( std::size_t i = 0; i < 4; ++i )
             {
                 const index_t u = tet.adj[ i ] >> 2;
-                if ( u < t || !usable( u ) || region[ t ] == region[ u ] ) continue;
+                if ( u < t || !is_tetrahedron( u ) || region[ t ] == region[ u ] ) continue;
                 const triple f = support::inward_face( tet.v, i );
                 borders.push_back(
                     { { position( f[ 0 ] ), position( f[ 1 ] ), position( f[ 2 ] ) }, { region[ t ], region[ u ] } } );

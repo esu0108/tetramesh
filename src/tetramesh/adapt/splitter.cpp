@@ -69,13 +69,13 @@ namespace tetramesh::remesh
             std::vector<index_t> m_ring, m_created;
             std::vector<subfacet> m_subfacets;
             std::vector<tetrahedron_vertices> m_new;
-            std::vector<tetrahedron_space> m_spaces;
+            std::vector<std::int32_t> m_regions; // of m_new
         };
 
         std::vector<long_edge> splitter::long_edges() const
         {
             std::vector<long_edge> out;
-            for ( const auto& [ key, region ] : m_mesh.meshed_edges() )
+            for ( const auto& [ key, region ] : m_mesh.all_edges() )
             {
                 const auto [ a, b ] = edge_vertices( key );
                 const double l = m_options.target.edge_ratio( m_mesh.position( a ), m_mesh.position( b ), region );
@@ -190,14 +190,14 @@ namespace tetramesh::remesh
         bool splitter::split_ring( index_t u, index_t v, index_t p )
         {
             m_new.clear();
-            m_spaces.clear();
+            m_regions.clear();
             for ( const index_t t : m_ring )
                 for ( const index_t gone : { u, v } )
                 {
                     const tetrahedron_vertices half = replaced( m_mesh.tr.tet( t ).v, gone, p );
-                    if ( m_mesh.meshed[ t ] && is_finite( half ) && !m_mesh.is_positive_rounded( half ) ) return false;
+                    if ( is_finite( half ) && !m_mesh.is_positive_rounded( half ) ) return false;
                     m_new.push_back( half );
-                    m_spaces.push_back( m_mesh.space( t ) );
+                    m_regions.push_back( m_mesh.region[ t ] );
                 }
             return true;
         }
@@ -205,7 +205,7 @@ namespace tetramesh::remesh
         void splitter::update_after( index_t u, index_t v, index_t p, const std::optional<input_segment>& segment )
         {
             m_mesh.ensure_slots();
-            for ( std::size_t j = 0; j < m_created.size(); ++j ) m_mesh.set_space( m_created[ j ], m_spaces[ j ] );
+            for ( std::size_t j = 0; j < m_created.size(); ++j ) m_mesh.region[ m_created[ j ] ] = m_regions[ j ];
             for ( const auto& [ w, facet ] : m_subfacets )
             {
                 m_constraints.erase_face( support::sorted( { u, v, w } ) );

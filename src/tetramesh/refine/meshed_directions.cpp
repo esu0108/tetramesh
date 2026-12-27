@@ -28,7 +28,7 @@ namespace tetramesh::refine
         mesh.tr.star( v, star );
         for ( const index_t t : star )
         {
-            if ( !mesh.usable( t ) ) continue;
+            if ( !mesh.is_tetrahedron( t ) ) continue;
             const triple f = support::inward_face( mesh.tr.tet( t ).v, support::place_of( mesh.tr.tet( t ).v, v ) );
             out.add( mesh.position( f[ 0 ] ), mesh.position( f[ 1 ] ), mesh.position( f[ 2 ] ) );
         }

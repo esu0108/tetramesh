@@ -49,7 +49,6 @@ namespace tetramesh::remesh
                 find_facets();
                 find_constraint_faces();
                 find_constraint_edges();
-                m_out.meshed.assign( m_mesh.tetrahedron_regions.size(), 1 );
                 m_out.region = m_mesh.tetrahedron_regions;
                 m_out.mesh().ensure_slots();
                 return std::move( m_out );
@@ -300,20 +299,11 @@ namespace tetramesh::remesh
         if ( const auto check = delaunay::check_triangulation( *ds.tr, delaunay::check_level::domain, threads );
              !check.ok )
             return output_error( "tetrahedralization invalid: " + check.message );
-        auto built = detail::build_tet_mesh(
-            *ds.tr, input.coordinates,
-            [ m = ds.mesh() ]( index_t t )
-            {
-                return m.space( t );
-            },
-            ds.constraint_faces, ds.facet_ids, /*interior_faces=*/true );
+        auto built = detail::build_tet_mesh( *ds.tr, input.coordinates, ds.region, ds.constraint_faces, ds.facet_ids,
+                                             /*interior_faces=*/true );
         if ( !built ) return output_error( built.error().message );
         tet_mesh& out = built->mesh;
-        detail::store_segment_edges( out, ds.constraint_edges, ds.given_segments,
-                                     []( index_t, index_t )
-                                     {
-                                         return true;
-                                     } );
+        detail::store_segment_edges( out, ds.constraint_edges, ds.given_segments );
         if ( ds.merged )
         {
             out.surface_triangles = mesh.surface_triangles;

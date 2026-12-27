@@ -43,7 +43,7 @@ namespace tetramesh::refine
             void for_each_tetrahedron( F&& f ) const
             {
                 for ( index_t t = 0; t < m_mesh.tr.slot_count(); ++t )
-                    if ( m_mesh.usable( t ) ) f( t );
+                    if ( m_mesh.is_tetrahedron( t ) ) f( t );
             }
 
             refine_statistics finish();

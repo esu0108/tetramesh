@@ -113,7 +113,7 @@ namespace tetramesh::refine
         // Every new edge joins p to the boundary of the cavity, so this bounds the
         // shortest one. Stores the feature size of p.
         bool keeps_distance( const insert_request& r, const cavity& c );
-        // From p into the tetrahedra of the output that replace the cavity.
+        // From p into the tetrahedra that replace the cavity.
         meshed_directions directions_into( const vec& p, const cavity& c ) const;
         struct subfacet
         {

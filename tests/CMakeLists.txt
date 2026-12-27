@@ -68,6 +68,7 @@ add_executable(tetramesh_tests
     test_combine.cpp
     test_connectivity.cpp
     test_hollow_cylinder.cpp
+    test_touching_bodies.cpp
     test_imprint.cpp
     test_locate.cpp
     test_repair.cpp

@@ -136,6 +136,34 @@ namespace tetramesh::delaunay
             return e & 3u;
         }
 
+        // Sorted vertices, and the parity of the permutation that sorts them.
+        struct face_key
+        {
+            std::array<index_t, 3> s;
+            bool odd;
+        };
+
+        [[nodiscard]] inline face_key make_face_key( std::array<index_t, 3> f ) noexcept
+        {
+            bool odd = false;
+            if ( f[ 0 ] > f[ 1 ] )
+            {
+                std::swap( f[ 0 ], f[ 1 ] );
+                odd = !odd;
+            }
+            if ( f[ 1 ] > f[ 2 ] )
+            {
+                std::swap( f[ 1 ], f[ 2 ] );
+                odd = !odd;
+            }
+            if ( f[ 0 ] > f[ 1 ] )
+            {
+                std::swap( f[ 0 ], f[ 1 ] );
+                odd = !odd;
+            }
+            return { f, odd };
+        }
+
         // The smallest of 0 .. 3 that is neither a nor b.
         inline std::size_t first_other( std::size_t a, std::size_t b )
         {

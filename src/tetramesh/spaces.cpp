@@ -47,8 +47,17 @@ namespace tetramesh::detail
                 m_out.region.assign( m_out.count, 0 );
                 m_out.meshed.assign( m_out.count, 0 );
                 if ( auto r = m_seeds.empty() ? mesh_by_nesting() : mesh_by_seeds(); !r ) return r.error();
-                if ( m_plc && m_seeds.empty() )
-                    if ( auto r = check_triangles_bordered(); !r ) return r.error();
+                find_left_out();
+                // A facet of a PLC can lie outside everything.
+                if ( m_seeds.empty() && !m_out.left_out.empty() )
+                {
+                    const index_t facet = m_faces.at( m_out.left_out.front() );
+                    return region_error( error_code::invalid_input,
+                                         "input triangle " + std::to_string( facet ) +
+                                             " does not border a meshed space (give region seeds to mesh the "
+                                             "spaces it bounds)",
+                                         { facet } );
+                }
                 return std::move( m_out );
             }
 
@@ -66,8 +75,7 @@ namespace tetramesh::detail
             result<void> mesh_by_nesting();
             result<void> mesh_by_seeds();
             result<std::uint32_t> locate_seed( std::size_t k ) const;
-            // A facet of a PLC can lie outside everything.
-            result<void> check_triangles_bordered() const;
+            void find_left_out();
 
             [[nodiscard]] triple face( index_t t, std::size_t i ) const
             {
@@ -248,23 +256,15 @@ namespace tetramesh::detail
             return found;
         }
 
-        result<void> space_classifier::check_triangles_bordered() const
+        void space_classifier::find_left_out()
         {
             for ( index_t t = 0; t < m_tr.slot_count(); ++t )
             {
                 if ( !finite( t ) || m_out.meshed[ m_out.component[ t ] ] ) continue;
                 for ( std::size_t i = 0; i < 4; ++i )
-                {
-                    if ( !on_facet( t, i ) || m_out.meshed[ m_out.component[ neighbor( t, i ) ] ] ) continue;
-                    const index_t facet = m_faces.at( face( t, i ) );
-                    return region_error( error_code::invalid_input,
-                                         "input triangle " + std::to_string( facet ) +
-                                             " does not border a meshed space (give region seeds to mesh the "
-                                             "spaces it bounds)",
-                                         { facet } );
-                }
+                    if ( on_facet( t, i ) && !m_out.meshed[ m_out.component[ neighbor( t, i ) ] ] )
+                        m_out.left_out.push_back( face( t, i ) );
             }
-            return {};
         }
     } // namespace
 

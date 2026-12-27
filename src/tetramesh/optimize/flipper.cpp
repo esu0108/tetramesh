@@ -23,7 +23,7 @@ namespace tetramesh::optimize
         for ( std::size_t i = 0; i < 4; ++i )
         {
             const index_t neighbor = m_mesh.tr.tet( t ).neighbor( i );
-            if ( !m_mesh.usable( neighbor ) ) continue;
+            if ( !m_mesh.is_tetrahedron( neighbor ) ) continue;
             const triple f = support::inward_face( v, i );
             if ( m_constraints.is_constraint( f ) || !m_context.owns( neighbor ) ) continue;
             const auto [ a, b, c ] = f;
@@ -74,8 +74,8 @@ namespace tetramesh::optimize
         const bool closed = m_mesh.walk_around_edge( t, a, b,
                                                      [ & ]( index_t next, index_t shared )
                                                      {
-                                                         if ( !m_mesh.usable( next ) || !m_context.owns( next ) ||
-                                                              ring.tets.size() == max_ring ||
+                                                         if ( !m_mesh.is_tetrahedron( next ) ||
+                                                              !m_context.owns( next ) || ring.tets.size() == max_ring ||
                                                               m_constraints.is_constraint( { a, b, shared } ) )
                                                              return false;
                                                          ring.tets.push_back( next );

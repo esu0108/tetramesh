@@ -56,13 +56,7 @@ namespace tetramesh::editing
             for ( std::size_t j = i + 1; j < 4; ++j ) f( v[ i ], v[ j ] );
     }
 
-    struct tetrahedron_space
-    {
-        char meshed = 0; ///< part of the output
-        std::int32_t region = 0;
-    };
-
-    struct meshed_edge
+    struct edge_of_region
     {
         std::uint64_t key;   ///< edge_key
         std::int32_t region; ///< of its tetrahedron with the lowest slot
@@ -73,26 +67,14 @@ namespace tetramesh::editing
         delaunay::triangulation& tr;
         face_map& faces;
         edge_map& edges;
-        // Per tetrahedron slot.
-        std::vector<char>& meshed;
-        std::vector<std::int32_t>& region;
+        std::vector<std::int32_t>& region; ///< per tetrahedron slot
 
-        void ensure_slots()
-        {
-            support::grow_to( meshed, tr.slot_count(), char{ 0 } );
-            support::grow_to( region, tr.slot_count(), std::int32_t{ 0 } );
-        }
+        void ensure_slots() { support::grow_to( region, tr.slot_count(), std::int32_t{ 0 } ); }
         [[nodiscard]] std::vector<sizing::region_border> region_borders() const;
-        /// Whether t is a finite tetrahedron that is part of the output.
-        [[nodiscard]] bool usable( index_t t ) const
+        /// Whether t exists and is no ghost.
+        [[nodiscard]] bool is_tetrahedron( index_t t ) const
         {
-            return t < tr.slot_count() && tr.alive( t ) && !tr.is_ghost( t ) && meshed[ t ];
-        }
-        [[nodiscard]] tetrahedron_space space( index_t t ) const { return { meshed[ t ], region[ t ] }; }
-        void set_space( index_t t, const tetrahedron_space& s )
-        {
-            meshed[ t ] = s.meshed;
-            region[ t ] = s.region;
+            return t < tr.slot_count() && tr.alive( t ) && !tr.is_ghost( t );
         }
 
         /// The coordinates of v, rounded.
@@ -164,8 +146,8 @@ namespace tetramesh::editing
                            } );
         }
 
-        /// The edges of the output, each once, sorted by key.
-        [[nodiscard]] std::vector<meshed_edge> meshed_edges() const;
+        /// Each edge once, sorted by key.
+        [[nodiscard]] std::vector<edge_of_region> all_edges() const;
 
         /// Removes unused points. Returns old id -> new id (invalid_index if removed).
         std::vector<index_t> compact();

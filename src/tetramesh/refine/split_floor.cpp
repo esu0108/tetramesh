@@ -57,7 +57,7 @@ namespace tetramesh::refine
                     around.clear();
                     mesh.tr.star( v, star );
                     for ( const index_t t : star )
-                        if ( mesh.usable( t ) )
+                        if ( mesh.is_tetrahedron( t ) )
                             for ( const index_t x : mesh.tr.tet( t ).v )
                                 if ( x != v ) around.push_back( x );
                     std::sort( around.begin(), around.end() );

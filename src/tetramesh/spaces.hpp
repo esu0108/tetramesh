@@ -23,6 +23,8 @@ namespace tetramesh::detail
         std::uint32_t count = 0;              ///< with the outside
         std::vector<std::int32_t> region;     ///< per space
         std::vector<char> meshed;             ///< per space
+        /// The constraint faces between two spaces that are not meshed. None without seeds.
+        std::vector<support::triple> left_out;
     };
 
     /// Errors: unsupported_geometry (nesting depth of 3 or more without seeds),

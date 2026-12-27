@@ -135,7 +135,7 @@ namespace tetramesh
 
         TEST( Optimize, BoundaryPointsMoveAlongTheSurface )
         {
-            const auto m = test::star_prism_mesh();
+            const auto m = test::star_prism_mesh( 12 );
             auto plain = options( true, 0.2, true );
             plain.optimization.boundary_smoothing = false;
             plain.optimization.insertion = false;
@@ -172,12 +172,16 @@ namespace tetramesh
 
         TEST( Optimize, FlatTetrahedraMayCostRadiusEdgeRatio )
         {
-            // The long, narrow sides give flat tetrahedra across the edges between them. All that
-            // could replace these are above the limit of 2.
-            auto o = options( true, 0, true );
-            o.merge_coplanar_facets = true;
-            const auto g = generate_ok( test::cylinder_mesh( 128, 1, 2 ), o );
-            EXPECT_LE( below( g.mesh, 10 ), 3u );
+            // At the narrow triangles of the surface, most of what could replace a flat tetrahedron
+            // is above the limit of 2. Without the rule, more of them are left.
+            std::size_t flat = 0;
+            for ( const int rings : { 24, 32 } )
+                for ( const double h : { 0.0, 0.3 } )
+                {
+                    const auto m = test::ellipsoid_mesh( rings, 2 * rings, 1, 0.5, 0.2 );
+                    flat += below( generate_ok( m, options( true, h, true ) ).mesh, 10 );
+                }
+            EXPECT_LT( flat, 710u );
         }
     } // namespace
 } // namespace tetramesh

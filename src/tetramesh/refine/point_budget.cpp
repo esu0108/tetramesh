@@ -66,7 +66,7 @@ namespace tetramesh::refine
         double total = 0;
         for ( index_t t = 0; t < tr.slot_count(); ++t )
         {
-            if ( !state.mesh.usable( t ) ) continue;
+            if ( !state.mesh.is_tetrahedron( t ) ) continue;
             const auto& v = tr.tet( t ).v;
             const vec a = state.mesh.position( v[ 0 ] );
             const vec ab = sub( state.mesh.position( v[ 1 ] ), a ), ac = sub( state.mesh.position( v[ 2 ] ), a ),

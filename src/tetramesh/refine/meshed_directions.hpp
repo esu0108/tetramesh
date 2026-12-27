@@ -8,8 +8,8 @@
 
 namespace tetramesh::refine
 {
-    /// The directions from a point into the tetrahedra at it that are part of the output. Farther
-    /// away, a line in such a direction can still leave the output. In rounded arithmetic.
+    /// The directions from a point into the tetrahedra at it. Farther away, a line in such a
+    /// direction can still leave the mesh. In rounded arithmetic.
     class meshed_directions
     {
     public:

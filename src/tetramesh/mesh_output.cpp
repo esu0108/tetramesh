@@ -50,7 +50,10 @@ namespace tetramesh::detail
         class mesh_builder
         {
         public:
-            mesh_builder( const delaunay::triangulation& tr, space_function space ) : m_tr( tr ), m_space( space ) {}
+            mesh_builder( const delaunay::triangulation& tr, std::span<const std::int32_t> regions )
+                : m_tr( tr ), m_regions( regions )
+            {
+            }
 
             void add_vertices( std::span<const double> input_coordinates );
             void add_tetrahedra();
@@ -60,7 +63,7 @@ namespace tetramesh::detail
 
         private:
             const delaunay::triangulation& m_tr;
-            space_function m_space;
+            std::span<const std::int32_t> m_regions;
             std::vector<index_t> m_output_id; // per tetrahedron slot
             generate_result m_out;
         };
@@ -87,10 +90,8 @@ namespace tetramesh::detail
             for ( index_t t = 0; t < m_tr.slot_count(); ++t )
             {
                 if ( !m_tr.alive( t ) || m_tr.is_ghost( t ) ) continue;
-                const editing::tetrahedron_space space = m_space( t );
-                if ( !space.meshed ) continue;
                 m_output_id[ t ] = static_cast<index_t>( out.tetrahedron_regions.size() );
-                out.tetrahedron_regions.push_back( space.region );
+                out.tetrahedron_regions.push_back( m_regions[ t ] );
                 const auto& v = m_tr.tet( t ).v;
                 out.tetrahedra.insert( out.tetrahedra.end(), v.begin(), v.end() );
                 if ( geometry::orient3d( store.approx( v[ 0 ] ), store.approx( v[ 1 ] ), store.approx( v[ 2 ] ),
@@ -121,7 +122,7 @@ namespace tetramesh::detail
                     {
                         if ( interior ) continue;
                         return error{ error_code::internal_error,
-                                      "a meshed tetrahedron borders a hole across a non-input face" };
+                                      "a tetrahedron borders the outside across a non-input face" };
                     }
                     const support::triple outward = support::reversed( f );
                     out.boundary_triangles.insert( out.boundary_triangles.end(), outward.begin(), outward.end() );
@@ -148,11 +149,12 @@ namespace tetramesh::detail
     } // namespace
 
     result<generate_result> build_tet_mesh( const delaunay::triangulation& tr,
-                                            std::span<const double> input_coordinates, space_function space,
+                                            std::span<const double> input_coordinates,
+                                            std::span<const std::int32_t> regions,
                                             const editing::face_map& constraint_faces,
                                             std::span<const std::int32_t> facet_ids, bool interior_faces )
     {
-        mesh_builder builder( tr, space );
+        mesh_builder builder( tr, regions );
         builder.add_vertices( input_coordinates );
         builder.add_tetrahedra();
         if ( auto r = builder.add_faces( constraint_faces, facet_ids, interior_faces ); !r ) return r.error();
@@ -202,8 +204,7 @@ namespace tetramesh::detail
     }
 
     void store_segment_edges( tet_mesh& out, const editing::edge_map& constraint_edges,
-                              const std::unordered_map<std::uint64_t, index_t>& given_segments,
-                              support::function_ref<bool( index_t, index_t )> on_meshed )
+                              const std::unordered_map<std::uint64_t, index_t>& given_segments )
     {
         if ( given_segments.empty() ) return;
         const std::size_t n = out.input_vertex_count;
@@ -221,7 +222,6 @@ namespace tetramesh::detail
             const auto it = given_segments.find( editing::edge_key( seg[ 0 ], seg[ 1 ] ) );
             if ( it == given_segments.end() ) continue;
             auto [ u, v ] = editing::edge_vertices( k );
-            if ( !on_meshed( u, v ) ) continue;
             const index_t a = std::min( seg[ 0 ], seg[ 1 ] ), b = std::max( seg[ 0 ], seg[ 1 ] );
             double pu = position( u, a, b ), pv = position( v, a, b );
             if ( pv < pu )

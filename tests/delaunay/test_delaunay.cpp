@@ -160,9 +160,8 @@ namespace tetramesh::delaunay
             // Not convex along the edge 12.
             const triangulation dented = domain( { { 0, 0, 0 }, { 1, 0, 0 }, { 0, 1, 0 }, { 0, 0, 1 }, { 3, 3, -2 } },
                                                  { { 0, 1, 2, 3 }, { 1, 2, 3, 4 } } );
-            EXPECT_FALSE( ok( dented, check_level::neighbors ) );
-            EXPECT_FALSE( ok( dented, check_level::structure ) );
             EXPECT_TRUE( ok( dented, check_level::domain ) );
+            EXPECT_FALSE( ok( dented, check_level::structure ) );
         }
 
         TEST( Delaunay, RandomPointsGlobalCheck )

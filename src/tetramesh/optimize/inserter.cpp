@@ -39,7 +39,7 @@ namespace tetramesh::optimize
                 const vec n = geometry::triangle_normal( a, m_mesh.position( f[ 1 ] ), m_mesh.position( f[ 2 ] ) );
                 if ( const double l = length( n ); l > 0 ) inward = add( inward, scale( n, 1.0 / l ) );
             }
-            else if ( m_mesh.usable( neighbor ) )
+            else if ( m_mesh.is_tetrahedron( neighbor ) )
             {
                 directions.push_back( sub( centroid( neighbor ), center ) );
             }
@@ -126,7 +126,7 @@ namespace tetramesh::optimize
                     const triple f = support::inward_face( tet.v, i );
                     if ( geometry::orient3d( tr.store(), f[ 0 ], f[ 1 ], f[ 2 ], p ) == geometry::sign::positive )
                         continue;
-                    if ( m_constraints.is_constraint( f ) || !m_mesh.usable( neighbor ) ||
+                    if ( m_constraints.is_constraint( f ) || !m_mesh.is_tetrahedron( neighbor ) ||
                          m_mesh.region[ neighbor ] != m_mesh.region[ t ] || region.size() >= max_region )
                         return {};
                     region.push_back( neighbor );
@@ -183,12 +183,12 @@ namespace tetramesh::optimize
 
     bool inserter::commit( index_t p, const star_region& region )
     {
-        const tetrahedron_space space = m_mesh.space( region.cavity.tets.front() );
+        const std::int32_t in_region = m_mesh.region[ region.cavity.tets.front() ];
         const auto created = m_mesh.tr.commit_cavity( p, region.cavity );
         if ( !created ) return false;
         m_context.touch( *created );
         m_mesh.ensure_slots();
-        for ( index_t q : *created ) m_mesh.set_space( q, space );
+        for ( index_t q : *created ) m_mesh.region[ q ] = in_region;
         return true;
     }
 } // namespace tetramesh::optimize

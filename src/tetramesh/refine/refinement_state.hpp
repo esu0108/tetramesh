@@ -88,7 +88,7 @@ namespace tetramesh::refine
         /// Whether q is still in the mesh.
         [[nodiscard]] bool is_current( const queued_tetrahedron& q ) const
         {
-            return mesh.usable( q.id ) && mesh.tr.tet( q.id ).v == q.v;
+            return mesh.is_tetrahedron( q.id ) && mesh.tr.tet( q.id ).v == q.v;
         }
         [[nodiscard]] sized_tetrahedron sized( index_t t ) const { return { mesh.tr.tet( t ).v, mesh.region[ t ] }; }
         /// The longest edge allowed for a tetrahedron.

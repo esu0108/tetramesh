@@ -80,9 +80,11 @@ namespace tetramesh::delaunay
             return geometry::orient3d( m_store, f[ 0 ], f[ 1 ], f[ 2 ], m_p );
         }
         [[nodiscard]] bool visitable( index_t t ) const { return m_region == nullptr || m_region->contains( t ); }
+        // For a ghost: whether p lies on its hull face.
         [[nodiscard]] bool contains_point( index_t t ) const
         {
-            if ( m_tr.is_ghost( t ) ) return false;
+            if ( const std::size_t i = support::place_of( m_tr.m_tets[ t ].v, infinite_vertex ); i != 4 )
+                return side( face( t, i ) ) == sign::zero && contains_point( neighbor( t, i ) );
             for ( std::size_t i = 0; i < 4; ++i )
                 if ( side( face( t, i ) ) == sign::negative ) return false;
             return true;
@@ -228,12 +230,10 @@ namespace tetramesh::delaunay
             {
                 const index_t nb = neighbor( x, i );
                 if ( m_must.count( nb ) ) continue;
-                const bool ghost = m_tr.is_ghost( nb );
-                const bool joins = ghost ? side( face( x, i ) ) == sign::zero : contains_point( nb );
-                if ( !joins ) continue;
+                if ( !contains_point( nb ) ) continue;
                 if ( !visitable( nb ) ) return stop_foreign();
                 m_must.insert( nb );
-                if ( !ghost ) m_stack.push_back( nb );
+                m_stack.push_back( nb );
             }
         }
         // p at a vertex is detected by check_boundary_face().
@@ -318,9 +318,9 @@ namespace tetramesh::delaunay
     triangulation::cavity_search::neighbor_state triangulation::cavity_search::classify( index_t x, std::size_t i,
                                                                                          index_t nb )
     {
-        if ( m_tr.is_ghost( nb ) ) return neighbor_state::outside;
         const triple f = face( x, i );
         const bool constraint = m_is_constraint( f );
+        if ( !constraint && m_tr.is_ghost( nb ) ) return neighbor_state::outside;
         if ( !visitable( nb ) )
         {
             const bool stays_out = constraint ? !( m_can_cross && m_can_cross( f ) ) : !m_tr.in_conflict( nb, m_p );

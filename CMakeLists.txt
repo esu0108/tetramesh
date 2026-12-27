@@ -27,6 +27,7 @@ add_library(tetramesh STATIC
     src/tetramesh/spatial/insertion_order.cpp
     src/tetramesh/spatial/box_tree.cpp
     src/tetramesh/spatial/tet_tree.cpp
+    src/tetramesh/delaunay/ghost_pairs.cpp
     src/tetramesh/delaunay/sos.cpp
     src/tetramesh/delaunay/triangulation.cpp
     src/tetramesh/delaunay/triangulation_replace.cpp

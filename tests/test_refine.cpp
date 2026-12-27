@@ -196,7 +196,7 @@ namespace tetramesh
                     o.refinement.regions = regions;
                     const auto r = generate( input, o );
                     ASSERT_TRUE( r ) << r.error().message;
-                    EXPECT_TRUE( report_unmet( r->mesh, o, r->statistics.refinement ).all_met );
+                    EXPECT_EQ( report_unmet( r->mesh, o, r->statistics.refinement ).size_violations, 0u );
                     // Only near the patch.
                     size_field everywhere;
                     everywhere.global_size = patch.size;

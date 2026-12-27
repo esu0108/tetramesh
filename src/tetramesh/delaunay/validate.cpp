@@ -50,8 +50,7 @@ namespace tetramesh::delaunay
                 for ( std::size_t i = 0; i < 4; ++i )
                 {
                     if ( const char* problem = check_neighbor( t, i ) ) return problem;
-                    // A domain need not be convex.
-                    if ( m_level == check_level::domain ) continue;
+                    if ( m_level < check_level::structure ) continue;
                     if ( const char* problem = check_delaunay( t, i ) ) return problem;
                 }
                 return nullptr;
@@ -92,7 +91,7 @@ namespace tetramesh::delaunay
                 const tetrahedron& tet = m_tr.tet( t );
                 const index_t n = tet.neighbor( i );
                 const index_t opposite = m_tr.tet( n ).v[ tet.neighbor_face( i ) ];
-                const bool only_structure = m_level == check_level::neighbors || m_level == check_level::structure;
+                const bool only_structure = m_level == check_level::structure;
                 if ( !m_tr.is_ghost( t ) )
                 {
                     if ( opposite != infinite_vertex )
@@ -202,6 +201,41 @@ namespace tetramesh::delaunay
                     }
             }
             return c;
+        }
+
+        // A vertex whose star is not all of its tetrahedra and ghosts. Only the star of a hull vertex
+        // can have several parts.
+        std::optional<index_t> vertex_with_incomplete_star( const triangulation& tr, unsigned threads )
+        {
+            std::vector<std::size_t> expected( tr.store().size(), 0 );
+            std::vector<char> on_hull( expected.size(), 0 );
+            for ( index_t t = 0; t < tr.slot_count(); ++t )
+            {
+                if ( !tr.alive( t ) ) continue;
+                const bool ghost = tr.is_ghost( t );
+                for ( const index_t v : tr.tet( t ).v )
+                {
+                    if ( v == infinite_vertex ) continue;
+                    ++expected[ v ];
+                    if ( ghost ) on_hull[ v ] = 1;
+                }
+            }
+            const auto wrong = support::map_chunks<std::optional<index_t>>(
+                expected.size(), 1024, threads,
+                [ & ]( std::size_t begin, std::size_t end )
+                {
+                    std::vector<index_t> star;
+                    for ( auto v = static_cast<index_t>( begin ); v < end; ++v )
+                    {
+                        if ( !on_hull[ v ] ) continue;
+                        tr.star_with_ghosts( v, star );
+                        if ( star.size() != expected[ v ] ) return std::optional<index_t>( v );
+                    }
+                    return std::optional<index_t>();
+                } );
+            for ( const auto& v : wrong )
+                if ( v ) return v;
+            return std::nullopt;
         }
 
         // Every point is a vertex or a duplicate of one.
@@ -342,14 +376,20 @@ namespace tetramesh::delaunay
         for ( const edge_chunk& part : edge_parts )
             if ( part.open_ring ) return fail( r, "the tetrahedra around an edge do not form a closed ring" );
 
+        std::size_t rings = 0;
+        for ( const edge_chunk& part : edge_parts ) rings += part.edges.size();
+
         r.vertices = static_cast<std::size_t>( std::count( is_vertex.begin(), is_vertex.end(), std::uint8_t{ 1 } ) );
         const std::size_t faces = count_different( parts, &tet_chunk::faces, is_vertex.size(), threads );
         const std::size_t edges = count_different( edge_parts, &edge_chunk::edges, is_vertex.size(), threads );
+        if ( rings != edges ) return fail( r, "the tetrahedra around an edge form more than one ring" );
         const long long euler =
             static_cast<long long>( r.vertices + faces ) - static_cast<long long>( edges + r.finite_tetrahedra );
-        if ( euler != 1 && level != check_level::domain )
+        if ( euler != 1 && level >= check_level::structure )
             return fail( r, "Euler characteristic is " + std::to_string( euler ) + " (expected 1 for a ball)" );
         if ( auto problem = check_point_map( tr, level, is_vertex ) ) return fail( r, *problem );
+        if ( const auto v = vertex_with_incomplete_star( tr, threads ) )
+            return fail( r, "tetrahedra at vertex " + std::to_string( *v ) + " are not found" );
         if ( level == check_level::global )
             if ( auto problem = check_global( tr ) ) return fail( r, *problem );
         return r;

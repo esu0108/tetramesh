@@ -80,7 +80,7 @@ namespace tetramesh::delaunay
             constexpr double error = 1e-12;
             const std::vector<point3d> points{
                 { 0, 0, 0 }, { 1, 0, 0 }, { 1, 1, 0 }, { 0, 1, 1e6 * error }, { 0.5, 0.5, -1 } };
-            const std::vector<geometry::common_plane> planes{ { { 0, 1, 2 }, error } };
+            const std::vector<geometry::common_plane> planes{ { { 0, 1, 2 }, error, {} } };
             const geometry::point_store store(
                 points, std::make_shared<const geometry::common_planes>( points.size(), planes ) );
             std::vector<std::array<index_t, 4>> tets{ { 0, 1, 2, 4 }, { 0, 2, 3, 4 }, { 0, 1, 2, 3 } };

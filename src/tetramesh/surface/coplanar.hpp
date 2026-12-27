@@ -27,7 +27,8 @@ namespace tetramesh::surface
 
     /// Two triangles at an edge are in one group if they are exactly coplanar, have the
     /// same surface id and orientation, and no other triangle is at the edge. If the store
-    /// has common planes, coplanar means in one of them.
+    /// has common planes, coplanar means that they make up one of them. `triangles` must then
+    /// be those that the planes were found in.
     [[nodiscard]] std::vector<index_t> coplanar_groups( const geometry::point_store& store,
                                                         std::span<const index_t> triangles,
                                                         std::span<const std::int32_t> surface_ids,

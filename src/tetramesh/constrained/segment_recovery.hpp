@@ -3,8 +3,8 @@
 // segments are split by points that lie exactly on them until every piece is an edge of
 // the Delaunay tetrahedralization. A piece is split at a distance given by its reference
 // point: the vertex in its diametral ball with the largest circumradius with it. Not in the
-// paper: segments with a very small angle between them are split at the same distances from
-// their common end.
+// paper: the distance is measured from the end where other segments are closer, and is
+// rounded where the reference point is not at a distance from the same end.
 
 #include "tetramesh/delaunay/triangulation.hpp"
 #include "tetramesh/support/run_monitor.hpp"

@@ -9,6 +9,8 @@ namespace tetramesh::refine
 {
     namespace
     {
+        constexpr double rounding = 1e-6; // an angle
+
         // Of the plane through the origin and a, b; on the side of c.
         vec normal_toward( const vec& a, const vec& b, const vec& c )
         {
@@ -36,12 +38,17 @@ namespace tetramesh::refine
     void meshed_directions::add( const vec& a, const vec& b, const vec& c )
     {
         const vec u = sub( a, m_from ), v = sub( b, m_from ), w = sub( c, m_from );
-        m_cones.push_back( { normal_toward( u, v, w ), normal_toward( v, w, u ), normal_toward( w, u, v ) } );
+        const std::array<vec, 3> normals{ normal_toward( u, v, w ), normal_toward( v, w, u ),
+                                          normal_toward( w, u, v ) };
+        // A flat tetrahedron has no inside. Its normals would admit every direction in its plane.
+        const bool is_flat = !( dot( normals[ 0 ], w ) > rounding * length( w ) &&
+                                dot( normals[ 1 ], u ) > rounding * length( u ) &&
+                                dot( normals[ 2 ], v ) > rounding * length( v ) );
+        if ( !is_flat ) m_cones.push_back( normals );
     }
 
     bool meshed_directions::contain( const vec& direction ) const
     {
-        constexpr double rounding = 1e-6; // an angle
         const double lowest = -rounding * length( direction );
         return std::any_of( m_cones.begin(), m_cones.end(),
                             [ & ]( const std::array<vec, 3>& normals )

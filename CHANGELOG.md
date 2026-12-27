@@ -4,6 +4,18 @@
 
 Version numbers have the form `major.minor.patch`. While the version is 0.x, a new minor version may change the public API. In that case, this file describes how to migrate.
 
+## Unreleased
+
+The public API is that of 0.8.2.
+
+**Fixes**
+
+- For shapes such as hollow cylinders with electrodes, a difference in about the 16th digit of the coordinates could make the generation tens of times slower and give several times as many tetrahedra. There were two causes:
+  - Signs that were only rounding noise were trusted, and contradicted each other. This left tetrahedra that were not Delaunay, around which the refinement kept adding points, or flipped the diagonal of a nearly flat quadrilateral back and forth until a limit was reached.
+  - When the edges of long, narrow faces at small angles were recovered, each split to avoid the points of the neighboring edge led to the next one, which gave tens of times the points needed. Such shapes now need fewer tetrahedra, whatever their last digits are.
+- Where nearly flat faces met others at very small angles, triangles of different planes could be merged. The calculation with a tolerance then failed and was repeated with exact signs (`statistics.exact_fallback`), which gave more flat tetrahedra. The meshes of such shapes change.
+- The width of a narrow gap between solids could be taken for a small feature of the shape. The mesh could then become too fine near the gap.
+
 ## 0.8.2 (2026-12-27)
 
 Fixes cases with far too many tetrahedra, mostly for round surfaces, and makes the refinement faster. The public API is that of 0.8.1. The meshes of some shapes differ from those of 0.8.1.

@@ -1,6 +1,5 @@
 #include "tetramesh/surface/coplanar.hpp"
 
-#include "tetramesh/geometry/uncertain_predicates.hpp"
 #include "tetramesh/support/mesh_maps.hpp"
 #include "tetramesh/support/union_find.hpp"
 
@@ -57,7 +56,7 @@ namespace tetramesh::surface
                     const index_t x = triangles[ 3 * u + j ];
                     if ( x != a && x != b ) d = x;
                 }
-                const bool coplanar = store.has_planes() ? geometry::share_plane( store, a, b, c, d )
+                const bool coplanar = store.has_planes() ? store.planes().in_same_plane( static_cast<index_t>( t ), u )
                                                          : geometry::orient3d( store, a, b, c, d ) == sign::zero;
                 if ( coplanar ) uf.unite( t, u );
             }

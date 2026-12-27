@@ -1,6 +1,8 @@
 #include "tetramesh/geometry/uncertain_predicates.hpp"
 
+#include "tetramesh/geometry/determinants.hpp"
 #include "tetramesh/geometry/vec3.hpp"
+#include "tetramesh/numeric/double_double.hpp"
 
 #include <algorithm>
 #include <array>
@@ -49,19 +51,29 @@ namespace tetramesh::geometry
             return largest;
         }
 
-        // Whether moving each point by its error can change the sign of a determinant.
-        // gradients(): those with respect to the points. gradient_bound: not below the sum of their
-        // lengths, and faster to compute; docs/en/numerics.md, section 6, derives the bounds.
-        template <std::size_t N, typename Gradients>
-        bool is_uncertain( const point_store& s, const std::array<index_t, N>& points, double determinant,
-                           double gradient_bound, Gradients&& gradients )
+        // Whether moving each point by its error can change the sign of a determinant of the
+        // points relative to the last one. gradients(): those with respect to the points.
+        // gradient_bound: not below the sum of their lengths, and faster to compute;
+        // docs/en/numerics.md, section 6, derives the bounds.
+        template <std::size_t N, typename Determinant, typename Gradients>
+        bool is_uncertain( const point_store& s, const std::array<index_t, N>& points,
+                           const detail::determinant_shape& shape, double gradient_bound, Determinant&& determinant,
+                           Gradients&& gradients )
         {
-            const double value = std::abs( determinant );
-            if ( value > s.planes().largest_error() * gradient_bound ) return false;
+            std::array<index_t, N - 1> others;
+            std::copy_n( points.begin(), N - 1, others.begin() );
+            const detail::rounded_differences<N - 1> x( s, others, points[ N - 1 ] );
+            const double value = std::abs( determinant( x.v ) ), error = x.determinant_error( shape );
+            if ( value - error > s.planes().largest_error() * gradient_bound ) return false;
             const std::array<point3d, N> g = gradients();
             double change = 0;
             for ( std::size_t i = 0; i < N; ++i ) change += error_of( s, points[ i ] ) * length( g[ i ] );
-            return value <= change;
+            if ( std::abs( value - change ) > error ) return value <= change;
+            // The rounding of the value would decide.
+            std::array<std::array<numeric::double_double, 3>, N - 1> precise;
+            for ( std::size_t i = 0; i + 1 < N; ++i )
+                precise[ i ] = detail::precise_difference<numeric::double_double>( s, others[ i ], points[ N - 1 ] );
+            return std::abs( determinant( precise ).estimate() ) <= change;
         }
 
         // The points relative to the last one.
@@ -86,28 +98,12 @@ namespace tetramesh::geometry
 
         // In the gradients below, the last one is that of the origin.
 
-        // det of the rows x.
-        double volume( const std::array<point3d, 3>& x )
-        {
-            return dot( x[ 0 ], cross( x[ 1 ], x[ 2 ] ) );
-        }
         std::array<point3d, 4> volume_gradients( const std::array<point3d, 3>& x )
         {
             const point3d a = cross( x[ 1 ], x[ 2 ] ), b = cross( x[ 2 ], x[ 0 ] ), c = cross( x[ 0 ], x[ 1 ] );
             return { a, b, c, add( add( a, b ), c ) };
         }
 
-        // det of the rows ( u, v, |x|^2 ).
-        double circle( const std::array<point3d, 3>& x, std::size_t u, std::size_t v )
-        {
-            double det = 0;
-            for ( std::size_t i = 0; i < 3; ++i )
-            {
-                const point3d &p = x[ ( i + 1 ) % 3 ], &q = x[ ( i + 2 ) % 3 ];
-                det += dot( x[ i ], x[ i ] ) * ( p[ u ] * q[ v ] - p[ v ] * q[ u ] );
-            }
-            return det;
-        }
         std::array<point3d, 4> circle_gradients( const std::array<point3d, 3>& x, std::size_t u, std::size_t v )
         {
             std::array<point3d, 4> g{};
@@ -123,13 +119,6 @@ namespace tetramesh::geometry
             return g;
         }
 
-        // det of the rows ( x, |x|^2 ), up to the sign.
-        double sphere( const std::array<point3d, 4>& x )
-        {
-            const point3d ab = cross( x[ 0 ], x[ 1 ] ), cd = cross( x[ 2 ], x[ 3 ] );
-            return dot( x[ 0 ], x[ 0 ] ) * dot( x[ 1 ], cd ) - dot( x[ 1 ], x[ 1 ] ) * dot( x[ 0 ], cd ) +
-                   dot( x[ 2 ], x[ 2 ] ) * dot( x[ 3 ], ab ) - dot( x[ 3 ], x[ 3 ] ) * dot( x[ 2 ], ab );
-        }
         std::array<point3d, 5> sphere_gradients( const std::array<point3d, 4>& x )
         {
             std::array<point3d, 5> g{};
@@ -162,7 +151,11 @@ namespace tetramesh::geometry
             const std::array points{ a, b, c, d };
             const auto x = relative_to_last( s, points );
             const double m = extent( x );
-            return is_uncertain( s, points, volume( x ), 20 * m * m,
+            return is_uncertain( s, points, orient3d_shape, 20 * m * m,
+                                 []( const auto& rows )
+                                 {
+                                     return orient3d_determinant( rows[ 0 ], rows[ 1 ], rows[ 2 ] );
+                                 },
                                  [ & ]
                                  {
                                      return volume_gradients( x );
@@ -175,7 +168,11 @@ namespace tetramesh::geometry
             const std::array points{ a, b, c, p };
             const auto x = relative_to_last( s, points );
             const double m = extent( x );
-            return is_uncertain( s, points, circle( x, u, v ), 100 * m * m * m,
+            return is_uncertain( s, points, circle_shape, 100 * m * m * m,
+                                 [ & ]( const auto& rows )
+                                 {
+                                     return circle_determinant( rows[ 0 ], rows[ 1 ], rows[ 2 ], u, v );
+                                 },
                                  [ & ]
                                  {
                                      return circle_gradients( x, u, v );
@@ -209,11 +206,16 @@ namespace tetramesh::geometry
             const std::array points{ a, b, c, d, e };
             const auto x = relative_to_last( s, points );
             const double m = extent( x );
-            const bool uncertain = is_uncertain( s, points, sphere( x ), 400 * m * m * m * m,
-                                                 [ & ]
-                                                 {
-                                                     return sphere_gradients( x );
-                                                 } );
+            const bool uncertain =
+                is_uncertain( s, points, insphere_shape, 400 * m * m * m * m,
+                              []( const auto& rows )
+                              {
+                                  return insphere_determinant( rows[ 0 ], rows[ 1 ], rows[ 2 ], rows[ 3 ] );
+                              },
+                              [ & ]
+                              {
+                                  return sphere_gradients( x );
+                              } );
             return uncertain ? std::optional( sign::zero ) : std::nullopt;
         }
     } // namespace detail

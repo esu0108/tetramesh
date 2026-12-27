@@ -7,6 +7,8 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <limits>
+#include <numbers>
 #include <numeric>
 #include <utility>
 #include <vector>
@@ -184,13 +186,13 @@ namespace tetramesh::surface
                 if ( m_has_plane[ seed ] ) continue;
                 const auto normal = geometry::unit_vector( m_areas[ seed ] );
                 if ( !normal ) continue;
-                const std::vector<index_t> members = find_group( seed, *normal );
+                std::vector<index_t> members = find_group( seed, *normal );
                 for ( const index_t t : members ) m_has_plane[ t ] = 1;
                 if ( members.size() < 2 ) continue;
                 const plane p = fit( members );
                 double deviation = 0;
                 for ( const index_t t : members ) deviation = std::max( deviation, distance( t, p ) );
-                planes.push_back( { vertices_of( members ), deviation } );
+                planes.push_back( { vertices_of( members ), deviation, std::move( members ) } );
             }
             return planes;
         }
@@ -210,6 +212,16 @@ namespace tetramesh::surface
                                     return geometry::orient3d( store, a, b, *c, x ) == geometry::sign::zero;
                                 } );
         }
+
+        // How far the rounding of its coordinates can move a point.
+        double rounding_error( const geometry::point_store& store )
+        {
+            double largest = 0;
+            for ( std::size_t v = 0; v < store.input_count(); ++v )
+                for ( const double c : store.approx( static_cast<index_t>( v ) ) )
+                    largest = std::max( largest, std::abs( c ) );
+            return std::numbers::sqrt3 * 0.5 * std::numeric_limits<double>::epsilon() * largest;
+        }
     } // namespace
 
     std::shared_ptr<const geometry::common_planes>
@@ -223,7 +235,7 @@ namespace tetramesh::surface
             else
                 all_exact = false;
         if ( all_exact ) return nullptr;
-        return std::make_shared<const geometry::common_planes>( store.input_count(), planes );
+        return std::make_shared<const geometry::common_planes>( store.input_count(), planes, rounding_error( store ) );
     }
 
     geometry::point_store points_with_planes( const surface_mesh_view& input, double merge_tolerance )

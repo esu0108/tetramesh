@@ -18,23 +18,6 @@ namespace tetramesh
 {
     namespace
     {
-        // Flat faces are then flat only up to rounding.
-        test::mesh tilted( test::mesh m, bool as_float = false )
-        {
-            const double c1 = std::cos( 0.5 ), s1 = std::sin( 0.5 ), c2 = std::cos( 0.7 ), s2 = std::sin( 0.7 );
-            for ( std::size_t i = 0; i < m.coords.size(); i += 3 )
-            {
-                const double x = m.coords[ i ], y = m.coords[ i + 1 ], z = m.coords[ i + 2 ];
-                const double x1 = c1 * x - s1 * y, y1 = s1 * x + c1 * y;
-                m.coords[ i ] = x1;
-                m.coords[ i + 1 ] = c2 * y1 - s2 * z;
-                m.coords[ i + 2 ] = s2 * y1 + c2 * z;
-            }
-            if ( as_float )
-                for ( double& x : m.coords ) x = static_cast<double>( static_cast<float>( x ) );
-            return m;
-        }
-
         generate_options merging( double tolerance = 1e-12 )
         {
             generate_options o;
@@ -59,7 +42,7 @@ namespace tetramesh
 
         TEST( MergeTilted, FacesOfAPlateAreMerged )
         {
-            const auto m = tilted( test::box_mesh( 0, 0, 0, 1, 1, 0.05 ) );
+            const auto m = test::tilted( test::box_mesh( 0, 0, 0, 1, 1, 0.05 ) );
             generate_options unrefined = merging( 0 );
             unrefined.refinement.enabled = false;
             const auto exact = generate( m.view(), unrefined );
@@ -79,7 +62,7 @@ namespace tetramesh
 
         TEST( MergeTilted, FloatCoordinatesNeedALargerTolerance )
         {
-            const auto m = tilted( test::cylinder_mesh( 32, 1, 0.5 ), true );
+            const auto m = test::tilted( test::cylinder_mesh( 32, 1, 0.5 ), true );
             const auto r = generate( m.view(), merging( 3e-7 ) );
             ASSERT_TRUE( r ) << r.error().message;
             EXPECT_EQ( group_count( r->mesh ), 34u );
@@ -102,7 +85,7 @@ namespace tetramesh
         TEST( MergeTilted, ATooLargeToleranceStillGivesAValidMesh )
         {
             // The tolerance is as large as the triangles near the poles are high.
-            const auto m = tilted( test::uv_sphere_mesh( 24, 48 ) );
+            const auto m = test::tilted( test::uv_sphere_mesh( 24, 48 ) );
             const auto r = generate( m.view(), merging( 1e-3 ) );
             ASSERT_TRUE( r ) << r.error().message;
             EXPECT_TRUE( validate_mesh( r->mesh, m.view() ).is_valid() );
@@ -134,7 +117,7 @@ namespace tetramesh
                 ASSERT_TRUE( marked ) << marked.error().message;
                 m.coords = marked->surface.coordinates;
                 m.tris = marked->surface.triangles;
-                const auto t = tilted( m, true );
+                const auto t = test::tilted( m, true );
                 surface_mesh_view input = t.view();
                 input.surface_ids = marked->surface.surface_ids;
                 generate_options o;
@@ -161,7 +144,7 @@ namespace tetramesh
 
         TEST( MergeTilted, FallbackIsReported )
         {
-            const auto m = tilted( test::ellipsoid_mesh( 15, 30, 2, 1, 0.3 ) );
+            const auto m = test::tilted( test::ellipsoid_mesh( 15, 30, 2, 1, 0.3 ) );
             generate_options o;
             const auto merged = generate( m.view(), o );
             ASSERT_TRUE( merged ) << merged.error().message;
@@ -192,7 +175,7 @@ namespace tetramesh
 
         TEST( MergeTilted, MeshesCanBeAdapted )
         {
-            const auto m = tilted( test::cylinder_mesh( 24, 1, 0.5 ) );
+            const auto m = test::tilted( test::cylinder_mesh( 24, 1, 0.5 ) );
             const auto g = generate( m.view(), merging() );
             ASSERT_TRUE( g ) << g.error().message;
             const auto check = [ & ]( const auto& r )
@@ -218,7 +201,7 @@ namespace tetramesh
 
         TEST( MergeTilted, ValidatorChecksTheTolerance )
         {
-            const auto m = tilted( test::box_mesh( 0, 0, 0, 1, 1, 0.3 ) );
+            const auto m = test::tilted( test::box_mesh( 0, 0, 0, 1, 1, 0.3 ) );
             auto r = generate( m.view(), merging() );
             ASSERT_TRUE( r );
             r->mesh.coplanar_tolerance = 0;

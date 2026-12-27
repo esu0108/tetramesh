@@ -136,6 +136,22 @@ namespace tetramesh
             EXPECT_GT( f.at( p, inf, below ), 0.4 );
         }
 
+        TEST( FeatureSize, FlatTetrahedraHaveNoDirections )
+        {
+            // Four points in one plane, up to rounding.
+            for ( const double offset : { 0.0, 1e-10 } )
+            {
+                refine::meshed_directions flat( { 0.5, offset, 1 } );
+                flat.add( { 1, 0, 1 }, { 1, 0, 0 }, { 0, 0, 0 } );
+                EXPECT_FALSE( flat.contain( { 0, 0, 1 } ) ) << offset;
+            }
+            // A thin one has.
+            refine::meshed_directions thin( { 0, 0, 0 } );
+            thin.add( { 1, 0, 0 }, { 1, 1e-3, 0 }, { 1, 0, 1e-3 } );
+            EXPECT_TRUE( thin.contain( { 1, 2e-4, 2e-4 } ) );
+            EXPECT_FALSE( thin.contain( { 1, 1e-2, 0 } ) );
+        }
+
         TEST( FeatureSize, AVertexNextToTheOppositeEdgeOfItsOwnTriangle )
         {
             // The obtuse vertex is close to the opposite edge.

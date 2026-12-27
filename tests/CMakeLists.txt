@@ -11,6 +11,7 @@ FetchContent_MakeAvailable(googletest)
 
 add_executable(tetramesh_tests
     test_core_types.cpp
+    numeric/test_double_double.cpp
     numeric/test_eft.cpp
     numeric/test_expansion.cpp
     numeric/test_interval.cpp
@@ -66,6 +67,7 @@ add_executable(tetramesh_tests
     test_output.cpp
     test_combine.cpp
     test_connectivity.cpp
+    test_hollow_cylinder.cpp
     test_imprint.cpp
     test_locate.cpp
     test_repair.cpp

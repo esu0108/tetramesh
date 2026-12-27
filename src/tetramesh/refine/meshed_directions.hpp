@@ -18,7 +18,7 @@ namespace tetramesh::refine
         /// Those at a vertex.
         [[nodiscard]] static meshed_directions at_vertex( const working_mesh& mesh, index_t v );
 
-        /// Adds the tetrahedron of the point and these corners.
+        /// Adds the tetrahedron of the point and these corners. A flat one adds nothing.
         void add( const vec& a, const vec& b, const vec& c );
 
         /// Directions along the faces count.
@@ -26,8 +26,7 @@ namespace tetramesh::refine
 
     private:
         vec m_from;
-        // Per tetrahedron: the normals of the faces at the point, toward the inside. Unit length,
-        // or 0 for a degenerate face.
+        // Per tetrahedron: the unit normals of the faces at the point, toward the inside.
         std::vector<std::array<vec, 3>> m_cones;
     };
 } // namespace tetramesh::refine

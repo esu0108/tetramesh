@@ -258,4 +258,21 @@ namespace tetramesh::test
         }
         return m;
     }
+
+    // Flat faces are then flat only up to rounding.
+    inline mesh tilted( mesh m, bool as_float = false )
+    {
+        const double c1 = std::cos( 0.5 ), s1 = std::sin( 0.5 ), c2 = std::cos( 0.7 ), s2 = std::sin( 0.7 );
+        for ( std::size_t i = 0; i < m.coords.size(); i += 3 )
+        {
+            const double x = m.coords[ i ], y = m.coords[ i + 1 ], z = m.coords[ i + 2 ];
+            const double x1 = c1 * x - s1 * y, y1 = s1 * x + c1 * y;
+            m.coords[ i ] = x1;
+            m.coords[ i + 1 ] = c2 * y1 - s2 * z;
+            m.coords[ i + 2 ] = s2 * y1 + c2 * z;
+        }
+        if ( as_float )
+            for ( double& x : m.coords ) x = static_cast<double>( static_cast<float>( x ) );
+        return m;
+    }
 } // namespace tetramesh::test

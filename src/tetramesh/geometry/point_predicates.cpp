@@ -1,5 +1,6 @@
 #include "tetramesh/geometry/point_store.hpp"
 
+#include "tetramesh/geometry/determinants.hpp"
 #include "tetramesh/geometry/projection.hpp"
 #include "tetramesh/geometry/uncertain_predicates.hpp"
 #include "tetramesh/numeric/interval.hpp"
@@ -12,11 +13,18 @@
 
 namespace tetramesh::geometry
 {
+    using detail::insphere_determinant;
+    using detail::orient3d_determinant;
     using numeric::expansion;
     using numeric::interval;
 
     namespace
     {
+        exact_coordinates exact_difference_coordinates( const point_store& s, index_t u, index_t v )
+        {
+            return detail::precise_difference<expansion>( s, u, v );
+        }
+
         sign sign_of( const expansion& e ) noexcept
         {
             return static_cast<sign>( e.sign() );
@@ -34,100 +42,6 @@ namespace tetramesh::geometry
             default:
                 return { 0, 1 };
             }
-        }
-
-        // Exact u - v.
-        exact_coordinates exact_difference_coordinates( const point_store& s, index_t u, index_t v )
-        {
-            const affine_form fu = s.form( u ), fv = s.form( v );
-            const point3d& pu = s.approx( fu.base );
-            const point3d& pv = s.approx( fv.base );
-            exact_coordinates r{ expansion::difference( pu[ 0 ], pv[ 0 ] ), expansion::difference( pu[ 1 ], pv[ 1 ] ),
-                                 expansion::difference( pu[ 2 ], pv[ 2 ] ) };
-            const auto add_terms = [ &s, &r ]( const affine_form& f, bool negate )
-            {
-                const point3d& base = s.approx( f.base );
-                for ( std::size_t k = 0; k < f.terms; ++k )
-                {
-                    const point3d& to = s.approx( f.to[ k ] );
-                    const double w = negate ? -f.coef[ k ] : f.coef[ k ];
-                    r[ 0 ] = r[ 0 ] + expansion::difference( to[ 0 ], base[ 0 ] ).scaled( w );
-                    r[ 1 ] = r[ 1 ] + expansion::difference( to[ 1 ], base[ 1 ] ).scaled( w );
-                    r[ 2 ] = r[ 2 ] + expansion::difference( to[ 2 ], base[ 2 ] ).scaled( w );
-                }
-            };
-            add_terms( fu, false );
-            add_terms( fv, true );
-            for ( auto& x : r ) x = x.compressed();
-            return r;
-        }
-
-        // A number that is not negative, and whose difference is the sum. A determinant of these is
-        // the sum of the absolute values of its terms.
-        struct magnitude
-        {
-            double value;
-
-            friend magnitude operator+( magnitude a, magnitude b ) noexcept { return { a.value + b.value }; }
-            friend magnitude operator-( magnitude a, magnitude b ) noexcept { return { a.value + b.value }; }
-            friend magnitude operator*( magnitude a, magnitude b ) noexcept { return { a.value * b.value }; }
-        };
-
-        template <typename T>
-        T tidied( const T& x )
-        {
-            return x;
-        }
-        // Keeps products of it short.
-        expansion tidied( const expansion& x )
-        {
-            return x.compressed();
-        }
-        // An interval has a better one.
-        template <typename T>
-        T square( const T& x )
-        {
-            return x * x;
-        }
-
-        // Rows a - d, b - d, c - d. Opposite in sign to orient3d.
-        template <typename T>
-        T orient3d_determinant( const std::array<T, 3>& ad, const std::array<T, 3>& bd, const std::array<T, 3>& cd )
-        {
-            const auto& [ adx, ady, adz ] = ad;
-            const auto& [ bdx, bdy, bdz ] = bd;
-            const auto& [ cdx, cdy, cdz ] = cd;
-            return adz * ( bdx * cdy - cdx * bdy ) + bdz * ( cdx * ady - adx * cdy ) + cdz * ( adx * bdy - bdx * ady );
-        }
-
-        // Rows a - e, b - e, c - e, d - e. Opposite in sign to insphere.
-        template <typename T>
-        T insphere_determinant( const std::array<T, 3>& ae, const std::array<T, 3>& be, const std::array<T, 3>& ce,
-                                const std::array<T, 3>& de )
-        {
-            const auto& [ aex, aey, aez ] = ae;
-            const auto& [ bex, bey, bez ] = be;
-            const auto& [ cex, cey, cez ] = ce;
-            const auto& [ dex, dey, dez ] = de;
-
-            const T ab = tidied( aex * bey - bex * aey );
-            const T bc = tidied( bex * cey - cex * bey );
-            const T cd = tidied( cex * dey - dex * cey );
-            const T da = tidied( dex * aey - aex * dey );
-            const T ac = tidied( aex * cey - cex * aey );
-            const T bd = tidied( bex * dey - dex * bey );
-
-            const T abc = tidied( aez * bc - bez * ac + cez * ab );
-            const T bcd = tidied( bez * cd - cez * bd + dez * bc );
-            const T cda = tidied( cez * da + dez * ac + aez * cd );
-            const T dab = tidied( dez * ab + aez * bd + bez * da );
-
-            const T alift = tidied( square( aex ) + square( aey ) + square( aez ) );
-            const T blift = tidied( square( bex ) + square( bey ) + square( bez ) );
-            const T clift = tidied( square( cex ) + square( cey ) + square( cez ) );
-            const T dlift = tidied( square( dex ) + square( dey ) + square( dez ) );
-
-            return ( dlift * abc - clift * dab ) + ( blift * cda - alift * bcd );
         }
 
         // Whether the explicit points that define the given points all lie in one plane;
@@ -199,46 +113,6 @@ namespace tetramesh::geometry
         // The sign is certain if |fl(D)| exceeds the sum. Proof: docs/en/numerics.md.
         namespace
         {
-            constexpr double unit_roundoff = 0x1p-53;
-
-            // The rounded differences between N points and the point w.
-            template <std::size_t N>
-            struct rounded_differences
-            {
-                std::array<std::array<double, 3>, N> v;
-                std::array<double, N> point_error; // of both points, on every axis
-
-                rounded_differences( const point_store& s, const std::array<index_t, N>& points, index_t w ) noexcept
-                {
-                    const point3d& pw = s.approx( w );
-                    const double error = s.approx_error( w );
-                    for ( std::size_t i = 0; i < N; ++i )
-                    {
-                        const point3d& pu = s.approx( points[ i ] );
-                        for ( std::size_t k = 0; k < 3; ++k ) v[ i ][ k ] = pu[ k ] - pw[ k ];
-                        point_error[ i ] = s.approx_error( points[ i ] ) + error;
-                    }
-                }
-
-                // Bounds the error of a difference, given that of the points and |xt|.
-                static double error( double of_points, double difference ) noexcept
-                {
-                    return ( of_points + 2.0 * unit_roundoff * difference ) * ( 1.0 + 4.0 * unit_roundoff );
-                }
-                // |xt| + grow * e
-                [[nodiscard]] std::array<std::array<magnitude, 3>, N> magnitudes( double grow ) const noexcept
-                {
-                    std::array<std::array<magnitude, 3>, N> m{};
-                    for ( std::size_t i = 0; i < N; ++i )
-                        for ( std::size_t k = 0; k < 3; ++k )
-                        {
-                            const double x = std::fabs( v[ i ][ k ] );
-                            m[ i ][ k ] = { x + grow * error( point_error[ i ], x ) };
-                        }
-                    return m;
-                }
-            };
-
             int certify_rounded( double det, double p_hi, double p_lo, double theta ) noexcept
             {
                 constexpr double margin = 16.0 * unit_roundoff;
@@ -252,21 +126,9 @@ namespace tetramesh::geometry
                 return 0;
             }
 
-            // The same with a simpler and larger bound. Let v be the largest |xt|, and e at least as
-            // large as every error. P is a sum of n products of K differences, so
-            // P(|xt| + e) - P(|xt|) <= n K e (v + e)^(K-1) and P(|xt|) <= n (v + e)^K.
-            template <int K, std::size_t N>
-            int certify_quickly( double det, const rounded_differences<N>& x, double n, double theta ) noexcept
+            int certify_quickly( double det, double bound ) noexcept
             {
-                double v = 0;
-                for ( const auto& row : x.v )
-                    for ( const double d : row ) v = std::max( v, std::fabs( d ) );
-                const double e = x.error( *std::max_element( x.point_error.begin(), x.point_error.end() ), v );
-                const double w = v + e;
-                double power = n; // n w^(K-1)
-                for ( int i = 1; i < K; ++i ) power *= w;
-                const double bound = power * ( K * e + theta * w ) * ( 1.0 + 32.0 * unit_roundoff );
-                if ( !std::isfinite( det ) || !std::isfinite( bound ) || power * w < 0x1p-900 ) return 0;
+                if ( !std::isfinite( det ) || !std::isfinite( bound ) ) return 0;
                 if ( det > bound ) return 1;
                 if ( -det > bound ) return -1;
                 return 0;
@@ -277,28 +139,28 @@ namespace tetramesh::geometry
         {
             const rounded_differences<3> x( s, { a, b, c }, d );
             const double det = orient3d_determinant( x.v[ 0 ], x.v[ 1 ], x.v[ 2 ] );
-            constexpr double theta = 8.0 * unit_roundoff;
-            if ( const int quick = certify_quickly<3>( det, x, 6, theta ); quick != 0 ) return -quick;
+            if ( const int quick = certify_quickly( det, x.determinant_error( orient3d_shape ) ); quick != 0 )
+                return -quick;
             const auto p = [ & ]( double grow )
             {
                 const auto m = x.magnitudes( grow );
                 return orient3d_determinant( m[ 0 ], m[ 1 ], m[ 2 ] ).value;
             };
-            return -certify_rounded( det, p( 1.0 ), p( 0.0 ), theta );
+            return -certify_rounded( det, p( 1.0 ), p( 0.0 ), orient3d_shape.theta );
         }
 
         int insphere_rounded( const point_store& s, index_t a, index_t b, index_t c, index_t d, index_t e ) noexcept
         {
             const rounded_differences<4> x( s, { a, b, c, d }, e );
             const double det = insphere_determinant( x.v[ 0 ], x.v[ 1 ], x.v[ 2 ], x.v[ 3 ] );
-            constexpr double theta = 16.0 * unit_roundoff;
-            if ( const int quick = certify_quickly<5>( det, x, 72, theta ); quick != 0 ) return -quick;
+            if ( const int quick = certify_quickly( det, x.determinant_error( insphere_shape ) ); quick != 0 )
+                return -quick;
             const auto p = [ & ]( double grow )
             {
                 const auto m = x.magnitudes( grow );
                 return insphere_determinant( m[ 0 ], m[ 1 ], m[ 2 ], m[ 3 ] ).value;
             };
-            return -certify_rounded( det, p( 1.0 ), p( 0.0 ), theta );
+            return -certify_rounded( det, p( 1.0 ), p( 0.0 ), insphere_shape.theta );
         }
 
         int orient3d_interval( const point_store& s, index_t a, index_t b, index_t c, index_t d ) noexcept
@@ -405,30 +267,14 @@ namespace tetramesh::geometry
             const int r = det_sign * o2;
             return r > 0 ? sign::positive : ( r < 0 ? sign::negative : sign::zero );
         };
-        // Rows ( du, dv, |x - p|^2 ), with the length in 3D.
-        {
-            const coordinate_box da = detail::difference_box( s, a, p ), db = detail::difference_box( s, b, p ),
-                                 dc = detail::difference_box( s, c, p );
-            const auto lift = []( const coordinate_box& d )
-            {
-                return numeric::square( d[ 0 ] ) + numeric::square( d[ 1 ] ) + numeric::square( d[ 2 ] );
-            };
-            const interval aw = lift( da ), bw = lift( db ), cw = lift( dc );
-            const interval det = da[ u ] * ( db[ v ] * cw - bw * dc[ v ] ) - da[ v ] * ( db[ u ] * cw - bw * dc[ u ] ) +
-                                 aw * ( db[ u ] * dc[ v ] - db[ v ] * dc[ u ] );
-            if ( const int f = det.certain_sign(); f != 0 ) return combine( f );
-        }
-        const exact_coordinates da = exact_difference_coordinates( s, a, p );
-        const exact_coordinates db = exact_difference_coordinates( s, b, p );
-        const exact_coordinates dc = exact_difference_coordinates( s, c, p );
-        const auto lift = []( const exact_coordinates& d )
-        {
-            return d[ 0 ] * d[ 0 ] + d[ 1 ] * d[ 1 ] + d[ 2 ] * d[ 2 ];
-        };
-        const expansion aw = lift( da ), bw = lift( db ), cw = lift( dc );
-        const expansion det = da[ u ] * ( db[ v ] * cw - bw * dc[ v ] ) - da[ v ] * ( db[ u ] * cw - bw * dc[ u ] ) +
-                              aw * ( db[ u ] * dc[ v ] - db[ v ] * dc[ u ] );
-        return combine( det.sign() );
+        const interval det =
+            detail::circle_determinant( detail::difference_box( s, a, p ), detail::difference_box( s, b, p ),
+                                        detail::difference_box( s, c, p ), u, v );
+        if ( const int f = det.certain_sign(); f != 0 ) return combine( f );
+        return combine( detail::circle_determinant( exact_difference_coordinates( s, a, p ),
+                                                    exact_difference_coordinates( s, b, p ),
+                                                    exact_difference_coordinates( s, c, p ), u, v )
+                            .sign() );
     }
 
     bool same_point( const point_store& s, index_t a, index_t b )

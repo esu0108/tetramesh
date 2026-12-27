@@ -1,3 +1,4 @@
+#include "det_math.hpp"
 #include "meshes.hpp"
 #include "tetramesh/constrained/segment_recovery.hpp"
 #include "tetramesh/delaunay/validate.hpp"
@@ -164,6 +165,41 @@ namespace tetramesh::constrained
                 check_recovered( tr.value(), r.value(), "fan" );
                 EXPECT_EQ( r->statistics.initially_missing, segments );
                 EXPECT_LE( r->statistics.steiner_points, 40u ) << width;
+            }
+        }
+
+        // The edges and diagonals of long, narrow quadrilaterals around a cylinder, with points
+        // around the middle.
+        TEST( SegmentRecovery, RowsOfNarrowQuadrilateralsNeedFewPoints )
+        {
+            for ( const index_t n : { 60u, 88u, 120u } )
+            {
+                std::vector<geometry::point3d> points;
+                const auto add_ring = [ & ]( double radius, double z )
+                {
+                    for ( index_t i = 0; i < n; ++i )
+                    {
+                        const auto [ sine, cosine ] = test::sin_cos_turns( static_cast<double>( i ) / n );
+                        points.push_back( { radius * cosine, radius * sine, z } );
+                    }
+                };
+                add_ring( 0.82, -1 );
+                add_ring( 0.82, 1 );
+                add_ring( 1, -0.4 );
+                add_ring( 1, 0.4 );
+                std::vector<segment> list;
+                for ( index_t i = 0; i < n; ++i )
+                {
+                    list.push_back( { i, n + i } );
+                    list.push_back( { i, n + ( i + 1 ) % n } );
+                }
+                auto tr = triangulation::build( points );
+                ASSERT_TRUE( tr );
+                const auto r = recover_segments( tr.value(), list );
+                ASSERT_TRUE( r ) << n << ": " << r.error().message;
+                check_recovered( tr.value(), r.value(), "row" );
+                EXPECT_EQ( r->statistics.initially_missing, 2 * n );
+                EXPECT_LE( r->statistics.steiner_points, 10 * n ) << n;
             }
         }
 

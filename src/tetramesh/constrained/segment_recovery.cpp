@@ -55,6 +55,7 @@ namespace tetramesh::constrained
             std::uint32_t epoch = 0;
         };
 
+        // The vertex in the diametral ball of uv with the largest circle through all three.
         index_t reference_point( const delaunay::triangulation& tr, index_t u, index_t v, walk_scratch& ws )
         {
             const auto& s = tr.store();
@@ -116,6 +117,11 @@ namespace tetramesh::constrained
             }
             return best;
         }
+
+        double angle_between( const point3d& a, const point3d& b )
+        {
+            return std::atan2( length( cross( a, b ) ), dot( a, b ) );
+        }
     } // namespace
 
     std::vector<segment> segments_of_triangles( std::span<const index_t> triangles )
@@ -156,14 +162,12 @@ namespace tetramesh::constrained
 
     namespace
     {
-        // The smallest angle between two segments at a vertex.
-        enum class end_kind : std::uint8_t
-        {
-            wide,
-            acute, ///< below 90 degrees
-            narrow ///< below that of narrow_tangent
-        };
-        const double narrow_tangent = std::tan( std::numbers::pi / 180 );
+        constexpr double usual_step = geometry::lnc_parameter_step;
+        // Relative to the segment: with a smaller gap to the next vertex, the usual step is too
+        // coarse. The fine one everywhere gives more tetrahedra. From experiments.
+        constexpr double narrow_gap = 1e-3;
+        // How far the balance may be from the middle. From experiments.
+        constexpr double equal_ends = 0.2;
 
         class segment_recovery
         {
@@ -181,15 +185,15 @@ namespace tetramesh::constrained
 
         private:
             result<void> make_chains();
-            void classify_ends( const std::vector<std::vector<point3d>>& directions );
-            [[nodiscard]] std::optional<double> split_beside( const segment& s, index_t reference ) const;
-            struct split_place
-            {
-                double t;
-                double step; // that t is rounded to
-            };
-            [[nodiscard]] split_place place_to_split( const segment_chain& ch, std::size_t k );
-            [[nodiscard]] std::optional<double> split_parameter( const segment_chain& ch, std::size_t k );
+            // The smallest angle between chain c and another one at its end v, at most 90 degrees.
+            [[nodiscard]] double smallest_angle( std::uint32_t c, index_t v ) const;
+            // Up to this parameter, other segments are closer at end a of chain c, and then at end b.
+            [[nodiscard]] double balance( std::uint32_t c ) const;
+            // Whether v is an input vertex or on a segment with this end.
+            [[nodiscard]] bool is_measured_from( index_t v, index_t end ) const;
+            // Where to split the missing subsegment [ k, k + 1 ] of chain c; nothing if it is too
+            // short.
+            [[nodiscard]] std::optional<double> split_parameter( std::uint32_t c, std::size_t k );
             result<void> split( std::uint32_t c, std::size_t k );
             void enqueue( std::uint32_t c );
             // Enqueues the chains that may have lost an edge to the insertion of v.
@@ -207,7 +211,6 @@ namespace tetramesh::constrained
             std::vector<char> m_recovered;
             std::vector<std::vector<std::uint32_t>> m_vertex_chains; ///< per vertex
             std::vector<index_t> m_last_cavity; ///< per vertex: the last insertion with it at its cavity
-            std::vector<end_kind> m_ends;       ///< per input vertex
             walk_scratch m_walk;
             // Chains to check: new ones, and those that may have lost an edge to an
             // insertion.
@@ -245,7 +248,6 @@ namespace tetramesh::constrained
             m_out.chains.reserve( m_segments.size() );
             m_vertex_chains.resize( m_store.size() );
             m_last_cavity.assign( m_store.size(), invalid_index );
-            std::vector<std::vector<point3d>> directions( n );
             for ( std::size_t i = 0; i < m_segments.size(); ++i )
             {
                 const segment& s = m_segments[ i ];
@@ -255,9 +257,6 @@ namespace tetramesh::constrained
                 m_out.chains.push_back( { s, { s.a, s.b }, { 0.0, 1.0 } } );
                 m_vertex_chains[ s.a ].push_back( static_cast<std::uint32_t>( i ) );
                 m_vertex_chains[ s.b ].push_back( static_cast<std::uint32_t>( i ) );
-                const point3d d = sub( m_store.approx( s.b ), m_store.approx( s.a ) );
-                directions[ s.a ].push_back( d );
-                directions[ s.b ].push_back( scale( d, -1.0 ) );
             }
             m_recovered.assign( m_segments.size(), 0 );
             support::parallel_for( m_segments.size(), 1024, m_threads,
@@ -268,109 +267,101 @@ namespace tetramesh::constrained
                                    } );
             m_out.statistics.initially_missing =
                 static_cast<std::size_t>( std::count( m_recovered.begin(), m_recovered.end(), char{ 0 } ) );
-            classify_ends( directions );
             return {};
         }
 
-        void segment_recovery::classify_ends( const std::vector<std::vector<point3d>>& directions )
+        double segment_recovery::smallest_angle( std::uint32_t c, index_t v ) const
         {
-            const auto classify = []( const std::vector<point3d>& d )
+            const auto direction = [ & ]( std::uint32_t chain )
             {
-                end_kind kind = end_kind::wide;
-                for ( std::size_t i = 0; i < d.size(); ++i )
-                    for ( std::size_t j = i + 1; j < d.size(); ++j )
-                    {
-                        const double product = dot( d[ i ], d[ j ] );
-                        if ( !( product > 0.0 ) ) continue;
-                        kind = end_kind::acute;
-                        if ( length( cross( d[ i ], d[ j ] ) ) < narrow_tangent * product ) return end_kind::narrow;
-                    }
-                return kind;
+                const segment& s = m_out.chains[ chain ].seg;
+                return sub( m_store.approx( s.a == v ? s.b : s.a ), m_store.approx( v ) );
             };
-            m_ends.resize( directions.size() );
-            for ( std::size_t v = 0; v < directions.size(); ++v ) m_ends[ v ] = classify( directions[ v ] );
+            const point3d own = direction( c );
+            double angle = std::numbers::pi / 2;
+            for ( const std::uint32_t other : m_vertex_chains[ v ] )
+                if ( other != c ) angle = std::min( angle, angle_between( own, direction( other ) ) );
+            return angle;
         }
 
-        // No acute end: spheres around both ends through R.
-        double split_between( const point3d& A, const point3d& B, double t1, double t2, const point3d& R )
+        double segment_recovery::balance( std::uint32_t c ) const
         {
-            const double whole = dist( A, B );
-            const double half = 0.5 * ( ( t2 - t1 ) * whole );
-            const double r1 = dist( lerp( A, B, t1 ), R ), r2 = dist( lerp( A, B, t2 ), R );
-            if ( r1 > half && r2 > half ) return 0.5 * ( t1 + t2 );
-            return r1 <= r2 ? t1 + r1 / whole : t2 - r2 / whole;
+            // The distance to a segment at a small angle grows in proportion to the angle.
+            const segment& s = m_out.chains[ c ].seg;
+            const double at_a = smallest_angle( c, s.a ), at_b = smallest_angle( c, s.b );
+            return at_a + at_b > 0 ? at_b / ( at_a + at_b ) : 0.5;
         }
 
-        // Sphere around the acute end (A if at_a, else B) through R.
-        double split_near_acute( const point3d& A, const point3d& B, double t1, double t2, const point3d& R, bool at_a )
+        bool segment_recovery::is_measured_from( index_t v, index_t end ) const
+        {
+            return v < m_store.input_count() || std::ranges::any_of( m_vertex_chains[ v ],
+                                                                     [ & ]( std::uint32_t c )
+                                                                     {
+                                                                         const segment& s = m_out.chains[ c ].seg;
+                                                                         return s.a == end || s.b == end;
+                                                                     } );
+        }
+
+        // Sphere around one end (A if from_a, else B) through R.
+        double split_by_sphere( const point3d& A, const point3d& B, double t1, double t2, const point3d& R,
+                                bool from_a )
         {
             const double whole = dist( A, B );
-            const double rho = dist( at_a ? A : B, R );
-            const double tp = at_a ? rho / whole : 1.0 - rho / whole;
+            const double rho = dist( from_a ? A : B, R );
+            const double tp = from_a ? rho / whole : 1.0 - rho / whole;
             const point3d P = lerp( A, B, tp );
-            const double t_near = at_a ? t1 : t2, t_far = at_a ? t2 : t1; // seen from the acute end
+            const double t_near = from_a ? t1 : t2, t_far = from_a ? t2 : t1; // seen from this end
             const double d = dist( R, P );
             if ( d < dist( P, lerp( A, B, t_far ) ) ) return tp;
-            if ( d < 0.5 * dist( lerp( A, B, t_near ), P ) ) return at_a ? tp - d / whole : tp + d / whole;
+            if ( d < 0.5 * dist( lerp( A, B, t_near ), P ) ) return from_a ? tp - d / whole : tp + d / whole;
             return 0.5 * ( t_near + tp );
         }
 
-        // At the distance of the reference point from an end that both segments share, if the
-        // angle between them is narrow. Any other point would be too close to the other segment,
-        // which would then be split close to that point, and so on.
-        std::optional<double> segment_recovery::split_beside( const segment& s, index_t reference ) const
+        // The multiple of the largest power of two that is not further than `range` from x.
+        double roundest_near( double x, double range )
         {
-            bool shares_a = false, shares_b = false;
-            for ( const std::uint32_t c : m_vertex_chains[ reference ] )
-            {
-                const segment& other = m_out.chains[ c ].seg;
-                shares_a = shares_a || other.a == s.a || other.b == s.a;
-                shares_b = shares_b || other.a == s.b || other.b == s.b;
-            }
-            if ( !shares_a && !shares_b ) return std::nullopt;
-            const point3d A = m_store.approx( s.a ), B = m_store.approx( s.b ), R = m_store.approx( reference );
-            // With both, the angle is smaller at the far one.
-            const bool from_a = shares_a && ( !shares_b || dist( A, R ) >= dist( B, R ) );
-            const double distance = dist( from_a ? A : B, R ), share = distance / dist( A, B );
-            const double t = from_a ? share : 1.0 - share;
-            if ( dist( lerp( A, B, t ), R ) >= narrow_tangent * distance ) return std::nullopt;
-            return t;
+            if ( !( range > 0 ) ) return x;
+            double step = std::ldexp( 1.0, std::ilogb( x + range ) );
+            while ( step > 2 * range && std::floor( ( x + range ) / step ) * step < x - range ) step *= 0.5;
+            return std::floor( ( x + range ) / step ) * step;
         }
 
-        // Where to split the missing subsegment [ k, k + 1 ].
-        segment_recovery::split_place segment_recovery::place_to_split( const segment_chain& ch, std::size_t k )
+        // Segments with a small angle between them must be split at the same distances from their
+        // common end. A split anywhere else is too close to the other segment, which is then split
+        // too, and so on along all segments that are nearly parallel.
+        std::optional<double> segment_recovery::split_parameter( std::uint32_t c, std::size_t k )
         {
-            constexpr double usual = geometry::lnc_parameter_step, fine = geometry::fine_lnc_parameter_step;
-            const double t1 = ch.params[ k ], t2 = ch.params[ k + 1 ];
-            const split_place middle{ 0.5 * ( t1 + t2 ), usual };
-            const end_kind end_a = m_ends[ ch.seg.a ], end_b = m_ends[ ch.seg.b ];
-            const bool acute_a = end_a != end_kind::wide, acute_b = end_b != end_kind::wide;
-            const bool narrow = end_a == end_kind::narrow || end_b == end_kind::narrow;
-            // A whole segment between two acute ends is split in the middle.
-            const bool halve = t1 == 0.0 && t2 == 1.0 && acute_a && acute_b;
-            if ( halve && !narrow ) return middle;
-            const index_t ref = reference_point( m_tr, ch.vertices[ k ], ch.vertices[ k + 1 ], m_walk );
-            if ( ref == invalid_index ) return middle;
-            if ( narrow )
-                if ( const auto t = split_beside( ch.seg, ref ) ) return { *t, fine };
-            if ( halve ) return middle;
-            const point3d A = m_store.approx( ch.seg.a ), B = m_store.approx( ch.seg.b ), R = m_store.approx( ref );
-            if ( acute_a && ( !acute_b || t2 <= 0.5 ) ) return { split_near_acute( A, B, t1, t2, R, true ), usual };
-            if ( acute_b && ( !acute_a || t1 >= 0.5 ) ) return { split_near_acute( A, B, t1, t2, R, false ), usual };
-            return { split_between( A, B, t1, t2, R ), usual };
-        }
-
-        // Nothing if the subsegment is too short.
-        std::optional<double> segment_recovery::split_parameter( const segment_chain& ch, std::size_t k )
-        {
-            const double t1 = ch.params[ k ], t2 = ch.params[ k + 1 ];
-            const split_place place = place_to_split( ch, k );
-            for ( const double candidate : { place.t, 0.5 * ( t1 + t2 ) } )
+            const segment_chain& ch = m_out.chains[ c ];
+            const double t1 = ch.params[ k ], t2 = ch.params[ k + 1 ], middle = 0.5 * ( t1 + t2 );
+            const auto rounded = [ & ]( double t, double step ) -> std::optional<double>
             {
-                const double t = geometry::quantize_lnc_parameter( candidate, place.step );
-                if ( t > t1 && t < t2 ) return t;
+                const double r = geometry::quantize_lnc_parameter( t, step );
+                return r > t1 && r < t2 ? std::optional( r ) : std::nullopt;
+            };
+            const double limit = balance( c );
+            // A whole segment that both ends are equally close to others. The first split is where
+            // the distances from both ends meet.
+            const bool is_whole = t1 == 0.0 && t2 == 1.0;
+            if ( is_whole && std::abs( limit - middle ) < equal_ends ) return rounded( middle, usual_step );
+            const index_t reference = reference_point( m_tr, ch.vertices[ k ], ch.vertices[ k + 1 ], m_walk );
+            if ( reference == invalid_index ) return rounded( middle, usual_step );
+
+            const point3d A = m_store.approx( ch.seg.a ), B = m_store.approx( ch.seg.b );
+            const point3d R = m_store.approx( reference );
+            const bool from_a = middle <= limit;
+            double split = split_by_sphere( A, B, t1, t2, R, from_a );
+            const double whole = dist( A, B ), gap = dist( lerp( A, B, split ), R );
+            if ( !is_measured_from( reference, from_a ? ch.seg.a : ch.seg.b ) )
+            {
+                // Its distance is that from another end. Round distances keep small differences
+                // from adding up along a row of segments.
+                const double range = 0.5 * std::min( { gap, ( split - t1 ) * whole, ( t2 - split ) * whole } );
+                const double share = roundest_near( ( from_a ? split : 1.0 - split ) * whole, range ) / whole;
+                split = from_a ? share : 1.0 - share;
             }
-            return std::nullopt;
+            const double step = gap < narrow_gap * whole ? geometry::fine_lnc_parameter_step : usual_step;
+            const auto t = rounded( split, step );
+            return t ? t : rounded( middle, step );
         }
 
         result<void> segment_recovery::split( std::uint32_t c, std::size_t k )
@@ -381,7 +372,7 @@ namespace tetramesh::constrained
             {
                 return std::to_string( ch.seg.a ) + "-" + std::to_string( ch.seg.b );
             };
-            const std::optional<double> t = split_parameter( ch, k );
+            const std::optional<double> t = split_parameter( c, k );
             if ( !t )
                 return error{ error_code::numerical_failure,
                               "segment " + name() + " is too short to split",

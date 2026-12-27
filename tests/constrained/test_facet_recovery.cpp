@@ -230,7 +230,7 @@ namespace tetramesh::constrained
         TEST( FacetRecovery, ExpansionAndWalls )
         {
             facet_recovery_statistics st;
-            recover_and_check( test::stacked_slabs_mesh( 73, 8 ), "slabs 73", &st );
+            recover_and_check( test::stacked_slabs_mesh( 67, 8 ), "slabs 67", &st );
             EXPECT_GT( st.expansions, 0u );
             EXPECT_GT( st.cavities_with_walls, 0u );
         }

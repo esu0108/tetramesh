@@ -6,10 +6,10 @@ tetramesh evaluates all geometric predicates exactly, such as on which side of a
 
 The only exception is `merge_coplanar_facets` with triangles that are slightly off a common plane. One principle then decides all signs:
 
-> Where a point should be is only known up to the measured deviation of its planes. A sign is trusted only if it stays the same wherever the points are within that range, and counts as 0 otherwise.
+> Where a point should be is only known up to the measured deviation of its planes and the rounding of its coordinates. A sign is trusted only if it stays the same wherever the points are within that range, and counts as 0 otherwise.
 
 - The deviation of a plane is the largest distance from it to a vertex of the merged triangles, measured from the input coordinates. It is 0 if the vertices are exactly coplanar.
-- The error ε of a point is the largest deviation of the planes it belongs to. For a point added on a segment or a face, it is the largest ε of the original vertices. For vertices without such a plane, and for points added inside the volume, it is 0.
+- The error ε of an input vertex is the largest deviation of the planes it belongs to, but at least √3 uM, where u = 2⁻⁵³ and M is the largest absolute coordinate of the input: rounding a coordinate to double moves the point by up to uM along each axis. For a point added on a segment or a face, ε is the largest ε of the original vertices. For points added inside the volume, it is 0, because their double coordinates are where they should be.
 - Whether a sign can change is estimated by the sum, over the points, of ε times the length of the gradient of the determinant with respect to the point. Four points of the same plane always count as coplanar.
 
 `coplanar_tolerance` decides only which triangles are merged into one plane. ε is measured from the result, not set by it.
@@ -97,6 +97,8 @@ Take one of the points as the origin, and let M be the largest absolute coordina
 - **Circles in a plane**, with the components u and v of the two axes that are kept: the gradient with respect to a point x, with the other two points p, q, is 2 (p_u q_v − p_v q_u) x, plus the components p_v |q|² − |p|² q_v in the direction of u and |p|² q_u − p_u |q|² in that of v. The length of the first term is at most 2 × 2 M² × √3 M = 4√3 M³. The two components are at most 6 M³ each, so their length is at most 6√2 M³. With all three points and the origin, G ≤ 2 × 3 × (4√3 + 6√2) M³ < 93 M³.
 
 To allow for rounding errors, Ḡ is 20 M², 400 M⁴, and 100 M³, in this order.
+
+The value of the determinant is rounded too, and can be off by more than Σ εᵢ gᵢ. Signs that should count as 0 would then be trusted, and tetrahedra on the two sides of a face could contradict each other. Therefore the error of the value is estimated by the simple bound of §4 (n = 18, k = 4, θ = 16u for circles). Where it could decide the comparison, the value is computed again as the sum of two doubles (about 32 digits). An exact value is not needed, because Σ εᵢ gᵢ is an estimate itself.
 
 ## References
 

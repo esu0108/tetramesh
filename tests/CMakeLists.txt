@@ -29,6 +29,7 @@ add_executable(tetramesh_tests
     delaunay/test_region_rounds.cpp
     test_work_shares.cpp
     delaunay/test_cavity.cpp
+    delaunay/test_lawson_flip.cpp
     delaunay/test_star.cpp
     constrained/test_segment_recovery.cpp
     constrained/test_facet_recovery.cpp
@@ -53,6 +54,7 @@ add_executable(tetramesh_tests
     test_feature_size.cpp
     test_adapt.cpp
     test_box_tree.cpp
+    test_polygon_triangulation.cpp
     test_constrained_editor.cpp
     test_spatial_regions.cpp
     test_coarsen.cpp

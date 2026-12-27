@@ -160,50 +160,6 @@ namespace tetramesh::delaunay
         return out;
     }
 
-    result<index_t> triangulation::insert_steiner( index_t a, index_t b, double t )
-    {
-        const std::size_t n = m_store.input_count();
-        if ( a >= n || b >= n )
-            return error{ error_code::invalid_input, "Steiner point endpoints must be input points" };
-        try
-        {
-            const index_t v = m_store.add_implicit( a, b, t );
-            if ( v == invalid_index )
-            {
-                return error{ error_code::invalid_input,
-                              "invalid Steiner point (coincident endpoints, parameter or index range)" };
-            }
-            if ( v >= infinite_vertex )
-                return error{ error_code::unsupported_geometry, "too many vertices for 32-bit indices" };
-            m_vertex_of_point.push_back( invalid_index );
-            m_star_seeds.resize( m_store.size() );
-            index_t near = t <= 0.5 ? incident_tetrahedron( m_vertex_of_point[ a ] )
-                                    : incident_tetrahedron( m_vertex_of_point[ b ] );
-            if ( near != invalid_index && is_ghost( near ) )
-            {
-                // Start at a finite tetrahedron.
-                const tetrahedron& g = m_tets[ near ];
-                for ( std::size_t i = 0; i < 4; ++i )
-                    if ( g.v[ i ] == infinite_vertex ) near = g.neighbor( i );
-            }
-            if ( near != invalid_index ) m_hint = near;
-            insert( v );
-            return m_vertex_of_point[ v ];
-        }
-        catch ( const std::bad_alloc& )
-        {
-            return error{ error_code::out_of_memory, "out of memory while inserting a Steiner point" };
-        }
-        catch ( const capacity_exceeded& )
-        {
-            return error{ error_code::unsupported_geometry, "tetrahedron count exceeds the 32-bit index range" };
-        }
-        catch ( const contradicting_signs& )
-        {
-            return error{ error_code::internal_error, "uncertain signs contradict each other" };
-        }
-    }
-
     result<triangulation> triangulation::from_tetrahedra( geometry::point_store store,
                                                           std::span<const std::array<index_t, 4>> tets )
     {

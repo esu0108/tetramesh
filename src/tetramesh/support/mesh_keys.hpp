@@ -75,6 +75,15 @@ namespace tetramesh::support
         return i;
     }
 
+    /// The vertex other than a, b and c; invalid_index if there is none.
+    [[nodiscard]] constexpr index_t other_vertex( const std::array<index_t, 4>& v, index_t a, index_t b,
+                                                  index_t c ) noexcept
+    {
+        for ( const index_t x : v )
+            if ( x != a && x != b && x != c ) return x;
+        return invalid_index;
+    }
+
     /// Face i of the positively oriented tetrahedron v, with the tetrahedron on its
     /// positive side.
     template <class Vertices>

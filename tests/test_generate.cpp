@@ -7,7 +7,6 @@
 #include <tetramesh/generate.hpp>
 #include <tetramesh/io.hpp>
 #include <tetramesh/mesh_validation.hpp>
-#include "tetramesh/constrained/segment_recovery.hpp"
 #include "tetramesh/delaunay/triangulation.hpp"
 
 #include <gtest/gtest.h>
@@ -91,7 +90,10 @@ namespace tetramesh
             // From the records of the added points.
             geometry::point_store s( points_of( m ) );
             for ( const auto& sp : out.steiner_points )
-                ASSERT_NE( s.add_implicit( sp.a, sp.b, sp.t ), invalid_index ) << name;
+                ASSERT_NE( sp.kind == steiner_kind::facet ? s.add_facet_point( sp.a, sp.b, sp.c, sp.t, sp.s )
+                                                          : s.add_implicit( sp.a, sp.b, sp.t ),
+                           invalid_index )
+                    << name;
             for ( std::size_t t = 0; t < nt; ++t )
             {
                 const index_t* v = &out.tetrahedra[ 4 * t ];
@@ -344,6 +346,7 @@ namespace tetramesh
 
         TEST( Generate, LargerInputsAndSteinerPoints )
         {
+            std::size_t points = 0;
             for ( const auto& s : { shape{ "sphere 20x40", test::uv_sphere_mesh( 20, 40 ) },
                                     shape{ "star 40", test::star_prism_mesh( 40, 2.0, 1.6, 1.0 ) },
                                     shape{ "slabs 20", test::stacked_slabs_mesh( 1, 20 ) } } )
@@ -354,8 +357,9 @@ namespace tetramesh
                 ASSERT_TRUE( r ) << s.name << ": " << r.error().message;
                 check_mesh( s.m, r.value(), s.name );
                 if ( HasFatalFailure() ) return;
-                EXPECT_GT( r.value().statistics.steiner_points, 0u ) << s.name;
+                points += r.value().statistics.steiner_points;
             }
+            EXPECT_GT( points, 0u );
         }
 
         bool has_kind( const mesh_validation_report& r, mesh_issue_kind k )
@@ -523,22 +527,6 @@ namespace tetramesh
             ASSERT_FALSE( c );
             EXPECT_EQ( c.error().stage, failure_stage::region_classification );
             EXPECT_EQ( to_string( failure_stage::segment_recovery ), "segment_recovery" );
-        }
-
-        TEST( GenerateErrors, SegmentRecoveryReportsUnrecoveredSegments )
-        {
-            const auto m = test::star_prism_mesh( 7, 3.0, 0.4, 0.05 );
-            auto tr = delaunay::triangulation::build( points_of( m ) );
-            ASSERT_TRUE( tr );
-            constrained::segment_recovery_options opt;
-            opt.max_steiner_points = 1;
-            auto r = constrained::recover_segments( tr.value(), constrained::segments_of_triangles( m.tris ), opt );
-            ASSERT_FALSE( r );
-            EXPECT_EQ( r.error().code, error_code::boundary_recovery_failure );
-            EXPECT_EQ( r.error().stage, failure_stage::segment_recovery );
-            ASSERT_FALSE( r.error().elements.empty() );
-            EXPECT_EQ( r.error().elements.size() % 2, 0u ); // pairs of vertices
-            for ( index_t v : r.error().elements ) EXPECT_LT( v, m.coords.size() / 3 );
         }
 
         TEST( WriteVtu, StructureAndCounts )

@@ -25,6 +25,7 @@ namespace tetramesh::refine
         void hint( std::uint64_t edge, index_t t );
         void hint( const triple& face, index_t t );
 
+        /// Also if the subsegment keeps the mesh from being Delaunay.
         [[nodiscard]] bool edge_encroached( index_t u, index_t v );
         [[nodiscard]] bool face_encroached( const triple& f );
         [[nodiscard]] bool encroaches( const vec& w, index_t u, index_t v ) const
@@ -33,6 +34,8 @@ namespace tetramesh::refine
         }
 
     private:
+        // A face at the edge is not locally Delaunay, and the edge prevents its flip.
+        bool blocks_delaunay( index_t start, index_t u, index_t v ) const;
         // Interior points only, and none of a given mesh. Points on the surface across a
         // thin layer would make both sides split each other.
         bool counts_for_edge( index_t w ) const;

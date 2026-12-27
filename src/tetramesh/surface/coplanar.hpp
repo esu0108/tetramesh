@@ -2,7 +2,6 @@
 // Groups of adjacent coplanar triangles with the same surface id, retriangulated by edge
 // flips inside each group.
 
-#include "tetramesh/delaunay/triangulation.hpp"
 #include "tetramesh/geometry/point_store.hpp"
 
 #include <tetramesh/index.hpp>
@@ -49,8 +48,4 @@ namespace tetramesh::surface
     /// Edges with exactly two triangles, both in the same facet (edge keys).
     [[nodiscard]] std::unordered_set<std::uint64_t> inner_edges( std::span<const index_t> triangles,
                                                                  std::span<const index_t> facet_of );
-
-    /// Flips edges inside the groups where the tetrahedralization has the other diagonal,
-    /// so that no point is needed to recover them.
-    void match_inner_edges( const delaunay::triangulation& tr, coplanar_facets& facets );
 } // namespace tetramesh::surface

@@ -1,10 +1,6 @@
 #pragma once
-// Segment recovery after Si & Gaertner 2005 (doi:10.1007/3-540-29090-7_9): missing
-// segments are split by points that lie exactly on them until every piece is an edge of
-// the Delaunay tetrahedralization. A piece is split at a distance given by its reference
-// point: the vertex in its diametral ball with the largest circumradius with it. Not in the
-// paper: the distance is measured from the end where other segments are closer, and is
-// rounded where the reference point is not at a distance from the same end.
+// Makes the segments of the input edges of the triangulation, by flips if possible
+// (constrained_triangulation.hpp). The others are split by points that lie exactly on them.
 
 #include "tetramesh/delaunay/triangulation.hpp"
 #include "tetramesh/support/run_monitor.hpp"
@@ -44,8 +40,6 @@ namespace tetramesh::constrained
         std::size_t segments = 0;
         std::size_t initially_missing = 0;
         std::size_t steiner_points = 0;
-        std::size_t passes = 0;
-        std::size_t max_subsegments_per_segment = 1;
     };
 
     struct segment_recovery_result
@@ -57,8 +51,9 @@ namespace tetramesh::constrained
     /// Each once, with a < b, sorted.
     [[nodiscard]] std::vector<segment> segments_of_triangles( std::span<const index_t> triangles );
 
-    /// Errors: boundary_recovery_failure (too many points), numerical_failure (a piece
-    /// too short to split).
+    /// The triangulation must be Delaunay.
+    /// Errors: invalid_input (a segment without two different vertices),
+    /// boundary_recovery_failure.
     [[nodiscard]] result<segment_recovery_result> recover_segments( delaunay::triangulation& tr,
                                                                     std::span<const segment> segments,
                                                                     const segment_recovery_options& options = {} );

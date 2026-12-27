@@ -125,7 +125,7 @@ result<generate_result> generate( const surface_mesh_view& surface, const genera
 |---|---|
 | `missing_segments` | 最初の Delaunay 分割に含まれなかった入力の辺 |
 | `missing_facets` | 辺の復元後も含まれなかった入力の面 |
-| `cavity_expansions` | 面の復元で、再分割する範囲を広げた回数 |
+| `steiner_points` | 辺と面の復元のために追加した点の数 |
 
 ### `rounding_statistics`
 

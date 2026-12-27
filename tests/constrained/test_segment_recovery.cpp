@@ -8,7 +8,9 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <array>
 #include <set>
+#include <span>
 #include <string>
 #include <utility>
 #include <vector>
@@ -84,7 +86,7 @@ namespace tetramesh::constrained
                     ASSERT_LT( ch.params[ k - 1 ], ch.params[ k ] );
                 }
             }
-            const auto c = delaunay::check_triangulation( tr, delaunay::check_level::local );
+            const auto c = delaunay::check_triangulation( tr, delaunay::check_level::structure );
             EXPECT_TRUE( c.ok ) << name << ": " << c.message;
         }
 
@@ -103,19 +105,6 @@ namespace tetramesh::constrained
                 RecordProperty( s.name + "_steiner", static_cast<int>( r.value().statistics.steiner_points ) );
             }
             EXPECT_GT( total_steiner, 0u ); // the splitting was used
-        }
-
-        TEST( SegmentRecovery, SmallShapesGlobalCheck )
-        {
-            for ( const auto& s : { test::star_prism_mesh(), test::needle_cone_mesh( 12, 0.1, 5.0 ),
-                                    test::box_mesh( 0, 0, 0, 50, 1, 0.02 ) } )
-            {
-                auto tr = triangulation::build( points_of( s ) ).value();
-                auto r = recover_segments( tr, segments_of_triangles( s.tris ) );
-                ASSERT_TRUE( r.has_value() ) << r.error().message;
-                const auto c = delaunay::check_triangulation( tr, delaunay::check_level::global );
-                EXPECT_TRUE( c.ok ) << c.message;
-            }
         }
 
         TEST( SegmentRecovery, ConvexNeedleConeNeedsNoSteinerPoints )
@@ -170,49 +159,88 @@ namespace tetramesh::constrained
 
         // The edges and diagonals of long, narrow quadrilaterals around a cylinder, with points
         // around the middle.
+        struct row
+        {
+            std::vector<geometry::point3d> points;
+            std::vector<segment> segments;
+        };
+        row row_of_quadrilaterals( index_t n )
+        {
+            row out;
+            for ( const auto& [ radius, z ] :
+                  { std::pair{ 0.82, -1.0 }, std::pair{ 0.82, 1.0 }, std::pair{ 1.0, -0.4 }, std::pair{ 1.0, 0.4 } } )
+                for ( index_t i = 0; i < n; ++i )
+                {
+                    const auto [ sine, cosine ] = test::sin_cos_turns( static_cast<double>( i ) / n );
+                    out.points.push_back( { radius * cosine, radius * sine, z } );
+                }
+            for ( index_t i = 0; i < n; ++i )
+            {
+                out.segments.push_back( { i, n + i } );
+                out.segments.push_back( { i, n + ( i + 1 ) % n } );
+            }
+            return out;
+        }
+
         TEST( SegmentRecovery, RowsOfNarrowQuadrilateralsNeedFewPoints )
         {
             for ( const index_t n : { 60u, 88u, 120u } )
             {
-                std::vector<geometry::point3d> points;
-                const auto add_ring = [ & ]( double radius, double z )
-                {
-                    for ( index_t i = 0; i < n; ++i )
-                    {
-                        const auto [ sine, cosine ] = test::sin_cos_turns( static_cast<double>( i ) / n );
-                        points.push_back( { radius * cosine, radius * sine, z } );
-                    }
-                };
-                add_ring( 0.82, -1 );
-                add_ring( 0.82, 1 );
-                add_ring( 1, -0.4 );
-                add_ring( 1, 0.4 );
-                std::vector<segment> list;
-                for ( index_t i = 0; i < n; ++i )
-                {
-                    list.push_back( { i, n + i } );
-                    list.push_back( { i, n + ( i + 1 ) % n } );
-                }
-                auto tr = triangulation::build( points );
+                const row row = row_of_quadrilaterals( n );
+                auto tr = triangulation::build( row.points );
                 ASSERT_TRUE( tr );
-                const auto r = recover_segments( tr.value(), list );
+                const auto r = recover_segments( tr.value(), row.segments );
                 ASSERT_TRUE( r ) << n << ": " << r.error().message;
                 check_recovered( tr.value(), r.value(), "row" );
                 EXPECT_EQ( r->statistics.initially_missing, 2 * n );
-                EXPECT_LE( r->statistics.steiner_points, 10 * n ) << n;
+                EXPECT_LE( r->statistics.steiner_points, 6 * n ) << n;
+            }
+        }
+
+        // The other diagonals of the sides of a box: a flip on the hull each.
+        TEST( SegmentRecovery, DiagonalsOnTheHullNeedNoPoints )
+        {
+            const auto m = test::box_mesh( 0, 0, 0, 3, 2, 1 );
+            // Opposite corners of a side differ in two coordinates.
+            std::vector<segment> missing;
+            auto tr = triangulation::build( points_of( m ) );
+            ASSERT_TRUE( tr );
+            for ( index_t a = 0; a < 8; ++a )
+                for ( index_t b = a + 1; b < 8; ++b )
+                {
+                    int different = 0;
+                    for ( std::size_t k = 0; k < 3; ++k )
+                        different +=
+                            m.coords[ 3 * std::size_t{ a } + k ] != m.coords[ 3 * std::size_t{ b } + k ] ? 1 : 0;
+                    if ( different == 2 && !tr->has_edge( a, b ) ) missing.push_back( { a, b } );
+                }
+            EXPECT_EQ( missing.size(), 6u );
+            for ( const segment& s : missing )
+            {
+                auto copy = triangulation::build( points_of( m ) );
+                ASSERT_TRUE( copy );
+                const auto r = recover_segments( copy.value(), std::span( &s, 1 ) );
+                ASSERT_TRUE( r ) << r.error().message;
+                EXPECT_EQ( r->statistics.steiner_points, 0u );
+                check_recovered( copy.value(), r.value(), "box" );
             }
         }
 
         TEST( SegmentRecovery, BudgetExhaustionIsReported )
         {
-            const auto m = test::star_prism_mesh( 5, 2.0, 0.3, 20.0 );
-            auto tr = triangulation::build( points_of( m ) ).value();
+            const row row = row_of_quadrilaterals( 60 );
+            auto tr = triangulation::build( row.points );
+            ASSERT_TRUE( tr );
             segment_recovery_options opt;
             opt.max_steiner_points = 1;
-            auto r = recover_segments( tr, segments_of_triangles( m.tris ), opt );
-            ASSERT_FALSE( r.has_value() );
+            const auto r = recover_segments( tr.value(), row.segments, opt );
+            ASSERT_FALSE( r );
             EXPECT_EQ( r.error().code, error_code::boundary_recovery_failure );
+            EXPECT_EQ( r.error().stage, failure_stage::segment_recovery );
             EXPECT_NE( r.error().message.find( "not recovered" ), std::string::npos ) << r.error().message;
+            ASSERT_FALSE( r.error().elements.empty() );
+            EXPECT_EQ( r.error().elements.size() % 2, 0u ); // pairs of vertices
+            for ( const index_t v : r.error().elements ) EXPECT_LT( v, row.points.size() );
         }
 
         TEST( SegmentRecovery, InvalidSegments )

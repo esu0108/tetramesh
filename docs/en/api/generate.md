@@ -125,7 +125,7 @@ Improves tetrahedra with small dihedral angles by reconnecting them and moving p
 |---|---|
 | `missing_segments` | Input edges that were not in the initial Delaunay tetrahedralization |
 | `missing_facets` | Input faces still missing after the edges were recovered |
-| `cavity_expansions` | How often the area rebuilt to recover a face was enlarged |
+| `steiner_points` | Number of points added to recover edges and faces |
 
 ### `rounding_statistics`
 

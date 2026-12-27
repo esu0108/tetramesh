@@ -15,17 +15,6 @@ namespace tetramesh::detail
         m_facets = tetramesh::surface::first_triangles( m_groups.triangle_groups );
     }
 
-    void surface_facets::match_edges( const delaunay::triangulation& tr )
-    {
-        if ( m_merge ) tetramesh::surface::match_inner_edges( tr, m_groups );
-    }
-
-    void surface_facets::name_facets( editing::face_map& faces ) const
-    {
-        if ( !m_merge ) return;
-        for ( auto& [ face, facet ] : faces ) facet = m_facets[ facet ];
-    }
-
     std::unordered_set<std::uint64_t> surface_facets::flat_edges() const
     {
         if ( !m_merge ) return {};

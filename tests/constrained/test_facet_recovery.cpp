@@ -7,9 +7,12 @@
 
 #include <algorithm>
 #include <cmath>
+#include <map>
 #include <random>
 #include <set>
+#include <span>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace tetramesh::constrained
@@ -84,72 +87,63 @@ namespace tetramesh::constrained
             };
         }
 
-        // Computed from the tetrahedra alone.
-        void check_facets( const triangulation& tr, const test::mesh& m, const segment_recovery_result& segs,
-                           const facet_recovery_result& fr, const std::string& name )
+        using edge = std::pair<index_t, index_t>;
+        edge undirected( index_t a, index_t b )
         {
-            std::set<std::array<index_t, 3>> faces;
-            std::set<std::pair<index_t, index_t>> edges;
+            return { std::min( a, b ), std::max( a, b ) };
+        }
+
+        // The faces of each facet are in the triangulation and in its plane, and meet at all
+        // edges except the pieces of its border. facet_of: empty if each triangle is a facet.
+        void check_facets( const triangulation& tr, const test::mesh& m, std::span<const index_t> facet_of,
+                           const segment_recovery_result& segs, const facet_recovery_result& fr,
+                           const std::string& name )
+        {
+            std::set<support::triple> faces;
+            std::set<edge> edges;
             for ( const auto& t : tr.finite_tetrahedra() )
-            {
                 for ( std::size_t i = 0; i < 4; ++i )
                 {
-                    auto f = support::inward_face( t, i );
-                    std::sort( f.begin(), f.end() );
-                    faces.insert( f );
-                    for ( std::size_t j = i + 1; j < 4; ++j )
-                    {
-                        const index_t a = t[ i ], b = t[ j ];
-                        edges.insert( { std::min( a, b ), std::max( a, b ) } );
-                    }
+                    faces.insert( support::sorted( support::inward_face( t, i ) ) );
+                    for ( std::size_t j = i + 1; j < 4; ++j ) edges.insert( undirected( t[ i ], t[ j ] ) );
                 }
-            }
+            std::map<edge, const segment_chain*> chains;
             for ( const auto& ch : segs.chains )
             {
+                chains[ undirected( ch.seg.a, ch.seg.b ) ] = &ch;
                 for ( std::size_t k = 0; k + 1 < ch.vertices.size(); ++k )
-                {
-                    const index_t a = ch.vertices[ k ], b = ch.vertices[ k + 1 ];
-                    ASSERT_TRUE( edges.count( { std::min( a, b ), std::max( a, b ) } ) )
+                    ASSERT_TRUE( edges.count( undirected( ch.vertices[ k ], ch.vertices[ k + 1 ] ) ) )
                         << name << ": segment edge lost";
-                }
             }
-            std::set<std::array<index_t, 3>> reported( fr.faces.begin(), fr.faces.end() );
-            std::size_t total = 0;
-            for ( std::size_t fi = 0; fi < m.tris.size() / 3; ++fi )
+            std::map<index_t, std::map<edge, int>> uses; // facet -> edge -> how many more faces it needs
+            std::map<index_t, support::triple> corners;
+            for ( index_t t = 0; 3 * std::size_t{ t } < m.tris.size(); ++t )
             {
-                std::set<index_t> chain;
-                for ( int e = 0; e < 3; ++e )
+                const index_t f = facet_of.empty() ? t : facet_of[ t ];
+                corners[ f ] = { m.tris[ 3 * t ], m.tris[ 3 * t + 1 ], m.tris[ 3 * t + 2 ] };
+                for ( std::size_t e = 0; e < 3; ++e )
                 {
-                    index_t a = m.tris[ 3 * fi + static_cast<std::size_t>( e ) ];
-                    index_t b = m.tris[ 3 * fi + static_cast<std::size_t>( ( e + 1 ) % 3 ) ];
-                    if ( a > b ) std::swap( a, b );
-                    bool found = false;
-                    for ( const auto& ch : segs.chains )
-                    {
-                        if ( ch.seg.a == a && ch.seg.b == b )
-                        {
-                            chain.insert( ch.vertices.begin(), ch.vertices.end() );
-                            found = true;
-                        }
-                    }
-                    ASSERT_TRUE( found ) << name;
+                    const auto it = chains.find( undirected( m.tris[ 3 * t + e ], m.tris[ 3 * t + ( e + 1 ) % 3 ] ) );
+                    if ( it == chains.end() ) continue;
+                    const auto& v = it->second->vertices;
+                    for ( std::size_t k = 0; k + 1 < v.size(); ++k ) ++uses[ f ][ undirected( v[ k ], v[ k + 1 ] ) ];
                 }
-                std::size_t count = 0;
-                for ( const auto& f : faces )
-                {
-                    if ( chain.count( f[ 0 ] ) && chain.count( f[ 1 ] ) && chain.count( f[ 2 ] ) )
-                    {
-                        ++count;
-                        ASSERT_TRUE( reported.count( f ) ) << name << ": facet face not reported";
-                        ASSERT_EQ( geometry::orient3d( tr.store(), m.tris[ 3 * fi ], m.tris[ 3 * fi + 1 ],
-                                                       m.tris[ 3 * fi + 2 ], f[ 0 ] ),
-                                   sign::zero );
-                    }
-                }
-                ASSERT_EQ( count, chain.size() - 2 ) << name << ": facet " << fi << " not triangulated";
-                total += count;
             }
-            EXPECT_EQ( total, fr.faces.size() ) << name;
+            ASSERT_EQ( fr.faces.size(), fr.face_facet.size() );
+            for ( std::size_t i = 0; i < fr.faces.size(); ++i )
+            {
+                const support::triple& f = fr.faces[ i ];
+                ASSERT_TRUE( faces.count( support::sorted( f ) ) ) << name << ": no face of the triangulation";
+                const auto [ a, b, c ] = corners.at( fr.face_facet[ i ] );
+                for ( std::size_t e = 0; e < 3; ++e )
+                {
+                    ASSERT_EQ( geometry::orient3d( tr.store(), a, b, c, f[ e ] ), sign::zero ) << name;
+                    const edge k = undirected( f[ e ], f[ ( e + 1 ) % 3 ] );
+                    --uses[ fr.face_facet[ i ] ].emplace( k, 2 ).first->second;
+                }
+            }
+            for ( const auto& [ f, missing ] : uses )
+                for ( const auto& [ k, n ] : missing ) ASSERT_EQ( n, 0 ) << name << ": facet " << f << " has a gap";
         }
 
         TEST( FacetRecovery, AllTestShapes )
@@ -162,24 +156,29 @@ namespace tetramesh::constrained
                 ASSERT_TRUE( tr ) << tr.error().message;
                 auto segs = recover_segments( tr.value(), segments_of_triangles( s.m.tris ) );
                 ASSERT_TRUE( segs ) << segs.error().message;
-                auto fr = recover_facets( tr.value(), s.m.tris, segs.value() );
+                auto fr = recover_facets( tr.value(), s.m.tris, {}, segs.value() );
                 ASSERT_TRUE( fr ) << s.name << ": " << fr.error().message;
                 const auto chk = delaunay::check_triangulation( tr.value(), delaunay::check_level::structure );
                 ASSERT_TRUE( chk.ok ) << s.name << ": " << chk.message;
-                check_facets( tr.value(), s.m, segs.value(), fr.value(), s.name );
+                check_facets( tr.value(), s.m, {}, segs.value(), fr.value(), s.name );
             }
         }
 
-        TEST( FacetRecovery, SchoenhardtNeedsCavityWork )
+        TEST( FacetRecovery, SchoenhardtNeedsPoints )
         {
-            const auto m = schoenhardt_mesh();
-            auto tr = triangulation::build( points_of( m ) );
-            ASSERT_TRUE( tr );
-            auto segs = recover_segments( tr.value(), segments_of_triangles( m.tris ) );
-            ASSERT_TRUE( segs );
-            auto fr = recover_facets( tr.value(), m.tris, segs.value() );
-            ASSERT_TRUE( fr ) << fr.error().message;
-            EXPECT_GT( segs.value().statistics.steiner_points + fr.value().statistics.initially_missing, 0u );
+            for ( const double twist : { 30.0, 50.0 } )
+            {
+                const auto m = schoenhardt_mesh( twist );
+                auto tr = triangulation::build( points_of( m ) );
+                ASSERT_TRUE( tr );
+                auto segs = recover_segments( tr.value(), segments_of_triangles( m.tris ) );
+                ASSERT_TRUE( segs );
+                auto fr = recover_facets( tr.value(), m.tris, {}, segs.value() );
+                ASSERT_TRUE( fr ) << fr.error().message;
+                const std::size_t points = segs->statistics.steiner_points + fr->statistics.steiner_points;
+                EXPECT_GT( points, 0u ) << twist;
+                EXPECT_LE( points, 4u ) << twist;
+            }
         }
 
         TEST( FacetRecovery, LargerSphereAndStar )
@@ -190,10 +189,10 @@ namespace tetramesh::constrained
                 ASSERT_TRUE( tr );
                 auto segs = recover_segments( tr.value(), segments_of_triangles( m.tris ) );
                 ASSERT_TRUE( segs ) << segs.error().message;
-                auto fr = recover_facets( tr.value(), m.tris, segs.value() );
+                auto fr = recover_facets( tr.value(), m.tris, {}, segs.value() );
                 ASSERT_TRUE( fr ) << fr.error().message;
                 ASSERT_TRUE( delaunay::check_triangulation( tr.value(), delaunay::check_level::structure ).ok );
-                check_facets( tr.value(), m, segs.value(), fr.value(), "larger" );
+                check_facets( tr.value(), m, {}, segs.value(), fr.value(), "larger" );
             }
         }
 
@@ -204,35 +203,144 @@ namespace tetramesh::constrained
             ASSERT_TRUE( tr ) << name;
             auto segs = recover_segments( tr.value(), segments_of_triangles( m.tris ) );
             ASSERT_TRUE( segs ) << name << ": " << segs.error().message;
-            auto fr = recover_facets( tr.value(), m.tris, segs.value() );
+            auto fr = recover_facets( tr.value(), m.tris, {}, segs.value() );
             ASSERT_TRUE( fr ) << name << ": " << fr.error().message;
             const auto chk = delaunay::check_triangulation( tr.value(), delaunay::check_level::structure );
             ASSERT_TRUE( chk.ok ) << name << ": " << chk.message;
-            check_facets( tr.value(), m, segs.value(), fr.value(), name );
+            check_facets( tr.value(), m, {}, segs.value(), fr.value(), name );
             if ( stats != nullptr ) *stats = fr.value().statistics;
         }
 
         TEST( FacetRecovery, StackedSlabs )
         {
-            std::size_t missing = 0;
+            std::size_t missing = 0, facets = 0, points = 0;
             for ( unsigned seed = 0; seed < 12; ++seed )
             {
                 facet_recovery_statistics st;
                 recover_and_check( test::stacked_slabs_mesh( seed, 5 ), "slabs " + std::to_string( seed ), &st );
                 if ( HasFatalFailure() ) return;
-                EXPECT_EQ( st.cavities, st.initially_missing );
                 missing += st.initially_missing;
+                facets += st.facets;
+                points += st.steiner_points;
             }
-            EXPECT_GT( missing, 100u ); // the cavities were used
+            EXPECT_GT( missing, 50u );
+            // Flips are enough for most.
+            EXPECT_LT( 10 * points, missing ) << facets;
         }
 
-        // A seed that needs an expanded cavity with a face of an earlier facet inside.
-        TEST( FacetRecovery, ExpansionAndWalls )
+        // The sides of a prism over a polygon, with the bottom and the top as one facet each.
+        struct prism
         {
-            facet_recovery_statistics st;
-            recover_and_check( test::stacked_slabs_mesh( 67, 8 ), "slabs 67", &st );
-            EXPECT_GT( st.expansions, 0u );
-            EXPECT_GT( st.cavities_with_walls, 0u );
+            test::mesh m;
+            std::vector<index_t> facet_of;
+            std::vector<segment> segments;
+        };
+        prism prism_over( const std::vector<std::array<double, 2>>& polygon, const std::vector<support::triple>& bottom,
+                          double height )
+        {
+            prism p;
+            const auto n = static_cast<index_t>( polygon.size() );
+            for ( const double z : { 0.0, height } )
+                for ( const auto& [ x, y ] : polygon ) p.m.coords.insert( p.m.coords.end(), { x, y, z } );
+            const auto add = [ & ]( index_t a, index_t b, index_t c, index_t facet )
+            {
+                p.m.tris.insert( p.m.tris.end(), { a, b, c } );
+                p.facet_of.push_back( facet );
+            };
+            const auto k = static_cast<index_t>( bottom.size() );
+            for ( const auto& [ a, b, c ] : bottom ) add( a, c, b, 0 );
+            for ( const auto& [ a, b, c ] : bottom ) add( n + a, n + b, n + c, k );
+            for ( index_t i = 0; i < n; ++i )
+            {
+                const index_t j = ( i + 1 ) % n;
+                const auto facet = static_cast<index_t>( p.facet_of.size() );
+                add( i, j, n + j, facet );
+                add( i, n + j, n + i, facet );
+                p.segments.insert( p.segments.end(), { { std::min( i, j ), std::max( i, j ) },
+                                                       { std::min( n + i, n + j ), std::max( n + i, n + j ) },
+                                                       { i, n + i } } );
+            }
+            return p;
+        }
+
+        prism l_shaped_prism()
+        {
+            return prism_over( { { 0, 0 }, { 4, 0 }, { 4, 1 }, { 1, 1 }, { 1, 4 }, { 0, 4 } },
+                               { { 0, 1, 2 }, { 0, 2, 3 }, { 0, 3, 4 }, { 0, 4, 5 } }, 0.5 );
+        }
+
+        // The edges between the triangles of a facet need not be recovered, and faces beside it
+        // do not count.
+        TEST( FacetRecovery, FacetsOfSeveralTriangles )
+        {
+            const prism p = l_shaped_prism();
+            for ( unsigned seed = 0; seed < 20; ++seed )
+            {
+                std::vector<point3d> points = points_of( p.m );
+                std::mt19937_64 rng( seed );
+                std::uniform_real_distribution<double> u( -0.5, 4.5 ), height( -0.4, 0.9 );
+                for ( int k = 0; k < 60; ++k ) points.push_back( { u( rng ), u( rng ), height( rng ) } );
+                auto tr = triangulation::build( points );
+                ASSERT_TRUE( tr );
+                auto segs = recover_segments( tr.value(), p.segments );
+                ASSERT_TRUE( segs ) << seed << ": " << segs.error().message;
+                auto fr = recover_facets( tr.value(), p.m.tris, p.facet_of, segs.value() );
+                ASSERT_TRUE( fr ) << seed << ": " << fr.error().message;
+                EXPECT_EQ( fr->statistics.facets, 8u );
+                EXPECT_GT( fr->statistics.initially_missing, 0u );
+                const auto chk = delaunay::check_triangulation( tr.value(), delaunay::check_level::structure );
+                ASSERT_TRUE( chk.ok ) << seed << ": " << chk.message;
+                check_facets( tr.value(), p.m, p.facet_of, segs.value(), fr.value(),
+                              "prism " + std::to_string( seed ) );
+                if ( HasFatalFailure() ) return;
+            }
+        }
+
+        TEST( FacetRecovery, SegmentsInsideFacetsStay )
+        {
+            prism p = l_shaped_prism();
+            p.segments.push_back( { 0, 3 } );
+            std::vector<point3d> points = points_of( p.m );
+            // The Delaunay triangulation of the bottom has the other diagonal.
+            points.push_back( { 0.5, 0.5, 1e-3 } );
+            auto tr = triangulation::build( points );
+            ASSERT_TRUE( tr );
+            auto segs = recover_segments( tr.value(), p.segments );
+            ASSERT_TRUE( segs ) << segs.error().message;
+            auto fr = recover_facets( tr.value(), p.m.tris, p.facet_of, segs.value() );
+            ASSERT_TRUE( fr ) << fr.error().message;
+            check_facets( tr.value(), p.m, p.facet_of, segs.value(), fr.value(), "prism" );
+        }
+
+        TEST( FacetRecovery, EdgesWithoutSegments )
+        {
+            const auto m = test::box_mesh();
+            auto tr = triangulation::build( points_of( m ) );
+            ASSERT_TRUE( tr );
+            auto list = segments_of_triangles( m.tris );
+            list.pop_back();
+            auto segs = recover_segments( tr.value(), list );
+            ASSERT_TRUE( segs );
+            const auto fr = recover_facets( tr.value(), m.tris, {}, segs.value() );
+            ASSERT_FALSE( fr );
+            EXPECT_EQ( fr.error().code, error_code::invalid_input );
+        }
+
+        TEST( FacetRecovery, BudgetExhaustionIsReported )
+        {
+            // Only points inside of facets make it possible.
+            const auto m = test::stacked_slabs_mesh( 67, 8 );
+            auto tr = triangulation::build( points_of( m ) );
+            ASSERT_TRUE( tr );
+            auto segs = recover_segments( tr.value(), segments_of_triangles( m.tris ) );
+            ASSERT_TRUE( segs );
+            facet_recovery_options options;
+            options.max_steiner_points = 1;
+            const auto fr = recover_facets( tr.value(), m.tris, {}, segs.value(), options );
+            ASSERT_FALSE( fr );
+            EXPECT_EQ( fr.error().code, error_code::boundary_recovery_failure );
+            EXPECT_EQ( fr.error().stage, failure_stage::facet_recovery );
+            EXPECT_FALSE( fr.error().elements.empty() );
         }
 
         TEST( ReplaceTetrahedra, InwardFaceOrientation )

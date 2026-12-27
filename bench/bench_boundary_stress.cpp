@@ -94,7 +94,7 @@ int main( int argc, char** argv )
     const unsigned end = static_cast<unsigned>( std::atoi( argv[ 3 ] ) );
     std::map<std::string, int> failures;
     int ok = 0, invalid = 0;
-    std::size_t missing = 0, expansions = 0;
+    std::size_t missing = 0, points = 0;
     for ( unsigned s = first; s < end; ++s )
     {
         const test::mesh m = kind == 0   ? test::stacked_slabs_mesh( s, 3 + static_cast<int>( s % 28 ) )
@@ -111,7 +111,7 @@ int main( int argc, char** argv )
         {
             ++ok;
             missing += r.value().statistics.recovery.missing_facets;
-            expansions += r.value().statistics.recovery.cavity_expansions;
+            points += r.value().statistics.recovery.steiner_points;
             continue;
         }
         const std::string& msg = r.error().message;
@@ -122,8 +122,7 @@ int main( int argc, char** argv )
         const std::string key = "stage " + std::to_string( static_cast<int>( r.error().stage ) ) + " " + reason;
         if ( failures[ key ]++ == 0 ) std::printf( "seed %u: %s\n", s, msg.substr( 0, 200 ).c_str() );
     }
-    std::printf( "ok %d  invalid input %d  missing facets %zu  cavity expansions %zu\n", ok, invalid, missing,
-                 expansions );
+    std::printf( "ok %d  invalid input %d  missing facets %zu  added points %zu\n", ok, invalid, missing, points );
     for ( const auto& [ key, count ] : failures ) std::printf( "%6d  %s\n", count, key.c_str() );
     return failures.empty() ? 0 : 1;
 }

@@ -133,7 +133,7 @@ namespace tetramesh
     {
         std::size_t missing_segments = 0; ///< not in the initial Delaunay tetrahedralization
         std::size_t missing_facets = 0;   ///< not present after the recovery of the segments
-        std::size_t cavity_expansions = 0;
+        std::size_t steiner_points = 0;   ///< added for the recovery
     };
 
     /// Tetrahedra inverted by the rounding of the output coordinates.

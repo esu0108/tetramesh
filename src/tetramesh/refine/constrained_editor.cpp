@@ -265,16 +265,12 @@ namespace tetramesh::refine
         if ( is_live( t ) ) m_flip_stack.push_back( { t, m_mesh.tr.tet( t ).v, all_faces } );
     }
 
-    bool constrained_editor::violates_delaunay( index_t t, std::size_t i ) const
+    std::optional<delaunay::inner_face> constrained_editor::face_to_flip( index_t t, std::size_t i ) const
     {
-        const delaunay::triangulation& tr = m_mesh.tr;
-        const tetrahedron_vertices& v = tr.tet( t ).v;
-        const index_t neighbor = tr.tet( t ).neighbor( i );
-        if ( tr.is_ghost( neighbor ) ) return false;
-        const auto [ a, b, c ] = support::inward_face( v, i );
-        if ( m_constraints.is_constraint( { a, b, c } ) ) return false;
-        const index_t e = other_vertex( tr.tet( neighbor ).v, a, b, c );
-        return geometry::insphere( tr.store(), v[ 0 ], v[ 1 ], v[ 2 ], v[ 3 ], e ) == sign::positive;
+        const auto f = delaunay::inner_face_at( m_mesh.tr, t, i );
+        if ( !f || m_constraints.is_constraint( f->vertices ) || !delaunay::violates_delaunay( m_mesh.tr, *f ) )
+            return std::nullopt;
+        return f;
     }
 
     void constrained_editor::restore_delaunay( std::span<const index_t> seeds, created_callback on_created,
@@ -287,7 +283,7 @@ namespace tetramesh::refine
                                {
                                    for ( std::size_t k = begin; k < end; ++k )
                                        for ( std::size_t i = 0; i < 4 && is_live( seeds[ k ] ); ++i )
-                                           if ( violates_delaunay( seeds[ k ], i ) )
+                                           if ( face_to_flip( seeds[ k ], i ) )
                                                faces[ k ] = static_cast<std::uint8_t>( faces[ k ] | 1u << i );
                                } );
         for ( std::size_t k = 0; k < seeds.size(); ++k )
@@ -299,7 +295,7 @@ namespace tetramesh::refine
     {
         const delaunay::triangulation& tr = m_mesh.tr;
         std::vector<index_t> created;
-        const std::size_t limit = 64 * tr.slot_count() + 1024;
+        const std::size_t limit = delaunay::max_flip_checks( tr );
         for ( std::size_t checks = 0; !m_flip_stack.empty() && checks < limit; ++checks )
         {
             face_entry& top = m_flip_stack.back();
@@ -324,146 +320,60 @@ namespace tetramesh::refine
 
     bool constrained_editor::flip( index_t t, std::size_t i, std::vector<index_t>& created )
     {
-        const delaunay::triangulation& tr = m_mesh.tr;
-        if ( !violates_delaunay( t, i ) ) return false;
-        const tetrahedron_vertices v = tr.tet( t ).v;
-        const index_t neighbor = tr.tet( t ).neighbor( i );
-        const triple face = support::inward_face( v, i );
-        const auto [ a, b, c ] = face;
-        const flip_face f{ t, neighbor, face, v[ i ], other_vertex( tr.tet( neighbor ).v, a, b, c ) };
-        flip_result done = flip_2_3( f, created );
-        const std::array<triple, 3> rotations{ { { a, b, c }, { b, c, a }, { c, a, b } } };
-        for ( const auto& [ x, y, z ] : rotations )
-            if ( done == flip_result::impossible ) done = flip_4_4( f, x, y, z, created );
-        for ( const auto& [ x, y, z ] : rotations )
-            if ( done == flip_result::impossible ) done = flip_3_2( f, x, y, z, created );
-        if ( done == flip_result::deferred ) m_round->deferred_flips.push_back( t );
-        return done == flip_result::flipped;
-    }
-
-    constrained_editor::flip_result constrained_editor::flip_2_3( const flip_face& f, std::vector<index_t>& created )
-    {
-        const auto [ a, b, c ] = f.face;
-        const std::array<tetrahedron_vertices, 3> tets{ m_mesh.oriented( { a, b, f.d, f.e } ),
-                                                        m_mesh.oriented( { b, c, f.d, f.e } ),
-                                                        m_mesh.oriented( { c, a, f.d, f.e } ) };
-        const std::array<index_t, 2> old{ f.t, f.neighbor };
-        return replace( old, tets, created );
-    }
-
-    bool constrained_editor::collect_ring( index_t t, index_t x, index_t y, std::size_t size )
-    {
-        m_around.clear();
-        const bool closed = m_mesh.walk_around_edge( t, x, y,
-                                                     [ & ]( index_t next, index_t )
-                                                     {
-                                                         m_around.push_back( next );
-                                                         return m_around.size() <= size;
-                                                     } );
-        return closed && m_around.size() == size;
-    }
-
-    constrained_editor::flip_result constrained_editor::flip_4_4( const flip_face& f, index_t x, index_t y, index_t z,
-                                                                  std::vector<index_t>& created )
-    {
-        const delaunay::triangulation& tr = m_mesh.tr;
-        const index_t d = f.d, e = f.e;
-        if ( geometry::orient3d( tr.store(), x, y, d, e ) != sign::zero || m_constraints.has_edge( edge_key( x, y ) ) )
-            return flip_result::impossible;
-        // Both may be subfacets of one facet: then this is an edge flip in it.
-        const index_t* facet_d = m_constraints.find_face( sorted( { x, y, d } ) );
-        const index_t* facet_e = m_constraints.find_face( sorted( { x, y, e } ) );
-        const bool in_facet = facet_d != nullptr && facet_e != nullptr && *facet_d == *facet_e;
-        if ( !in_facet && ( facet_d != nullptr || facet_e != nullptr ) ) return flip_result::impossible;
-        const index_t facet = in_facet ? *facet_d : invalid_index;
-        if ( !collect_ring( f.t, x, y, 4 ) ) return flip_result::impossible;
-        std::erase_if( m_around,
-                       [ & ]( index_t t )
-                       {
-                           return t == f.t || t == f.neighbor;
-                       } );
-        if ( m_around.size() != 2 ) return flip_result::impossible;
-        const index_t other = m_around[ 0 ], another = m_around[ 1 ];
-        const int ghosts = ( tr.is_ghost( other ) ? 1 : 0 ) + ( tr.is_ghost( another ) ? 1 : 0 );
-        std::vector<tetrahedron_vertices> tets{ m_mesh.oriented( { z, d, e, x } ), m_mesh.oriented( { z, d, e, y } ) };
-        std::vector<index_t> parents{ f.t, f.t };
-        if ( ghosts == 0 )
+        const auto f = face_to_flip( t, i );
+        if ( !f ) return false;
+        const auto defer = [ & ]
         {
-            // The fourth vertex around xy.
-            const auto [ p, q ] = opposite_edge( tr.tet( other ).v, x, y );
-            const index_t w = p == d || p == e ? q : p;
-            if ( w == d || w == e || m_constraints.is_constraint( { x, y, w } ) ) return flip_result::impossible;
-            tets.push_back( m_mesh.oriented( { w, d, e, x } ) );
-            tets.push_back( m_mesh.oriented( { w, d, e, y } ) );
-            parents.insert( parents.end(), { other, other } );
-        }
-        else if ( ghosts == 2 && in_facet )
+            m_round->deferred_flips.push_back( t );
+            return false;
+        };
+        if ( !owns( t ) || !owns( f->neighbor ) ) return defer();
+        const auto are_in_one_facet = [ this ]( const triple& g, const triple& h )
         {
-            // A hull facet: its two ghosts are replaced as well.
-            const tetrahedron_vertices ghost = tr.tet( has_vertex( tr.tet( other ).v, d ) ? other : another ).v;
-            tets.push_back( replaced( ghost, x, e ) );
-            tets.push_back( replaced( ghost, y, e ) );
-        }
-        else
-        {
-            return flip_result::impossible;
-        }
-        const std::array<index_t, 4> old{ f.t, f.neighbor, other, another };
-        const flip_result done = replace( old, tets, created, parents );
-        if ( done == flip_result::flipped && in_facet )
-        {
-            m_constraints.erase_face( sorted( { x, y, d } ) );
-            m_constraints.erase_face( sorted( { x, y, e } ) );
-            m_constraints.set_face( sorted( { d, e, x } ), facet );
-            m_constraints.set_face( sorted( { d, e, y } ), facet );
-        }
-        return done;
+            const index_t* one = m_constraints.find_face( sorted( g ) );
+            const index_t* other = m_constraints.find_face( sorted( h ) );
+            return one != nullptr && other != nullptr && *one == *other;
+        };
+        const auto flip = delaunay::find_flip( m_mesh.tr, *f,
+                                               { [ this ]( index_t a, index_t b )
+                                                 {
+                                                     return m_constraints.has_edge( edge_key( a, b ) );
+                                                 },
+                                                 [ this ]( const triple& g )
+                                                 {
+                                                     return m_constraints.is_constraint( g );
+                                                 },
+                                                 are_in_one_facet } );
+        if ( !flip ) return false;
+        for ( const index_t old : flip->old() )
+            if ( !owns( old ) ) return defer();
+        if ( !replace( *flip, created ) ) return false;
+        if ( flip->removed_edge() ) flip_in_facet( *flip->removed_edge(), { f->d, f->e } );
+        return true;
     }
 
-    constrained_editor::flip_result constrained_editor::flip_3_2( const flip_face& f, index_t x, index_t y, index_t z,
-                                                                  std::vector<index_t>& created )
+    bool constrained_editor::replace( const delaunay::lawson_flip& flip, std::vector<index_t>& created )
     {
-        const index_t d = f.d, e = f.e;
-        if ( m_constraints.has_edge( edge_key( x, y ) ) || m_constraints.is_constraint( { x, y, d } ) ||
-             m_constraints.is_constraint( { x, y, e } ) )
-            return flip_result::impossible;
-        if ( !collect_ring( f.t, x, y, 3 ) ) return flip_result::impossible;
-        const auto third = std::find_if( m_around.begin(), m_around.end(),
-                                         [ & ]( index_t t )
-                                         {
-                                             return t != f.t && t != f.neighbor;
-                                         } );
-        const tetrahedron_vertices& v = m_mesh.tr.tet( *third ).v;
-        if ( !has_vertex( v, d ) || !has_vertex( v, e ) ) return flip_result::impossible;
-        const std::array<tetrahedron_vertices, 2> tets{ m_mesh.oriented( { z, d, e, x } ),
-                                                        m_mesh.oriented( { z, d, e, y } ) };
-        const std::array<index_t, 3> old{ f.t, f.neighbor, *third };
-        return replace( old, tets, created );
-    }
-
-    constrained_editor::flip_result constrained_editor::replace( std::span<const index_t> old,
-                                                                 std::span<const tetrahedron_vertices> tets,
-                                                                 std::vector<index_t>& created,
-                                                                 std::span<const index_t> parents )
-    {
-        const bool owned = std::all_of( old.begin(), old.end(),
-                                        [ & ]( index_t t )
-                                        {
-                                            return owns( t );
-                                        } );
-        if ( !owned ) return flip_result::deferred;
-        for ( const tetrahedron_vertices& v : tets )
-            if ( is_finite( v ) && !m_mesh.is_positive( v ) ) return flip_result::impossible;
-        index_t parent = old.front();
-        for ( index_t t : old )
-            if ( !m_mesh.tr.is_ghost( t ) ) parent = t;
-        std::vector<std::int32_t> regions( tets.size(), m_mesh.region[ parent ] );
-        for ( std::size_t k = 0; k < parents.size(); ++k ) regions[ k ] = m_mesh.region[ parents[ k ] ];
+        std::vector<std::int32_t> regions;
+        for ( const index_t parent : flip.parents() ) regions.push_back( m_mesh.region[ parent ] );
         std::vector<index_t> new_tets;
-        if ( !m_mesh.tr.replace_tetrahedra( old, tets, &new_tets, context() ) ) return flip_result::impossible;
+        if ( !m_mesh.tr.replace_tetrahedra( flip.old(), flip.now(), &new_tets, context() ) ) return false;
         m_mesh.ensure_slots();
         for ( std::size_t k = 0; k < new_tets.size(); ++k ) m_mesh.region[ new_tets[ k ] ] = regions[ k ];
         created = std::move( new_tets );
-        return flip_result::flipped;
+        return true;
+    }
+
+    void constrained_editor::flip_in_facet( const std::array<index_t, 2>& before, const std::array<index_t, 2>& now )
+    {
+        const auto [ x, y ] = before;
+        const auto [ d, e ] = now;
+        const index_t* found = m_constraints.find_face( sorted( { x, y, d } ) );
+        if ( found == nullptr ) return;
+        const index_t facet = *found;
+        m_constraints.erase_face( sorted( { x, y, d } ) );
+        m_constraints.erase_face( sorted( { x, y, e } ) );
+        m_constraints.set_face( sorted( { d, e, x } ), facet );
+        m_constraints.set_face( sorted( { d, e, y } ), facet );
     }
 } // namespace tetramesh::refine

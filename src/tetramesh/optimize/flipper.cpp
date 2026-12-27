@@ -1,9 +1,12 @@
 #include "tetramesh/optimize/flipper.hpp"
 
+#include "tetramesh/support/polygon_triangulation.hpp"
+
 #include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <limits>
 #include <vector>
 
@@ -71,21 +74,21 @@ namespace tetramesh::optimize
         if ( m_constraints.has_edge( edge_key( a, b ) ) ) return false;
         ring.tets.clear();
         ring.vertices.clear();
-        const bool closed = m_mesh.walk_around_edge( t, a, b,
-                                                     [ & ]( index_t next, index_t shared )
-                                                     {
-                                                         if ( !m_mesh.is_tetrahedron( next ) ||
-                                                              !m_context.owns( next ) || ring.tets.size() == max_ring ||
-                                                              m_constraints.is_constraint( { a, b, shared } ) )
-                                                             return false;
-                                                         ring.tets.push_back( next );
-                                                         ring.vertices.push_back( shared );
-                                                         return true;
-                                                     } );
+        const bool closed = m_mesh.tr.walk_around_edge(
+            t, a, b,
+            [ & ]( index_t next, index_t shared )
+            {
+                if ( !m_mesh.is_tetrahedron( next ) || !m_context.owns( next ) || ring.tets.size() == max_ring ||
+                     m_constraints.is_constraint( { a, b, shared } ) )
+                    return false;
+                ring.tets.push_back( next );
+                ring.vertices.push_back( shared );
+                return true;
+            } );
         return closed && ring.tets.size() >= 3;
     }
 
-    // The best triangulation of the ring, by dynamic programming.
+    // The best triangulation of the ring.
     class flipper::ring_triangulation
     {
     public:
@@ -99,43 +102,23 @@ namespace tetramesh::optimize
         // quality is above `before`.
         std::vector<tetrahedron_vertices> best( sign side, double before )
         {
-            const std::size_t last = m_ring.size() - 1;
-            // Of w[ i .. j ]: the best worst quality, and the apex over ij.
-            std::array<std::array<double, max_ring>, max_ring> quality{};
-            std::array<std::array<std::size_t, max_ring>, max_ring> apex{};
-            for ( std::size_t i = 0; i < last; ++i ) quality[ i ][ i + 1 ] = std::numeric_limits<double>::infinity();
-            for ( std::size_t length = 2; length <= last; ++length )
-                for ( std::size_t i = 0; i + length <= last; ++i )
-                {
-                    const std::size_t j = i + length;
-                    // A part that is not better than before is of no use.
-                    quality[ i ][ j ] = before;
-                    for ( std::size_t k = i + 1; k < j; ++k )
-                    {
-                        const double parts = std::min( quality[ i ][ k ], quality[ k ][ j ] );
-                        if ( !( parts > quality[ i ][ j ] ) ) continue;
-                        const double q = std::min( parts, triangle_quality( i, k, j, side, quality[ i ][ j ] ) );
-                        if ( q > quality[ i ][ j ] )
-                        {
-                            quality[ i ][ j ] = q;
-                            apex[ i ][ j ] = k;
-                        }
-                    }
-                }
+            using triangulation = support::polygon_triangulation<double>;
+            std::array<triangulation::part, max_ring * max_ring> storage;
+            triangulation best( storage, m_ring.size() );
+            best.run( std::numeric_limits<double>::infinity(), before, std::greater{},
+                      [ & ]( std::size_t i, std::size_t k, std::size_t j, double left, double right, double limit )
+                      {
+                          const double parts = std::min( left, right );
+                          return parts > limit ? std::min( parts, triangle_quality( i, k, j, side, limit ) ) : limit;
+                      } );
             std::vector<tetrahedron_vertices> tets;
-            if ( !( quality[ 0 ][ last ] > before ) ) return tets;
-            std::vector<std::array<std::size_t, 2>> open{ { 0, last } };
-            while ( !open.empty() )
-            {
-                const auto [ i, j ] = open.back();
-                open.pop_back();
-                if ( j - i < 2 ) continue;
-                const std::size_t k = apex[ i ][ j ];
-                tets.push_back( m_mesh.oriented( { m_ring[ i ], m_ring[ k ], m_ring[ j ], m_a } ) );
-                tets.push_back( m_mesh.oriented( { m_ring[ i ], m_ring[ k ], m_ring[ j ], m_b } ) );
-                open.push_back( { i, k } );
-                open.push_back( { k, j } );
-            }
+            if ( !( best.value() > before ) ) return tets;
+            best.for_each_triangle(
+                [ & ]( std::size_t i, std::size_t k, std::size_t j )
+                {
+                    tets.push_back( m_mesh.oriented( { m_ring[ i ], m_ring[ k ], m_ring[ j ], m_a } ) );
+                    tets.push_back( m_mesh.oriented( { m_ring[ i ], m_ring[ k ], m_ring[ j ], m_b } ) );
+                } );
             return tets;
         }
 

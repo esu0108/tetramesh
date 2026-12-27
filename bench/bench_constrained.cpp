@@ -32,7 +32,7 @@ namespace
         }
         const auto& s = r.value().statistics;
         const auto t3 = std::chrono::steady_clock::now();
-        auto f = constrained::recover_facets( tr, m.tris, r.value() );
+        auto f = constrained::recover_facets( tr, m.tris, {}, r.value() );
         const double fac_ms =
             std::chrono::duration<double, std::milli>( std::chrono::steady_clock::now() - t3 ).count();
         std::printf( "%-14s verts=%7zu segs=%7zu missing=%6zu steiner=%7zu  delaunay=%8.1f ms  segments=%8.1f ms", name,
@@ -43,8 +43,8 @@ namespace
             return;
         }
         const auto& fs = f.value().statistics;
-        std::printf( "  facets=%6zu missing=%5zu expansions=%4zu  facet recovery=%8.1f ms\n", fs.facets,
-                     fs.initially_missing, fs.expansions, fac_ms );
+        std::printf( "  facets=%6zu missing=%5zu steiner=%4zu  facet recovery=%8.1f ms\n", fs.facets,
+                     fs.initially_missing, fs.steiner_points, fac_ms );
     }
 } // namespace
 

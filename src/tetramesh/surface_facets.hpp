@@ -1,8 +1,6 @@
 #pragma once
 // The parts of the input surface that a mesh follows.
 
-#include "tetramesh/delaunay/triangulation.hpp"
-#include "tetramesh/editing/constraints.hpp"
 #include "tetramesh/geometry/point_store.hpp"
 #include "tetramesh/surface/coplanar.hpp"
 
@@ -37,10 +35,6 @@ namespace tetramesh::detail
         /// The facet of each triangle; empty if each triangle is one.
         [[nodiscard]] std::span<const index_t> facet_of_triangle() const { return m_facets; }
 
-        /// Changes the triangles inside the groups to use edges of the tetrahedralization.
-        void match_edges( const delaunay::triangulation& tr );
-        /// Replaces the triangle of each face by its facet.
-        void name_facets( editing::face_map& faces ) const;
         /// The edges inside the groups (edge keys). They are no constraints.
         [[nodiscard]] std::unordered_set<std::uint64_t> flat_edges() const;
 

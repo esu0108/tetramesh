@@ -320,7 +320,6 @@ namespace tetramesh::delaunay
     {
         const triple f = face( x, i );
         const bool constraint = m_is_constraint( f );
-        if ( !constraint && m_tr.is_ghost( nb ) ) return neighbor_state::outside;
         if ( !visitable( nb ) )
         {
             const bool stays_out = constraint ? !( m_can_cross && m_can_cross( f ) ) : !m_tr.in_conflict( nb, m_p );
@@ -568,21 +567,5 @@ namespace tetramesh::delaunay
         m_vertex_of_point[ p ] = p;
         ++( region != nullptr ? region->inserted : m_stats.inserted_points );
         return created;
-    }
-
-    std::span<const index_t> triangulation::last_cavity_vertices()
-    {
-        if ( !m_cavity_vertices_valid )
-        {
-            m_cavity_vertices.clear();
-            for ( const boundary_face& b : m_boundary )
-                for ( index_t v : b.v )
-                    if ( v != m_last_inserted && v != infinite_vertex ) m_cavity_vertices.push_back( v );
-            std::sort( m_cavity_vertices.begin(), m_cavity_vertices.end() );
-            m_cavity_vertices.erase( std::unique( m_cavity_vertices.begin(), m_cavity_vertices.end() ),
-                                     m_cavity_vertices.end() );
-            m_cavity_vertices_valid = true;
-        }
-        return m_cavity_vertices;
     }
 } // namespace tetramesh::delaunay

@@ -6,9 +6,18 @@ Version numbers have the form `major.minor.patch`. While the version is 0.x, a n
 
 ## Unreleased
 
-The public API is that of 0.8.2.
+The public API is that of 0.8.2, except for one member of `recovery_statistics`.
+
+**Migration**
+
+- `recovery_statistics::cavity_expansions` is gone. Instead, `steiner_points` gives the number of points added for the recovery.
 
 **Changes**
+
+- **Recovery of faces and edges**: The edges and faces of the surface are now made part of the tetrahedralization in a different way. The tetrahedra that cross them are replaced by others if possible, and only otherwise points are added. Far fewer points are needed. Thin plates and surfaces with many long, narrow triangles get fewer tetrahedra, and fewer flat ones.
+  - Triangles in one plane are recovered as one face (if `merge_coplanar_facets` is `true`). Before, the diagonals inside of it were recovered one by one, which needed additional points.
+  - Without refinement, there can now be added points inside of faces, too (`steiner_kind::facet`).
+  - Some shapes no longer fail with `boundary_recovery_failure`.
 
 - **Refinement without the outside**: The tetrahedra that fill the space around the solids, and cavities that are not meshed, are now removed before the refinement. Points across a narrow gap, for example, could make the mesh finer than needed. Solids next to each other with a narrow gap between them now need fewer tetrahedra, and hollow cylinders, for example, are meshed in about half the time. Refined meshes differ from those of 0.8.2 for most shapes.
 
@@ -17,7 +26,7 @@ The public API is that of 0.8.2.
 - For meshes of solids that touch only along an edge, `refine_mesh()` and the other functions that change a mesh failed.
 - For shapes such as hollow cylinders with electrodes, a difference in about the 16th digit of the coordinates could make the generation tens of times slower and give several times as many tetrahedra. There were two causes:
   - Signs that were only rounding noise were trusted, and contradicted each other. This left tetrahedra that were not Delaunay, around which the refinement kept adding points, or flipped the diagonal of a nearly flat quadrilateral back and forth until a limit was reached.
-  - When the edges of long, narrow faces at small angles were recovered, each split to avoid the points of the neighboring edge led to the next one, which gave tens of times the points needed. Such shapes now need fewer tetrahedra, whatever their last digits are.
+  - When the edges of long, narrow faces next to each other were recovered, each split to avoid the points of the neighboring edge led to the next one, which gave tens of times the points needed. Such shapes now need fewer tetrahedra, whatever their last digits are.
 - Where nearly flat faces met others at very small angles, triangles of different planes could be merged. The calculation with a tolerance then failed and was repeated with exact signs (`statistics.exact_fallback`), which gave more flat tetrahedra. The meshes of such shapes change.
 - The width of a narrow gap between solids could be taken for a small feature of the shape. The mesh could then become too fine near the gap.
 

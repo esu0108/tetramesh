@@ -1,4 +1,5 @@
 #include "tetramesh/delaunay/sos.hpp"
+#include "tetramesh/delaunay/point_editor.hpp"
 #include "tetramesh/delaunay/triangulation.hpp"
 #include "tetramesh/delaunay/validate.hpp"
 
@@ -356,6 +357,24 @@ namespace tetramesh::delaunay
             expect_valid( build_ok( lattice( 12 ) ), check_level::local );
         }
 
+        // Inserts a + t (b - a) without constraints; invalid_index if that is not possible.
+        index_t insert_between( triangulation& tr, index_t a, index_t b, double t )
+        {
+            point_editor points( tr );
+            const index_t p = points.add_on_segment( { a, b }, t );
+            if ( p == invalid_index ) return p;
+            std::vector<index_t> star;
+            tr.star( a, star );
+            const auto no_constraint = []( const std::array<index_t, 3>& )
+            {
+                return false;
+            };
+            const auto cavity = tr.find_cavity( p, star.front(), no_constraint );
+            if ( cavity && tr.commit_cavity( p, *cavity ) ) return p;
+            points.remove_last();
+            return invalid_index;
+        }
+
         // The perturbation depends only on the ids, so implicit midpoints must give the
         // same result as explicit ones.
         TEST( DelaunaySteiner, ImplicitMidpointsMatchExplicitCoordinates )
@@ -389,9 +408,7 @@ namespace tetramesh::delaunay
             auto tr = build_ok( base );
             for ( std::size_t i = 0; i < edges.size(); ++i )
             {
-                auto r = tr.insert_steiner( edges[ i ][ 0 ], edges[ i ][ 1 ], 0.5 );
-                ASSERT_TRUE( r.has_value() );
-                ASSERT_EQ( r.value(), base.size() + i );
+                ASSERT_EQ( insert_between( tr, edges[ i ][ 0 ], edges[ i ][ 1 ], 0.5 ), base.size() + i );
             }
             expect_valid( tr, check_level::global );
             EXPECT_EQ( tet_set( tr ), tet_set( explicit_tr ) );
@@ -408,7 +425,7 @@ namespace tetramesh::delaunay
             {
                 const index_t a = pick( rng ), b = pick( rng );
                 if ( a == b ) continue;
-                ASSERT_TRUE( tr.insert_steiner( a, b, geometry::quantize_lnc_parameter( u( rng ) ) ).has_value() );
+                ASSERT_NE( insert_between( tr, a, b, geometry::quantize_lnc_parameter( u( rng ) ) ), invalid_index );
             }
             expect_valid( tr, check_level::global );
             EXPECT_GT( tr.store().size(), 120u );
@@ -426,37 +443,24 @@ namespace tetramesh::delaunay
             for ( const auto& e : edges )
             {
                 for ( double t : { 0.25, 0.5, 0.75 } )
-                    ASSERT_TRUE( tr.insert_steiner( e[ 0 ], e[ 1 ], t ).has_value() );
+                    ASSERT_NE( insert_between( tr, e[ 0 ], e[ 1 ], t ), invalid_index );
             }
             expect_valid( tr, check_level::global );
         }
 
-        TEST( DelaunaySteiner, CoincidingSteinerPointMapsToExistingVertex )
+        TEST( DelaunaySteiner, PointsThatCannotBeInserted )
         {
-            const std::vector<point3d> p{ { 0, 0, 0 }, { 2, 0, 0 }, { 1, 0, 0 },
-                                          { 0, 2, 0 }, { 0, 0, 2 }, { 1, 1, 1 } };
+            const std::vector<point3d> p{ { 0, 0, 0 }, { 2, 0, 0 }, { 1, 0, 0 }, { 0, 2, 0 },
+                                          { 0, 0, 2 }, { 1, 1, 1 }, { 0, 0, 0 } };
             auto tr = build_ok( p );
-            auto r = tr.insert_steiner( 0, 1, 0.5 ); // == point 2
-            ASSERT_TRUE( r.has_value() );
-            EXPECT_EQ( r.value(), 2u );
-            EXPECT_EQ( tr.statistics().duplicate_points, 1u );
-            expect_valid( tr, check_level::global );
-        }
-
-        TEST( DelaunaySteiner, InvalidSteinerRequests )
-        {
-            const std::vector<point3d> p{ { 0, 0, 0 }, { 1, 0, 0 }, { 0, 1, 0 }, { 0, 0, 1 }, { 0, 0, 0 } };
-            auto tr = build_ok( p );
-            auto r = tr.insert_steiner( 0, 4, 0.5 ); // equal ends
-            ASSERT_FALSE( r.has_value() );
-            EXPECT_EQ( r.error().code, error_code::invalid_input );
-            EXPECT_FALSE( tr.insert_steiner( 0, 1, 0.3 ) ); // not a valid parameter
-            r = tr.insert_steiner( 0, 99, 0.5 );
-            ASSERT_FALSE( r.has_value() );
-            auto ok = tr.insert_steiner( 0, 1, 0.5 );
-            ASSERT_TRUE( ok.has_value() );
-            r = tr.insert_steiner( 0, ok.value(), 0.5 ); // an end that is not explicit
-            ASSERT_FALSE( r.has_value() );
+            const auto before = tet_set( tr );
+            EXPECT_EQ( insert_between( tr, 0, 1, 0.5 ), invalid_index );     // == point 2
+            EXPECT_EQ( insert_between( tr, 0, 6, 0.5 ), invalid_index );     // equal ends
+            EXPECT_EQ( insert_between( tr, 0, 1, 1.0 / 3 ), invalid_index ); // not a valid parameter
+            const index_t v = insert_between( tr, 0, 3, 0.5 );
+            ASSERT_NE( v, invalid_index );
+            EXPECT_EQ( insert_between( tr, 0, v, 0.5 ), invalid_index ); // an end that is not explicit
+            EXPECT_NE( tet_set( tr ), before );
             expect_valid( tr, check_level::global );
         }
     } // namespace

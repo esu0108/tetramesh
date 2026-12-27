@@ -27,6 +27,7 @@ add_library(tetramesh STATIC
     src/tetramesh/spatial/insertion_order.cpp
     src/tetramesh/spatial/box_tree.cpp
     src/tetramesh/spatial/tet_tree.cpp
+    src/tetramesh/delaunay/lawson_flip.cpp
     src/tetramesh/delaunay/ghost_pairs.cpp
     src/tetramesh/delaunay/sos.cpp
     src/tetramesh/delaunay/triangulation.cpp
@@ -36,6 +37,10 @@ add_library(tetramesh STATIC
     src/tetramesh/delaunay/triangulation_cavity.cpp
     src/tetramesh/delaunay/triangulation_build.cpp
     src/tetramesh/delaunay/validate.cpp
+    src/tetramesh/constrained/constrained_triangulation.cpp
+    src/tetramesh/constrained/edge_ring.cpp
+    src/tetramesh/constrained/facet_table.cpp
+    src/tetramesh/constrained/kept_constraints.cpp
     src/tetramesh/constrained/segment_recovery.cpp
     src/tetramesh/constrained/facet_recovery.cpp
     src/tetramesh/adapt/remesh.cpp

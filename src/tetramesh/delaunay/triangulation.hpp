@@ -132,6 +132,12 @@ namespace tetramesh::delaunay
             return tetrahedron_at_edge( u, v ) != invalid_index;
         }
 
+        /// Calls f( tetrahedron, w ) for the tetrahedra around the edge uv, ghosts included, in
+        /// the order of the ring: starts with `start`, which must have the edge; w is the
+        /// vertex shared with the one before. Stops early, and returns false, if f does.
+        template <typename F>
+        bool walk_around_edge( index_t start, index_t u, index_t v, F&& f ) const;
+
         [[nodiscard]] bool has_face( index_t a, index_t b, index_t c ) const;
 
         /// A tetrahedron near q, by a walk with rounded coordinates; invalid_index if it
@@ -152,13 +158,6 @@ namespace tetramesh::delaunay
         /// Removes the other tetrahedra. The rest has ghosts as after from_tetrahedra().
         /// Errors: invalid_input (the boundary is not closed). The triangulation is unusable then.
         [[nodiscard]] result<void> keep_tetrahedra( tet_predicate kept );
-
-        /// Inserts a + t (b - a) for two input points; t as in point_store::add_implicit().
-        /// Returns the new vertex, or an existing one at the same position.
-        [[nodiscard]] result<index_t> insert_steiner( index_t a, index_t b, double t );
-        /// The vertices around the last insertion by insert_steiner(). Only edges between two
-        /// of them can have been lost by it.
-        [[nodiscard]] std::span<const index_t> last_cavity_vertices();
 
         /// Replaces the finite tetrahedra `region` by `new_tets`. Checked exactly, and
         /// nothing changes on an error: the new tetrahedra must be positively oriented
@@ -266,7 +265,7 @@ namespace tetramesh::delaunay
         // them in m_boundary.
         void grow_cavity( index_t p, index_t start );
         // Joins p to every face of m_boundary.
-        void fill_cavity( index_t p );
+        void fill_cavity();
         // For signs with a tolerance: changes the cavity so that p sees all of its boundary
         // and every vertex stays on it. Throws contradicting_signs if it cannot.
         void make_star_shaped( index_t p, index_t start );
@@ -322,8 +321,20 @@ namespace tetramesh::delaunay
             index_t face;   // encoded
         };
         std::vector<pending_link> m_links;
-        std::vector<index_t> m_cavity_vertices;
-        bool m_cavity_vertices_valid = true;
-        index_t m_last_inserted = invalid_index;
     };
+
+    template <typename F>
+    bool triangulation::walk_around_edge( index_t start, index_t u, index_t v, F&& f ) const
+    {
+        index_t t = start;
+        index_t behind = support::other_vertex( m_tets[ start ].v, u, v, invalid_index );
+        do
+        {
+            if ( !f( t, behind ) ) return false;
+            const index_t ahead = support::other_vertex( m_tets[ t ].v, u, v, behind );
+            t = m_tets[ t ].neighbor( support::place_of( m_tets[ t ].v, behind ) );
+            behind = ahead;
+        } while ( t != start );
+        return true;
+    }
 } // namespace tetramesh::delaunay

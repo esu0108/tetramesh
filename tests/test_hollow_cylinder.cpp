@@ -80,7 +80,7 @@ namespace tetramesh
                 {
                     const auto r = generate( with_electrodes( c, seed ).view(), o );
                     ASSERT_TRUE( r ) << r.error().message;
-                    EXPECT_LT( r->statistics.steiner_points, 20u * static_cast<unsigned>( c.n ) ) << c.n << " " << seed;
+                    EXPECT_LT( r->statistics.steiner_points, static_cast<unsigned>( c.n ) ) << c.n << " " << seed;
                 }
         }
 

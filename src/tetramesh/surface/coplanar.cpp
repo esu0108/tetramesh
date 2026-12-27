@@ -242,26 +242,4 @@ namespace tetramesh::surface
             }
         return inner;
     }
-
-    void match_inner_edges( const delaunay::triangulation& tr, coplanar_facets& facets )
-    {
-        group_flipper flipper( tr.store(), facets );
-        // Each edge once.
-        std::vector<std::uint64_t> stack = directed_edges( facets.triangles );
-        std::erase_if( stack,
-                       []( std::uint64_t edge )
-                       {
-                           const auto [ a, b ] = support::edge_vertices( edge );
-                           return a > b;
-                       } );
-        // Ends: each flip replaces an edge the tetrahedralization lacks by one it has.
-        while ( !stack.empty() )
-        {
-            const auto p = flipper.pair_at( stack.back() );
-            stack.pop_back();
-            if ( !p || tr.has_edge( p->a, p->b ) || !tr.has_edge( p->c, p->d ) || !flipper.flip( *p ) ) continue;
-            for ( const auto& [ x, y ] : { std::pair{ p->a, p->d }, { p->d, p->b }, { p->b, p->c }, { p->c, p->a } } )
-                stack.push_back( edge_key( x, y ) );
-        }
-    }
 } // namespace tetramesh::surface

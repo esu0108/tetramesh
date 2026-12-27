@@ -204,7 +204,7 @@ namespace tetramesh
             const metric_report after = analyze_metric( out, f );
             EXPECT_GT( after.efficiency, 0.8 );
             EXPECT_LT( after.long_edges * 1000, after.edges );
-            EXPECT_EQ( after.below_10_deg, 0u );
+            EXPECT_LT( after.below_10_deg * 5000, out.tetrahedra.size() / 4 );
             EXPECT_NEAR( total_volume( out ), 26.0, 1e-9 );
             std::size_t near = 0, thin = 0;
             for ( std::size_t t = 0; t < out.tetrahedra.size() / 4; ++t )

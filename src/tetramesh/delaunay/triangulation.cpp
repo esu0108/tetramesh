@@ -181,8 +181,6 @@ namespace tetramesh::delaunay
             m_stats.inserted_points += r.inserted;
             if ( r.hint != invalid_index && alive( r.hint ) ) m_hint = r.hint;
         }
-        m_cavity_vertices_valid = false;
-        m_cavity_vertices.clear();
     }
 
     std::vector<index_t> triangulation::compact_vertices()
@@ -205,10 +203,6 @@ namespace tetramesh::delaunay
         }
         m_vertex_of_point = std::move( vop );
         m_star_seeds.rename( map, m_store.size() );
-        if ( m_last_inserted != invalid_index && m_last_inserted < map.size() )
-            m_last_inserted = map[ m_last_inserted ];
-        m_cavity_vertices_valid = false;
-        m_cavity_vertices.clear();
         return map;
     }
 
@@ -363,7 +357,7 @@ namespace tetramesh::delaunay
         }
         grow_cavity( p, start );
         if ( m_store.has_planes() ) make_star_shaped( p, start );
-        fill_cavity( p );
+        fill_cavity();
         m_vertex_of_point[ p ] = p;
         ++m_stats.inserted_points;
     }
@@ -413,10 +407,8 @@ namespace tetramesh::delaunay
         m_boundary.push_back( b );
     }
 
-    void triangulation::fill_cavity( index_t p )
+    void triangulation::fill_cavity()
     {
-        m_cavity_vertices_valid = false;
-        m_last_inserted = p;
         for ( index_t c : m_cavity ) release( c );
         m_links.clear();
         index_t finite_hint = invalid_index;

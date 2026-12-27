@@ -2,6 +2,7 @@
 // Inserts points and flips faces so that the constraints stay in place. The
 // caller decides where to insert. All changes are checked exactly by the triangulation.
 
+#include "tetramesh/delaunay/lawson_flip.hpp"
 #include "tetramesh/refine/edge_floor.hpp"
 #include "tetramesh/editing/constraint_table.hpp"
 #include "tetramesh/refine/feature_size.hpp"
@@ -11,9 +12,11 @@
 #include "tetramesh/rounds/region_round.hpp"
 #include "tetramesh/support/function_ref.hpp"
 
+#include <array>
 #include <compare>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <span>
 #include <vector>
 
@@ -136,50 +139,24 @@ namespace tetramesh::refine
             std::uint32_t faces;
         };
         static constexpr std::uint32_t all_faces = 0b1111;
-        // The face between `t` (with d opposite) and `neighbor` (with e opposite); d is
-        // on its positive side.
-        struct flip_face
-        {
-            index_t t, neighbor;
-            triple face;
-            index_t d, e;
-        };
-        enum class flip_result
-        {
-            impossible,
-            flipped,
-            deferred, ///< needs another region
-        };
         void push_faces( index_t t );
         // Whether t is a tetrahedron of the mesh, and no ghost.
         [[nodiscard]] bool is_live( index_t t ) const
         {
             return t < m_mesh.tr.slot_count() && m_mesh.tr.alive( t ) && !m_mesh.tr.is_ghost( t );
         }
-        // Whether face i of t is no constraint, and has the opposite vertex of its neighbor
-        // inside the circumsphere of t.
-        [[nodiscard]] bool violates_delaunay( index_t t, std::size_t i ) const;
+        // Face i of t if it is no constraint and not locally Delaunay.
+        [[nodiscard]] std::optional<delaunay::inner_face> face_to_flip( index_t t, std::size_t i ) const;
         void flip_faces( created_callback on_created );
         // The faces that can violate the Delaunay property after p was joined to the boundary
         // of the cavity: those of the boundary unless settled, and those between two new
         // tetrahedra, from the later one only.
         void push_star( index_t p, const cavity& c, std::span<const index_t> created );
         bool flip( index_t t, std::size_t i, std::vector<index_t>& created );
-        // For an edge de that crosses the face.
-        flip_result flip_2_3( const flip_face& f, std::vector<index_t>& created );
-        // d, e and the edge xy are coplanar and xy has four tetrahedra: de replaces xy. z
-        // is the third vertex of the face.
-        flip_result flip_4_4( const flip_face& f, index_t x, index_t y, index_t z, std::vector<index_t>& created );
-        // Fills m_around with the tetrahedra and ghosts around xy, from t; false unless there
-        // are `size` of them.
-        bool collect_ring( index_t t, index_t x, index_t y, std::size_t size );
-        // For an edge xy with three tetrahedra.
-        flip_result flip_3_2( const flip_face& f, index_t x, index_t y, index_t z, std::vector<index_t>& created );
-
-        // parents[ k ]: the old tetrahedron whose space the k-th new one takes (empty:
-        // the last finite one).
-        flip_result replace( std::span<const index_t> old, std::span<const tetrahedron_vertices> tets,
-                             std::vector<index_t>& created, std::span<const index_t> parents = {} );
+        // All of its tetrahedra must be owned.
+        bool replace( const delaunay::lawson_flip& flip, std::vector<index_t>& created );
+        // The subfacets at an edge that was replaced by another one, if there are any.
+        void flip_in_facet( const std::array<index_t, 2>& before, const std::array<index_t, 2>& now );
 
         working_mesh& m_mesh;
         constraint_table& m_constraints;
@@ -189,7 +166,6 @@ namespace tetramesh::refine
         std::vector<triple> m_hit_faces;
         triple m_blocking{};
         std::vector<face_entry> m_flip_stack;
-        std::vector<index_t> m_around;
         std::vector<double>* m_feature_size = nullptr;
         const feature_field* m_feature_field = nullptr;
         std::size_t m_rejected = 0;

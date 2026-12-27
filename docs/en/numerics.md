@@ -62,7 +62,7 @@ A coordinate c is 0 or satisfies 2⁻¹⁰⁰ ≤ |c| ≤ 2¹⁴⁰.
 
 ## 4. Points added on the surface
 
-Rounding a point on an input edge or face to double moves it off the edge or face. Such points are therefore stored as a + t (b − a) or a + t (b − a) + s (c − a), where t and s are multiples of 2⁻³⁰ (t of 2⁻⁴⁸ on edges with a very small angle between them), and the predicates use this exact position (Attene 2020; Diazzi et al. 2023). Coordinates are rounded only for the output.
+Rounding a point on an input edge or face to double moves it off the edge or face. Such points are therefore stored as a + t (b − a) or a + t (b − a) + s (c − a), where t and s are multiples of 2⁻³⁰ (for t, down to 2⁻⁴⁸ where the recovery of an edge needs it), and the predicates use this exact position (Attene 2020; Diazzi et al. 2023). Coordinates are rounded only for the output.
 
 Predicates on these points first try a filter on the rounded coordinates.
 

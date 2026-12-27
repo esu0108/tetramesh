@@ -19,6 +19,7 @@
 
 namespace tetramesh::editing
 {
+    using support::other_vertex;
     using tetrahedron_vertices = std::array<index_t, 4>;
 
     [[nodiscard]] inline bool has_vertex( const tetrahedron_vertices& v, index_t x )
@@ -28,13 +29,6 @@ namespace tetramesh::editing
     [[nodiscard]] inline bool is_finite( const tetrahedron_vertices& v )
     {
         return !has_vertex( v, delaunay::infinite_vertex );
-    }
-    /// The vertex other than a, b and c.
-    [[nodiscard]] inline index_t other_vertex( const tetrahedron_vertices& v, index_t a, index_t b, index_t c )
-    {
-        for ( const index_t x : v )
-            if ( x != a && x != b && x != c ) return x;
-        return invalid_index;
     }
     /// The vertices other than a and b, in their order.
     [[nodiscard]] inline std::array<index_t, 2> opposite_edge( const tetrahedron_vertices& v, index_t a, index_t b )
@@ -104,37 +98,18 @@ namespace tetramesh::editing
                                        s.approx( v[ 3 ] ) ) == geometry::sign::positive;
         }
 
-        /// Calls f( tetrahedron, w ) for the tetrahedra around the edge uv, ghosts included, in
-        /// the order of the ring: starts with `start`, which must have the edge; w is the
-        /// vertex shared with the one before. Stops early, and returns false, if f does.
-        template <typename F>
-        bool walk_around_edge( index_t start, index_t u, index_t v, F&& f ) const
-        {
-            index_t t = start;
-            index_t behind = opposite_edge( tr.tet( start ).v, u, v )[ 0 ];
-            do
-            {
-                if ( !f( t, behind ) ) return false;
-                const auto& tet = tr.tet( t );
-                const index_t ahead = other_vertex( tet.v, u, v, behind );
-                t = tet.neighbor( support::place_of( tet.v, behind ) );
-                behind = ahead;
-            } while ( t != start );
-            return true;
-        }
-
         /// The tetrahedra around the edge uv, ghosts included; none if it is no edge.
         void edge_star( index_t u, index_t v, std::vector<index_t>& out ) const
         {
             out.clear();
             const index_t start = tr.tetrahedron_at_edge( u, v );
             if ( start == invalid_index ) return;
-            walk_around_edge( start, u, v,
-                              [ & ]( index_t t, index_t )
-                              {
-                                  out.push_back( t );
-                                  return true;
-                              } );
+            tr.walk_around_edge( start, u, v,
+                                 [ & ]( index_t t, index_t )
+                                 {
+                                     out.push_back( t );
+                                     return true;
+                                 } );
         }
         void finite_edge_star( index_t u, index_t v, std::vector<index_t>& out ) const
         {

@@ -73,37 +73,40 @@ namespace tetramesh
             return e;
         }
 
-        // `given`: edge key -> first input segment.
-        std::vector<constrained::segment> constraint_segments( std::span<const index_t> triangles,
+        // The edges of the facets and the input segments. `given`: edge key -> first input segment.
+        std::vector<constrained::segment> constraint_segments( const detail::surface_facets& facets,
                                                                std::span<const index_t> input_segments,
                                                                std::unordered_map<std::uint64_t, index_t>& given )
         {
-            std::vector<constrained::segment> list = constrained::segments_of_triangles( triangles );
-            std::unordered_set<std::uint64_t> edges_of_triangles;
-            for ( const auto& s : list ) edges_of_triangles.insert( editing::edge_key( s.a, s.b ) );
+            for ( std::size_t s = 0; 2 * s + 1 < input_segments.size(); ++s )
+                given.emplace( editing::edge_key( input_segments[ 2 * s ], input_segments[ 2 * s + 1 ] ),
+                               static_cast<index_t>( s ) );
+            std::vector<constrained::segment> list = constrained::segments_of_triangles( facets.triangles() );
+            const std::unordered_set<std::uint64_t> flat_edges = facets.flat_edges();
+            std::unordered_set<std::uint64_t> listed;
+            std::erase_if( list,
+                           [ & ]( const constrained::segment& s )
+                           {
+                               const auto key = editing::edge_key( s.a, s.b );
+                               if ( flat_edges.count( key ) != 0 && given.count( key ) == 0 ) return true;
+                               listed.insert( key );
+                               return false;
+                           } );
             for ( std::size_t s = 0; 2 * s + 1 < input_segments.size(); ++s )
             {
                 const index_t a = input_segments[ 2 * s ], b = input_segments[ 2 * s + 1 ];
-                const auto key = editing::edge_key( a, b );
-                if ( !given.emplace( key, static_cast<index_t>( s ) ).second || edges_of_triangles.count( key ) )
-                    continue;
-                list.push_back( { std::min( a, b ), std::max( a, b ) } );
+                if ( listed.insert( editing::edge_key( a, b ) ).second )
+                    list.push_back( { std::min( a, b ), std::max( a, b ) } );
             }
             return list;
         }
 
-        editing::edge_map subsegment_edges( const std::vector<constrained::segment_chain>& chains,
-                                            const std::unordered_set<std::uint64_t>& flat_edges,
-                                            const std::unordered_map<std::uint64_t, index_t>& given )
+        editing::edge_map subsegment_edges( const std::vector<constrained::segment_chain>& chains )
         {
             editing::edge_map edges;
             for ( const auto& ch : chains )
-            {
-                const auto key = editing::edge_key( ch.seg.a, ch.seg.b );
-                if ( flat_edges.count( key ) && !given.count( key ) ) continue;
                 for ( std::size_t k = 0; k + 1 < ch.vertices.size(); ++k )
                     edges[ editing::edge_key( ch.vertices[ k ], ch.vertices[ k + 1 ] ) ] = { ch.seg.a, ch.seg.b };
-            }
             return edges;
         }
 
@@ -257,10 +260,8 @@ namespace tetramesh
         result<void> generation::recover_boundary()
         {
             const support::progress_scope progress = m_monitor.begin( progress_stage::boundary_recovery );
-            // Take the diagonals the tetrahedralization already has.
-            m_facets.match_edges( *m_tr );
             const std::vector<constrained::segment> list =
-                constraint_segments( m_facets.triangles(), m_surface.segments, m_given_segments );
+                constraint_segments( m_facets, m_surface.segments, m_given_segments );
             constrained::segment_recovery_options segment_options;
             segment_options.progress = progress.part( 0, 0.5 );
             segment_options.threads = m_options.threads;
@@ -272,17 +273,18 @@ namespace tetramesh
             constrained::facet_recovery_options facet_options;
             facet_options.progress = progress.part( 0.5, 1 );
             facet_options.threads = m_options.threads;
-            auto facets = constrained::recover_facets( *m_tr, m_facets.triangles(), *segments, facet_options );
+            auto facets = constrained::recover_facets( *m_tr, m_facets.triangles(), m_facets.facet_of_triangle(),
+                                                       *segments, facet_options );
             if ( !facets ) return with_stage( facets.error(), failure_stage::facet_recovery );
             m_watch.lap( m_times.facet_recovery );
             if ( auto r = check_structure( delaunay::check_level::neighbors, "boundary recovery" ); !r ) return r;
 
             m_recovered.recovery.missing_segments = segments->statistics.initially_missing;
             m_recovered.recovery.missing_facets = facets->statistics.initially_missing;
-            m_recovered.recovery.cavity_expansions = facets->statistics.expansions;
+            m_recovered.recovery.steiner_points =
+                segments->statistics.steiner_points + facets->statistics.steiner_points;
             m_faces = take_faces( *facets );
-            m_facets.name_facets( m_faces );
-            m_edges = subsegment_edges( segments->chains, m_facets.flat_edges(), m_given_segments );
+            m_edges = subsegment_edges( segments->chains );
             return {};
         }
 

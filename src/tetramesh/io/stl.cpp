@@ -1,5 +1,6 @@
 #include <tetramesh/io.hpp>
 
+#include "tetramesh/io/binary.hpp"
 #include "tetramesh/io/text.hpp"
 #include "tetramesh/support/guard.hpp"
 
@@ -65,35 +66,39 @@ namespace tetramesh::io
             std::unordered_map<std::array<double, 3>, index_t, key_hash> m_index;
         };
 
-        float load_float_le( const unsigned char* p )
+        // A binary file is little-endian: a header that ends with the number of triangles, then for
+        // each triangle a normal, three corners and two more bytes.
+        constexpr std::size_t count_position = 80;
+        constexpr std::size_t header_size = count_position + sizeof( std::uint32_t );
+        constexpr std::size_t vector_size = 3 * sizeof( float );
+        constexpr std::size_t triangle_size = 4 * vector_size + 2;
+
+        // The number of triangles; nothing if the file is not binary. Only the size tells: a binary
+        // file may start with "solid" too.
+        std::optional<std::uint32_t> binary_triangle_count( std::string_view data )
         {
-            std::uint32_t u = 0;
-            for ( int k = 3; k >= 0; --k ) u = ( u << 8 ) | p[ k ];
-            return std::bit_cast<float>( u );
+            if ( data.size() < header_size ) return std::nullopt;
+            const auto n = load<std::uint32_t>( data.data() + count_position, std::endian::little );
+            if ( header_size + std::uint64_t{ triangle_size } * n != data.size() ) return std::nullopt;
+            return n;
         }
 
-        std::uint32_t load_u32_le( const unsigned char* p )
-        {
-            std::uint32_t u = 0;
-            for ( int k = 3; k >= 0; --k ) u = ( u << 8 ) | p[ k ];
-            return u;
-        }
-
-        [[nodiscard]] result<surface_mesh> parse_stl_binary( std::string_view data )
+        [[nodiscard]] surface_mesh parse_stl_binary( std::string_view data, std::uint32_t count )
         {
             surface_mesh m;
-            const auto* bytes = reinterpret_cast<const unsigned char*>( data.data() );
-            const std::uint32_t n = load_u32_le( bytes + 80 );
             welder w( m );
-            m.triangles.reserve( 3 * std::size_t{ n } );
-            for ( std::uint32_t t = 0; t < n; ++t )
+            m.triangles.reserve( 3 * std::size_t{ count } );
+            for ( std::size_t t = 0; t < count; ++t )
             {
-                const unsigned char* rec = bytes + 84 + 50 * std::size_t{ t };
-                for ( std::size_t c = 0; c < 3; ++c )
+                const char* normal = data.data() + header_size + triangle_size * t;
+                for ( std::size_t c = 1; c <= 3; ++c )
                 {
-                    const unsigned char* v = rec + 12 + 12 * c;
-                    const double x = load_float_le( v ), y = load_float_le( v + 4 ), z = load_float_le( v + 8 );
-                    m.triangles.push_back( w.add( x, y, z ) );
+                    const char* corner = normal + vector_size * c;
+                    const auto coordinate = [ corner ]( std::size_t k )
+                    {
+                        return load<float>( corner + sizeof( float ) * k, std::endian::little );
+                    };
+                    m.triangles.push_back( w.add( coordinate( 0 ), coordinate( 1 ), coordinate( 2 ) ) );
                 }
             }
             return m;
@@ -164,12 +169,7 @@ namespace tetramesh::io
 
         [[nodiscard]] result<surface_mesh> parse_stl( std::string_view data )
         {
-            // The size identifies a binary file; it may start with "solid" too.
-            if ( data.size() >= 84 )
-            {
-                const std::uint32_t n = load_u32_le( reinterpret_cast<const unsigned char*>( data.data() ) + 80 );
-                if ( 84 + 50 * std::uint64_t{ n } == data.size() ) return parse_stl_binary( data );
-            }
+            if ( const auto count = binary_triangle_count( data ) ) return parse_stl_binary( data, *count );
             std::size_t i = 0;
             while ( i < data.size() && is_space( data[ i ] ) ) ++i;
             if ( data.substr( i, 5 ) == "solid" ) return parse_stl_ascii( data );

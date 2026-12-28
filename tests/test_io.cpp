@@ -215,6 +215,35 @@ namespace tetramesh::io
             EXPECT_NE( r.error().message.find( "byte" ), std::string::npos );
         }
 
+        TEST( Io, PlyBinaryReadsEveryType )
+        {
+            const auto expect_x = []<class T>( const std::string& type, T value )
+            {
+                for ( const std::endian order : { std::endian::little, std::endian::big } )
+                {
+                    const bool big = order == std::endian::big;
+                    std::array<char, sizeof( T )> bytes = std::bit_cast<std::array<char, sizeof( T )>>( value );
+                    if ( order != std::endian::native ) std::reverse( bytes.begin(), bytes.end() );
+                    const std::string s = std::string( "ply\nformat " ) +
+                                          ( big ? "binary_big_endian" : "binary_little_endian" ) +
+                                          " 1.0\nelement vertex 1\nproperty " + type +
+                                          " x\nproperty uchar y\nproperty uchar z\nend_header\n" +
+                                          std::string( bytes.begin(), bytes.end() ) + "\x07\x09";
+                    const auto r = parse( read_ply, s );
+                    ASSERT_TRUE( r ) << type << ": " << r.error().message;
+                    EXPECT_EQ( r->coordinates, ( std::vector<double>{ static_cast<double>( value ), 7, 9 } ) ) << type;
+                }
+            };
+            expect_x( "char", std::int8_t{ -100 } );
+            expect_x( "uchar", std::uint8_t{ 200 } );
+            expect_x( "short", std::int16_t{ -30000 } );
+            expect_x( "ushort", std::uint16_t{ 60001 } );
+            expect_x( "int", std::int32_t{ -2000000001 } );
+            expect_x( "uint", std::uint32_t{ 4000000001u } );
+            expect_x( "float", 1.1f );
+            expect_x( "double", 1.1 );
+        }
+
         TEST( Io, OffAndErrors )
         {
             expect_tetrahedron( parse( read_off, "OFF\n# tetrahedron\n4 4 6\n0 0 0\n1 0 0\n0 1 0\n0 0 1\n"

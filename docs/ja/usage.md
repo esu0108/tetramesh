@@ -19,7 +19,7 @@ CMake 3.25 以上と C++20 コンパイラ（GCC 11 以上、Clang 14 以上、M
 include(FetchContent)
 FetchContent_Declare(tetramesh
     GIT_REPOSITORY https://github.com/esu0108/tetramesh.git
-    GIT_TAG        v0.9.0)
+    GIT_TAG        v0.10.0)
 FetchContent_MakeAvailable(tetramesh)
 target_link_libraries(my_app PRIVATE tetramesh::tetramesh)
 ```
@@ -255,7 +255,7 @@ if ( !result && result.error().code == tetramesh::error_code::cancelled ) return
 
 - **自己交差のある入力**は、そのままでは扱わない。先に `repair_surface()` で直す。すべてを直せる保証はないので、残った問題を `remaining` で確認する。頂点の位置の乱れが大きく、多数の三角形が交差する表面では、修復に時間がかかる。
 - **小さな入力角**：鋭い角、小さい角度で接する 2 つの面、細長い三角形の近くでは、形の目標を満たさない四面体が残る。薄い層や、ほぼ直角の辺が密集した形状では、点の上限に達することがある。`max_radius_edge_ratio` を 2 より少し大きく（2.05 など）すると収まることがある。
-- **傾いた平らな面のまとめ**：まれに、わずかなずれを許すと正しいメッシュを作れず、厳密に平らな面だけをまとめて作り直す。この場合、`statistics.exact_fallback` が `true` になり、つぶれた四面体が多く残ることがある。
+- **傾いた平らな面のまとめ**：まれに、わずかなずれを許すと正しいメッシュを作れず、厳密に平らな面だけをまとめて作り直す。この場合、`statistics.exact_fallback` が `true` になり、つぶれた四面体が多く残ることがある。原点から離れた、float に丸めた座標で起きやすい（対処は「[オプションの選び方](#4-オプションの選び方)」の `merge_coplanar_facets`）。
 - **ごく小さい段差**：全体の大きさに比べてごく小さい段差が長く続く形状では、四面体が増え、つぶれた四面体も残る。
 - **曲面の細い三角形**：入力の表面は正確に守るので、細い三角形に接する四面体はつぶれることが多い。形がわずかに変わってもよければ、[`improve_surface()`](api/surface_improvement.md) で減らせる。
 - **表面の頂点だけでできた四面体**は、最適化してもつぶれたまま残ることがある。

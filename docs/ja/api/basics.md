@@ -2,7 +2,7 @@
 
 日本語 | [English](../../en/api/basics.md)
 
-- [`result<T>`](#resultt)、[`bad_result_access`](#bad_result_access)
+- [`result<T>`](#resultt)
 - [`error`](#error)、[`error_code`](#error_code)、[`failure_stage`](#failure_stage)
 - [`progress`](#progress)
 - [`index_t`](#index_t)、[バージョン](#バージョン)
@@ -11,7 +11,7 @@
 
 `#include <tetramesh/result.hpp>`
 
-値またはエラーを保持する。C++23 の `std::expected<T, error>` に相当する。
+値またはエラーを保持する。`std::expected<T, error>` の別名で、`std::expected` のメンバーをすべて使える。
 
 ```cpp
 const auto result = tetramesh::generate( surface );
@@ -26,16 +26,12 @@ use( result->mesh );
 | メンバー | 意味 |
 |---|---|
 | `has_value()`、`explicit operator bool()` | 値を保持している場合に `true` |
-| `value()` | 値を返す。エラーの場合は `bad_result_access` を投げる |
-| `operator*`、`operator->` | 値にアクセスする。エラーの場合の動作は未定義（デバッグビルドでは `assert` で停止する） |
-| `error()` | エラーを返す。値を保持している場合の動作は未定義（同上） |
+| `value()` | 値を返す。エラーの場合は `std::bad_expected_access<error>` を投げる。その `error()` で元のエラーを取得できる |
+| `operator*`、`operator->` | 値にアクセスする。エラーの場合の動作は未定義 |
+| `error()` | エラーを返す。値を保持している場合の動作は未定義 |
 | `value_type`、`error_type` | `T` と `error` |
 
-`T` と `error` から暗黙に変換できる。`result<void>` には `value()`、`operator*`、`operator->` がない。
-
-## `bad_result_access`
-
-エラーを保持する `result` の `value()` を呼び出したときに投げられる例外。`std::exception` の派生クラスで、`error()` で元のエラーを取得できる。
+`result<T>` を返す関数を自分で書く場合、エラーは `std::unexpected( error{ ... } )` で返す。
 
 ## `error`
 

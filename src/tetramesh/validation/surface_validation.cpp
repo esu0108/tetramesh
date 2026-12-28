@@ -567,7 +567,7 @@ namespace tetramesh
 
     result<validation_report> validate_surface( const surface_mesh_view& mesh, const validation_options& options )
     {
-        if ( auto r = surface::check_sizes( mesh, "validate_surface" ); !r ) return r.error();
+        if ( auto r = surface::check_sizes( mesh, "validate_surface" ); !r ) return std::unexpected( r.error() );
         return support::guard( "validate_surface",
                                [ & ]() -> result<validation_report>
                                {

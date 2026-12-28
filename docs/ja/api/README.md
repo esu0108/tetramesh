@@ -63,7 +63,7 @@
 - **配列の寿命**：`std::span` で渡す配列（`surface_mesh_view`、`region_seeds`、`element_sizes` など）は、関数の呼び出しが終わるまで保持する必要がある。入力は変更されない。
 - **エラー**：`result<T>` を返す関数は、失敗を戻り値で返し、例外を投げない。メモリ不足も `out_of_memory` として返す。例外を投げるのは次の場合だけ。
   - 利用者の関数（`size_field::function`、`metric_field::function`、`on_progress`）が例外を投げた場合。ただし `std::bad_alloc` と `std::length_error` は `out_of_memory` になる
-  - エラーを持つ `result` の `value()` を呼んだ場合（`bad_result_access`）
+  - エラーを持つ `result` の `value()` を呼んだ場合（`std::bad_expected_access<error>`）
   - `result` を返さない関数でメモリが不足した場合（`std::bad_alloc`）
 - **スレッド**：`threads` が 0 ならすべてのスレッドを使い、1 なら逐次処理になる。結果はスレッド数によらない。
 - **互換性**：0.x の間は API を変更することがある。

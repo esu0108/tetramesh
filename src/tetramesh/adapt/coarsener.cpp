@@ -435,7 +435,8 @@ namespace tetramesh::remesh
     result<coarsen_statistics> coarsen( working_mesh& mesh, const coarsen_options& options )
     {
         if ( !options.target.has_lengths() )
-            return error{ error_code::invalid_input, "coarsen: a size field or a metric is required" };
+            return std::unexpected(
+                error{ error_code::invalid_input, "coarsen: a size field or a metric is required" } );
         mesh.ensure_slots();
         std::vector<char> removed( mesh.tr.store().size(), 0 );
         return coarsener( mesh, options, removed ).run();

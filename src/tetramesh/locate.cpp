@@ -77,11 +77,12 @@ namespace tetramesh
                 const std::size_t nv = mesh.coordinates.size() / 3;
                 for ( const index_t v : mesh.tetrahedra )
                     if ( v >= nv )
-                        return error{ error_code::invalid_input,
-                                      "build_point_locator: tetrahedron vertex out of range" };
+                        return std::unexpected( error{ error_code::invalid_input,
+                                                       "build_point_locator: tetrahedron vertex out of range" } );
                 for ( const double c : mesh.coordinates )
                     if ( !( std::fabs( c ) <= geometry::max_abs_coordinate ) )
-                        return error{ error_code::numerical_failure, "build_point_locator: coordinate out of range" };
+                        return std::unexpected(
+                            error{ error_code::numerical_failure, "build_point_locator: coordinate out of range" } );
                 return point_locator( std::make_shared<const spatial::tet_tree>( mesh.coordinates, mesh.tetrahedra ) );
             } );
     }

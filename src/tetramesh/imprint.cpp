@@ -20,12 +20,12 @@ namespace tetramesh
 {
     namespace
     {
-        error invalid( const std::string& what )
+        std::unexpected<error> invalid( const std::string& what )
         {
-            return { error_code::invalid_input, what };
+            return std::unexpected( error{ error_code::invalid_input, what } );
         }
 
-        result<void> check_surface( const surface_mesh_view& input )
+        [[nodiscard]] result<void> check_surface( const surface_mesh_view& input )
         {
             if ( auto r = surface::check_arrays( input, "imprint" ); !r ) return r;
             for ( std::size_t t = 0; t + 2 < input.triangles.size(); t += 3 )
@@ -42,7 +42,7 @@ namespace tetramesh
             return {};
         }
 
-        result<surface::half_spaces> half_spaces_of( const convex_volume& volume )
+        [[nodiscard]] result<surface::half_spaces> half_spaces_of( const convex_volume& volume )
         {
             surface::half_spaces out;
             for ( const convex_volume::side& s : volume.sides )
@@ -55,10 +55,11 @@ namespace tetramesh
             return out;
         }
 
-        result<imprint_result> run_imprint( const surface_mesh_view& input, std::span<const imprint_area> areas,
-                                            const imprint_options& options )
+        [[nodiscard]] result<imprint_result> run_imprint( const surface_mesh_view& input,
+                                                          std::span<const imprint_area> areas,
+                                                          const imprint_options& options )
         {
-            if ( auto r = check_surface( input ); !r ) return r.error();
+            if ( auto r = check_surface( input ); !r ) return std::unexpected( r.error() );
             if ( !std::isfinite( options.tolerance ) || options.tolerance < 0 )
                 return invalid( "imprint: tolerance must be finite and not negative" );
             std::vector<surface::area> marked;
@@ -69,7 +70,7 @@ namespace tetramesh
                 for ( const convex_volume& volume : a.volumes )
                 {
                     auto sides = half_spaces_of( volume );
-                    if ( !sides ) return sides.error();
+                    if ( !sides ) return std::unexpected( sides.error() );
                     out.volumes.push_back( std::move( *sides ) );
                 }
             }

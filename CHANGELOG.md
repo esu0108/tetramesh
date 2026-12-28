@@ -6,10 +6,18 @@ Version numbers have the form `major.minor.patch`. While the version is 0.x, a n
 
 ## Unreleased
 
-The public API is that of 0.10.0. The meshes of many shapes differ slightly from those of 0.10.0, with about the same quality.
+tetramesh now requires C++23, and `result<T>` is `std::expected<T, error>`. The meshes of many shapes differ slightly from those of 0.10.0, with about the same quality.
+
+**Migration**
+
+- A C++23 compiler with `std::expected` is required: GCC 12, Clang 19 or MSVC 2022 17.3, or later. Targets that link to tetramesh are compiled as C++23 too.
+- `result<T>` no longer converts from `error`. Return errors as `std::unexpected( error{ ... } )`.
+- `bad_result_access` is gone. If it holds an error, `value()` throws `std::bad_expected_access<error>`.
+- The type `result<T>` is no longer `[[nodiscard]]`. All functions of tetramesh that return it are.
 
 **Changes**
 
+- `result<T>` is an alias of `std::expected<T, error>`, so members such as `value_or()` can be used.
 - Large meshes of shapes with a few flat faces are generated slightly faster (about 3 % in an example with 1.3 million tetrahedra).
 - Shapes with many points on flat faces, such as cylinders, are generated faster.
 - The edges of the input are recovered faster if it has many narrow triangles. For cylinders with electrodes, the generation takes about 15 % less time together with the change above.

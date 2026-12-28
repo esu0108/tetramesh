@@ -41,27 +41,28 @@ namespace tetramesh
         using delaunay::triangulation;
         using geometry::point3d;
 
-        error with_stage( error e, failure_stage stage )
+        std::unexpected<error> with_stage( error e, failure_stage stage )
         {
             if ( e.stage == failure_stage::unspecified ) e.stage = stage;
-            return e;
+            return std::unexpected( std::move( e ) );
         }
 
-        error invalid_options( const char* what )
+        std::unexpected<error> invalid_options( const char* what )
         {
-            return error{
-                error_code::invalid_input, std::string( "generate: " ) + what, failure_stage::input_validation, {} };
+            return std::unexpected( error{
+                error_code::invalid_input, std::string( "generate: " ) + what, failure_stage::input_validation, {} } );
         }
 
-        error invalid_after( const char* what, const std::string& message )
+        std::unexpected<error> invalid_after( const char* what, const std::string& message )
         {
-            return error{ error_code::internal_error,
-                          std::string( "generate: tetrahedralization invalid after " ) + what + ": " + message,
-                          failure_stage::output_validation,
-                          {} };
+            return std::unexpected(
+                error{ error_code::internal_error,
+                       std::string( "generate: tetrahedralization invalid after " ) + what + ": " + message,
+                       failure_stage::output_validation,
+                       {} } );
         }
 
-        error input_error( const validation_report& report )
+        std::unexpected<error> input_error( const validation_report& report )
         {
             error e = to_error( report );
             e.stage = failure_stage::input_validation;
@@ -70,7 +71,7 @@ namespace tetramesh
                 if ( is.severity == issue_severity::error && e.elements.size() < 1000 )
                     e.elements.push_back( is.elements[ 0 ] );
             }
-            return e;
+            return std::unexpected( std::move( e ) );
         }
 
         // The edges of the facets and the input segments. `given`: edge key -> first input segment.
@@ -132,7 +133,7 @@ namespace tetramesh
             return faces;
         }
 
-        result<void> check_step_options( const generate_options& options )
+        [[nodiscard]] result<void> check_step_options( const generate_options& options )
         {
             if ( options.refinement.enabled )
             {
@@ -168,7 +169,7 @@ namespace tetramesh
             double merge_distance = 0;   // the tolerance as a distance; 0 for exact signs
         };
 
-        result<void> validate_input( run_context& run )
+        [[nodiscard]] result<void> validate_input( run_context& run )
         {
             run.monitor.begin( progress_stage::input_validation );
             const double tolerance = run.options.coplanar_tolerance;
@@ -197,22 +198,22 @@ namespace tetramesh
                 m_times.input_validation = run.input_validation;
             }
 
-            result<generate_result> run();
+            [[nodiscard]] result<generate_result> run();
 
         private:
-            result<void> tetrahedralize();
-            result<void> recover_boundary();
+            [[nodiscard]] result<void> tetrahedralize();
+            [[nodiscard]] result<void> recover_boundary();
             // Finds the connected spaces, their nesting and the regions. Leaves only the tetrahedra
             // of the meshed spaces, with their constraints.
-            result<void> keep_meshed_spaces();
+            [[nodiscard]] result<void> keep_meshed_spaces();
             // The constraint edges outside the meshed spaces. Without seeds, there may be none.
             [[nodiscard]] std::vector<std::uint64_t> unmeshed_edges( std::span<const support::triple> left_out ) const;
-            [[nodiscard]] error segment_outside( std::uint64_t edge ) const;
+            [[nodiscard]] std::unexpected<error> segment_outside( std::uint64_t edge ) const;
             // Refinement, optimization and the repair of rounding.
-            result<void> refine_and_optimize();
+            [[nodiscard]] result<void> refine_and_optimize();
             // The part of it that changes the tetrahedra.
-            result<void> change_tetrahedra( editing::working_mesh mesh );
-            result<generate_result> output();
+            [[nodiscard]] result<void> change_tetrahedra( editing::working_mesh mesh );
+            [[nodiscard]] result<generate_result> output();
 
             [[nodiscard]] bool has_rounding_inversions() const;
             // Finds errors of a stage early. That no tetrahedra overlap is confirmed at the end, by
@@ -301,7 +302,7 @@ namespace tetramesh
             m_monitor.check();
             const auto spaces =
                 detail::classify_spaces( *m_tr, m_faces, m_options.region_seeds, m_options.plc, m_options.threads );
-            if ( !spaces ) return spaces.error();
+            if ( !spaces ) return std::unexpected( spaces.error() );
             for ( std::uint32_t c = detail::outside_component + 1; c < spaces->count; ++c )
                 m_hole_spaces += spaces->meshed[ c ] ? 0u : 1u;
             m_region.assign( m_tr->slot_count(), 0 );
@@ -340,15 +341,16 @@ namespace tetramesh
             return edges;
         }
 
-        error generation::segment_outside( std::uint64_t edge ) const
+        std::unexpected<error> generation::segment_outside( std::uint64_t edge ) const
         {
             const editing::input_segment segment = m_edges.at( edge );
             const index_t s = m_given_segments.at( editing::edge_key( segment[ 0 ], segment[ 1 ] ) );
-            return error{ error_code::invalid_input,
-                          "input segment " + std::to_string( s ) +
-                              " does not lie in a meshed space (give region seeds to mesh the space it lies in)",
-                          failure_stage::region_classification,
-                          { s } };
+            return std::unexpected(
+                error{ error_code::invalid_input,
+                       "input segment " + std::to_string( s ) +
+                           " does not lie in a meshed space (give region seeds to mesh the space it lies in)",
+                       failure_stage::region_classification,
+                       { s } } );
         }
 
         bool generation::has_rounding_inversions() const
@@ -394,7 +396,7 @@ namespace tetramesh
                 ro.segments = segments;
                 ro.progress = m_monitor.begin( progress_stage::refinement );
                 auto r = refine::refine( mesh, m_facets.triangles(), ro );
-                if ( !r ) return r.error();
+                if ( !r ) return std::unexpected( r.error() );
                 m_refined = std::move( *r );
                 m_watch.lap( m_times.refinement );
             }
@@ -403,7 +405,7 @@ namespace tetramesh
                                  detail::make_improvement_options( m_options.optimization, m_options.repair_rounding,
                                                                    kept_ratio, kept_size, m_options.threads ),
                                  m_monitor.begin( progress_stage::optimization ) );
-            if ( !improved ) return improved.error();
+            if ( !improved ) return std::unexpected( improved.error() );
             m_improved = *improved;
             m_times.optimization = improved->optimization_seconds;
             m_times.rounding_repair = improved->repair_seconds;
@@ -417,10 +419,10 @@ namespace tetramesh
             auto built = detail::build_tet_mesh( *m_tr, m_surface.coordinates, m_region, m_faces,
                                                  m_facets.surface_ids(), m_options.plc );
             if ( !built )
-                return error{ error_code::internal_error,
-                              "generate: " + built.error().message,
-                              failure_stage::output_validation,
-                              {} };
+                return std::unexpected( error{ error_code::internal_error,
+                                               "generate: " + built.error().message,
+                                               failure_stage::output_validation,
+                                               {} } );
             generate_result out = std::move( *built );
             detail::store_segment_edges( out.mesh, m_edges, m_given_segments );
             m_facets.store( out.mesh );
@@ -437,7 +439,7 @@ namespace tetramesh
             auto checked = detail::check_output( out.mesh, m_surface, m_options.threads,
                                                  !m_options.region_seeds.empty(), "generate" );
             m_watch.lap( m_times.output_validation );
-            if ( !checked ) return checked.error();
+            if ( !checked ) return std::unexpected( checked.error() );
             m_times.total = m_watch.total();
             out.statistics.timings = m_times;
             return out;
@@ -446,11 +448,11 @@ namespace tetramesh
         result<generate_result> generation::run()
         {
             m_watch.lap( m_times.input_validation );
-            if ( auto r = tetrahedralize(); !r ) return r.error();
+            if ( auto r = tetrahedralize(); !r ) return std::unexpected( r.error() );
             m_watch.lap( m_times.delaunay );
-            if ( auto r = recover_boundary(); !r ) return r.error();
-            if ( auto r = keep_meshed_spaces(); !r ) return r.error();
-            if ( auto r = refine_and_optimize(); !r ) return r.error();
+            if ( auto r = recover_boundary(); !r ) return std::unexpected( r.error() );
+            if ( auto r = keep_meshed_spaces(); !r ) return std::unexpected( r.error() );
+            if ( auto r = refine_and_optimize(); !r ) return std::unexpected( r.error() );
             m_watch.lap( m_times.regions );
             return output();
         }
@@ -462,10 +464,11 @@ namespace tetramesh
             return tetramesh::surface::to_merge_distance( surface.coordinates, options.coplanar_tolerance );
         }
 
-        result<generate_result> generate_checked( const surface_mesh_view& surface, const generate_options& options )
+        [[nodiscard]] result<generate_result> generate_checked( const surface_mesh_view& surface,
+                                                                const generate_options& options )
         {
             run_context run{ surface, options, { options.on_progress, stages( options ) } };
-            if ( auto r = validate_input( run ); !r ) return r.error();
+            if ( auto r = validate_input( run ); !r ) return std::unexpected( r.error() );
             run.merge_distance = merge_distance_for( surface, options );
             const geometry::point_store points = tetramesh::surface::points_with_planes( surface, run.merge_distance );
             if ( points.has_planes() )

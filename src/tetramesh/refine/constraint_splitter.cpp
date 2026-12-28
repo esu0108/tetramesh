@@ -80,7 +80,7 @@ namespace tetramesh::refine
                                             steps.queue().push( shares[ k ] );
                                             return steps.split_constraints();
                                         } );
-        if ( !done ) return done.error();
+        if ( !done ) return std::unexpected( done.error() );
         const double rate = static_cast<double>( done->points() ) / static_cast<double>( places.size() );
         m_point_rate = std::clamp( rate, 1.0 / 64, 1.0 );
         return {};

@@ -38,10 +38,10 @@ namespace tetramesh::delaunay
         {
         }
 
-        result<cavity> run( index_t start )
+        [[nodiscard]] result<cavity> run( index_t start )
         {
             if ( walk( start ) && collect_containing() && grow() && shrink() ) collect_boundary();
-            if ( m_error ) return std::move( *m_error );
+            if ( m_error ) return std::unexpected( std::move( *m_error ) );
             return std::move( m_out );
         }
 
@@ -188,7 +188,7 @@ namespace tetramesh::delaunay
                                                               const search_region* region ) const
     {
         if ( p >= m_store.size() || start >= m_tets.size() || !alive( start ) || is_ghost( start ) )
-            return error{ error_code::invalid_input, "find_cavity: bad point or start tetrahedron" };
+            return std::unexpected( error{ error_code::invalid_input, "find_cavity: bad point or start tetrahedron" } );
         return cavity_search( *this, p, is_constraint, can_cross, is_constraint_edge, region ).run( start );
     }
 
@@ -556,7 +556,8 @@ namespace tetramesh::delaunay
 
     result<std::vector<index_t>> triangulation::commit_cavity( index_t p, const cavity& c, region_context* region )
     {
-        if ( c.blocked || c.foreign ) return error{ error_code::invalid_input, "commit_cavity: blocked cavity" };
+        if ( c.blocked || c.foreign )
+            return std::unexpected( error{ error_code::invalid_input, "commit_cavity: blocked cavity" } );
         std::vector<std::array<index_t, 4>> new_tets;
         new_tets.reserve( c.boundary.size() );
         for ( const auto& b : c.boundary )
@@ -568,7 +569,8 @@ namespace tetramesh::delaunay
                                                         return support::place_of( b.face, x ) == 3;
                                                     } );
             if ( apex == v.end() )
-                return error{ error_code::invalid_input, "commit_cavity: face is not a face of its owner" };
+                return std::unexpected(
+                    error{ error_code::invalid_input, "commit_cavity: face is not a face of its owner" } );
             *apex = p;
             new_tets.push_back( v );
         }
@@ -580,7 +582,7 @@ namespace tetramesh::delaunay
                                              } );
         auto r = has_ghosts ? replace_tetrahedra( c.tets, new_tets, &created, region )
                             : replace_by_star( p, c, new_tets, created, region );
-        if ( !r ) return r.error();
+        if ( !r ) return std::unexpected( r.error() );
         if ( m_vertex_of_point.size() <= p )
             m_vertex_of_point.resize( static_cast<std::size_t>( p ) + 1, invalid_index );
         m_vertex_of_point[ p ] = p;

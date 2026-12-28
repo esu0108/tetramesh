@@ -29,14 +29,14 @@ namespace tetramesh::refine
             {
             }
 
-            result<refine_statistics> run();
+            [[nodiscard]] result<refine_statistics> run();
 
         private:
-            result<void> prepare();
+            [[nodiscard]] result<void> prepare();
 
             // Encroached subsegments, then subfacets, then bad tetrahedra, until nothing
             // is left or the budget is used.
-            result<void> drain();
+            [[nodiscard]] result<void> drain();
 
             // In the order of the slots.
             template <typename F>
@@ -60,18 +60,18 @@ namespace tetramesh::refine
 
         result<refine_statistics> refinement::run()
         {
-            if ( auto r = prepare(); !r ) return r.error();
+            if ( auto r = prepare(); !r ) return std::unexpected( r.error() );
             m_steps.queue().push_all_constraints();
             for_each_tetrahedron(
                 [ & ]( index_t t )
                 {
                     m_steps.queue().push( queued_tetrahedron{ t, m_mesh.tr.tet( t ).v } );
                 } );
-            if ( auto r = drain(); !r ) return r.error();
+            if ( auto r = drain(); !r ) return std::unexpected( r.error() );
             if ( !m_stats.budget_exhausted )
             {
                 const auto inserted = protection_pass( m_state, m_steps, m_runner ).run();
-                if ( !inserted ) return inserted.error();
+                if ( !inserted ) return std::unexpected( inserted.error() );
                 m_stats.protected_insertions = *inserted;
             }
             if ( m_stats.protected_insertions > 0 )
@@ -85,7 +85,7 @@ namespace tetramesh::refine
                             m_steps.queue().push( queued_tetrahedron{ t, m_mesh.tr.tet( t ).v } );
                     } );
                 m_stats.size_after_protection_pass = m_steps.queue().tetrahedron_count();
-                if ( auto r = drain(); !r ) return r.error();
+                if ( auto r = drain(); !r ) return std::unexpected( r.error() );
             }
             return finish();
         }

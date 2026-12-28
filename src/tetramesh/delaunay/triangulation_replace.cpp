@@ -42,7 +42,7 @@ namespace tetramesh::delaunay
         }
         [[nodiscard]] std::string& failure() noexcept { return m_failure; }
 
-        result<void> commit( std::vector<index_t>* created, region_context* in_round );
+        [[nodiscard]] result<void> commit( std::vector<index_t>* created, region_context* in_round );
 
     private:
         // A boundary face of the region or a face of a new tetrahedron. Each must match
@@ -108,7 +108,7 @@ namespace tetramesh::delaunay
                                                     index_t removed_vertex )
     {
         replacement r( *this, region, new_tets, removed_vertex );
-        if ( !r.prepare() ) return error{ error_code::invalid_input, std::move( r.failure() ) };
+        if ( !r.prepare() ) return std::unexpected( error{ error_code::invalid_input, std::move( r.failure() ) } );
         return r.commit( created, in_round );
     }
 
@@ -338,7 +338,7 @@ namespace tetramesh::delaunay
                                                        std::vector<index_t>* created )
     {
         auto r = replace_tetrahedra( region, new_tets, created );
-        if ( !r ) return r.error();
+        if ( !r ) return std::unexpected( r.error() );
         if ( m_vertex_of_point.size() <= p )
             m_vertex_of_point.resize( static_cast<std::size_t>( p ) + 1, invalid_index );
         m_vertex_of_point[ p ] = p;

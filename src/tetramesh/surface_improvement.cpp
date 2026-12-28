@@ -15,12 +15,13 @@ namespace tetramesh
 {
     namespace
     {
-        error invalid( const std::string& what )
+        std::unexpected<error> invalid( const std::string& what )
         {
-            return { error_code::invalid_input, "improve_surface: " + what };
+            return std::unexpected( error{ error_code::invalid_input, "improve_surface: " + what } );
         }
 
-        result<void> check( const surface_mesh_view& input, double tolerance, const improve_surface_options& options )
+        [[nodiscard]] result<void> check( const surface_mesh_view& input, double tolerance,
+                                          const improve_surface_options& options )
         {
             if ( !std::isfinite( tolerance ) || !( tolerance > 0 ) )
                 return invalid( "tolerance must be finite and positive" );
@@ -32,8 +33,8 @@ namespace tetramesh
             any_surface.plc = true;
             any_surface.threads = options.threads;
             const auto report = validate_surface( input, any_surface );
-            if ( !report ) return report.error();
-            if ( !report->is_valid() ) return to_error( *report );
+            if ( !report ) return std::unexpected( report.error() );
+            if ( !report->is_valid() ) return std::unexpected( to_error( *report ) );
             return {};
         }
 
@@ -71,7 +72,8 @@ namespace tetramesh
         return support::guard( "improve_surface",
                                [ & ]() -> result<improve_surface_result>
                                {
-                                   if ( auto r = check( input, tolerance, options ); !r ) return r.error();
+                                   if ( auto r = check( input, tolerance, options ); !r )
+                                       return std::unexpected( r.error() );
                                    surface::thin_triangle_remover remover(
                                        input, { tolerance, options.min_angle_deg, options.sharp_angle_deg } );
                                    remover.run();

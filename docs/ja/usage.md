@@ -13,7 +13,7 @@
 
 ## 1. 取り込み
 
-CMake 3.25 以上と C++20 コンパイラ（GCC 11 以上、Clang 14 以上、MSVC 2022 以上）が必要。
+CMake 3.25 以上と `std::expected` のある C++23 コンパイラ（GCC 12 以上、Clang 19 以上、MSVC 2022 17.3 以上）が必要。tetramesh をリンクするターゲットも C++23 でコンパイルされる。
 
 ```cmake
 include(FetchContent)

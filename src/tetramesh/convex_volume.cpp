@@ -14,9 +14,9 @@ namespace tetramesh
 
     namespace
     {
-        error invalid( const std::string& what )
+        std::unexpected<error> invalid( const std::string& what )
         {
-            return { error_code::invalid_input, what };
+            return std::unexpected( error{ error_code::invalid_input, what } );
         }
 
         bool positive_finite( double x )

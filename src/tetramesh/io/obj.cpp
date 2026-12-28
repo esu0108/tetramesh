@@ -23,16 +23,16 @@ namespace tetramesh::io
             using tokens_t = std::vector<std::string_view>;
 
             // Returns the error that stops the reading, if any.
-            std::optional<error> line( const tokens_t& t, std::size_t number )
+            [[nodiscard]] result<void> line( const tokens_t& t, std::size_t number )
             {
-                if ( t.empty() ) return std::nullopt;
+                if ( t.empty() ) return {};
                 const std::string_view key = t[ 0 ];
                 if ( key == "v" ) return vertex( t, number );
                 if ( key == "f" ) return face( t, number );
                 if ( key == "l" ) return segments( t, number );
                 if ( key == "g" || key == "o" ) group( t );
                 if ( key == "p" ) ++m_mesh.info.ignored_elements;
-                return std::nullopt; // other statements do not affect the surface
+                return {}; // other statements do not affect the surface
             }
 
             surface_mesh finish()
@@ -60,7 +60,7 @@ namespace tetramesh::io
                 return idx >= 0 && idx < vertex_count() && idx < static_cast<long long>( invalid_index );
             }
 
-            std::optional<error> vertex( const tokens_t& t, std::size_t number )
+            [[nodiscard]] result<void> vertex( const tokens_t& t, std::size_t number )
             {
                 if ( t.size() < 4 || t.size() > 5 )
                     return parse_error( "OBJ", number, "a vertex needs x y z (and optionally w)" );
@@ -76,10 +76,10 @@ namespace tetramesh::io
                     if ( !w || *w != 1.0 )
                         return parse_error( "OBJ", number, "homogeneous coordinates with w != 1 are not supported" );
                 }
-                return std::nullopt;
+                return {};
             }
 
-            std::optional<error> face( const tokens_t& t, std::size_t number )
+            [[nodiscard]] result<void> face( const tokens_t& t, std::size_t number )
             {
                 if ( t.size() < 4 ) return parse_error( "OBJ", number, "a face needs at least three corners" );
                 m_corners.clear();
@@ -94,10 +94,10 @@ namespace tetramesh::io
                 if ( m_current < 0 ) m_current = id_of( "" );
                 add_polygon( m_mesh, m_corners );
                 m_face_group.resize( m_mesh.triangles.size() / 3, m_current );
-                return std::nullopt;
+                return {};
             }
 
-            std::optional<error> segments( const tokens_t& t, std::size_t number )
+            [[nodiscard]] result<void> segments( const tokens_t& t, std::size_t number )
             {
                 if ( t.size() < 3 ) return parse_error( "OBJ", number, "a line needs at least two vertices" );
                 index_t previous = invalid_index;
@@ -110,7 +110,7 @@ namespace tetramesh::io
                         m_mesh.segments.insert( m_mesh.segments.end(), { previous, static_cast<index_t>( *idx ) } );
                     previous = static_cast<index_t>( *idx );
                 }
-                return std::nullopt;
+                return {};
             }
 
             void group( const tokens_t& t )
@@ -141,10 +141,10 @@ namespace tetramesh::io
             std::vector<index_t> m_corners;
         };
 
-        result<surface_mesh> parse_obj( std::string_view text )
+        [[nodiscard]] result<surface_mesh> parse_obj( std::string_view text )
         {
             obj_reader reader;
-            if ( auto failure = read_lines( text, reader, '#' ) ) return *failure;
+            if ( auto r = read_lines( text, reader, '#' ); !r ) return std::unexpected( r.error() );
             return reader.finish();
         }
     } // namespace

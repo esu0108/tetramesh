@@ -18,7 +18,8 @@ namespace tetramesh
         using editing::vec;
         for ( const double h : sizes )
             if ( !( h > 0 ) || !std::isfinite( h ) )
-                return error{ error_code::invalid_input, "metric_from_directions: sizes must be finite and positive" };
+                return std::unexpected(
+                    error{ error_code::invalid_input, "metric_from_directions: sizes must be finite and positive" } );
         std::array<vec, 3> e{};
         for ( std::size_t k = 0; k < 3; ++k )
         {
@@ -28,8 +29,8 @@ namespace tetramesh
                 d = editing::sub( d, editing::scale( e[ j ], editing::dot( d, e[ j ] ) ) );
             const double n = std::sqrt( editing::dot( d, d ) );
             if ( !( n > 1e-12 * n0 ) || !std::isfinite( n ) )
-                return error{ error_code::invalid_input,
-                              "metric_from_directions: directions must be linearly independent" };
+                return std::unexpected( error{ error_code::invalid_input,
+                                               "metric_from_directions: directions must be linearly independent" } );
             e[ k ] = editing::scale( d, 1.0 / n );
         }
         metric_tensor m{ 0, 0, 0, 0, 0, 0 };
@@ -45,7 +46,8 @@ namespace tetramesh
             m[ 5 ] += w * d[ 0 ] * d[ 2 ];
         }
         if ( !is_metric( m ) )
-            return error{ error_code::invalid_input, "metric_from_directions: sizes too far apart for doubles" };
+            return std::unexpected(
+                error{ error_code::invalid_input, "metric_from_directions: sizes too far apart for doubles" } );
         return m;
     }
 

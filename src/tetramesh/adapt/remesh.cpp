@@ -26,9 +26,10 @@ namespace tetramesh::remesh
 {
     using delaunay::triangulation;
 
-    error invalid( const std::string& who, std::string what )
+    std::unexpected<error> invalid( const std::string& who, std::string what )
     {
-        return error{ error_code::invalid_input, who + ": " + std::move( what ), failure_stage::input_validation, {} };
+        return std::unexpected(
+            error{ error_code::invalid_input, who + ": " + std::move( what ), failure_stage::input_validation, {} } );
     }
 
     namespace
@@ -42,10 +43,10 @@ namespace tetramesh::remesh
             {
             }
 
-            result<domain_state> run()
+            [[nodiscard]] result<domain_state> run()
             {
-                if ( auto r = check_mesh(); !r ) return r.error();
-                if ( auto r = build_triangulation(); !r ) return r.error();
+                if ( auto r = check_mesh(); !r ) return std::unexpected( r.error() );
+                if ( auto r = build_triangulation(); !r ) return std::unexpected( r.error() );
                 find_facets();
                 find_constraint_faces();
                 find_constraint_edges();
@@ -55,10 +56,10 @@ namespace tetramesh::remesh
             }
 
         private:
-            result<void> check_mesh();
-            result<geometry::point_store> points() const;
+            [[nodiscard]] result<void> check_mesh();
+            [[nodiscard]] result<geometry::point_store> points() const;
             // Tetrahedron t of the mesh becomes slot t.
-            result<void> build_triangulation();
+            [[nodiscard]] result<void> build_triangulation();
             void find_facets();
             void find_constraint_faces();
             // The edges on input segments; those inside a coplanar group are no
@@ -116,7 +117,7 @@ namespace tetramesh::remesh
         result<void> domain_builder::build_triangulation()
         {
             auto store = points();
-            if ( !store ) return store.error();
+            if ( !store ) return std::unexpected( store.error() );
             std::vector<editing::tetrahedron_vertices> tets( m_mesh.tetrahedra.size() / 4 );
             for ( std::size_t t = 0; t < tets.size(); ++t )
                 std::copy_n( m_mesh.tetrahedra.begin() + static_cast<std::ptrdiff_t>( 4 * t ), 4, tets[ t ].begin() );
@@ -125,7 +126,7 @@ namespace tetramesh::remesh
             {
                 error e = built.error();
                 e.message = m_who + ": " + e.message;
-                return e;
+                return std::unexpected( std::move( e ) );
             }
             m_out.tr.emplace( std::move( *built ) );
             const auto check = delaunay::check_triangulation( *m_out.tr, delaunay::check_level::domain, m_threads );
@@ -294,7 +295,8 @@ namespace tetramesh::remesh
     {
         const auto output_error = [ & ]( const std::string& what )
         {
-            return error{ error_code::internal_error, who + ": " + what, failure_stage::output_validation, {} };
+            return std::unexpected(
+                error{ error_code::internal_error, who + ": " + what, failure_stage::output_validation, {} } );
         };
         if ( const auto check = delaunay::check_triangulation( *ds.tr, delaunay::check_level::domain, threads );
              !check.ok )
@@ -316,7 +318,8 @@ namespace tetramesh::remesh
         // Free the memory before the check of the output.
         const bool uncovered = ds.uncovered;
         ds = domain_state{};
-        if ( auto r = detail::check_output( out, input, threads, uncovered, who.c_str() ); !r ) return r.error();
+        if ( auto r = detail::check_output( out, input, threads, uncovered, who.c_str() ); !r )
+            return std::unexpected( r.error() );
         return adapt_result<generate_statistics>{ std::move( out ), std::move( parents ),
                                                   std::move( built->statistics ) };
     }

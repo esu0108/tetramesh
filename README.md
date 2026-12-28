@@ -2,7 +2,7 @@
 
 # tetramesh
 
-A cross-platform C++20 library that generates tetrahedral meshes from triangle surface meshes (MIT License). All meshing algorithms are implemented from scratch.
+A cross-platform C++23 library that generates tetrahedral meshes from triangle surface meshes (MIT License). All meshing algorithms are implemented from scratch.
 
 <table>
   <tr>
@@ -43,7 +43,7 @@ Main features:
 
 ## Usage
 
-Integrate it with CMake's `FetchContent`. CMake 3.25 or later and a C++20 compiler are required. There are no other dependencies.
+Integrate it with CMake's `FetchContent`. CMake 3.25 or later and a C++23 compiler with `std::expected` are required. There are no other dependencies.
 
 ```cmake
 include(FetchContent)
@@ -101,7 +101,7 @@ See [docs/en/usage.md](docs/en/usage.md) for how to choose options, details of t
 
 ## Building tetramesh itself (for developers)
 
-Requirements: CMake 3.25 or later (for Visual Studio 2026, CMake 4.2 or later or the CMake that comes with it) and a C++20 compiler (GCC 11+ / Clang 14+ / MSVC 2022 / MSVC 2026). Tests, benchmarks and examples are built only if this repository is built directly. GoogleTest is taken from the system if it is installed, and downloaded otherwise.
+Requirements: CMake 3.25 or later (for Visual Studio 2026, CMake 4.2 or later or the CMake that comes with it) and a C++23 compiler with `std::expected` (GCC 12+ / Clang 19+ / MSVC 2022 17.3+ / MSVC 2026). Tests, benchmarks and examples are built only if this repository is built directly. GoogleTest is taken from the system if it is installed, and downloaded otherwise.
 
 ```sh
 # Linux

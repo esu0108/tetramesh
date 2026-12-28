@@ -13,8 +13,10 @@
 
 namespace tetramesh::io
 {
-    [[nodiscard]] error parse_error( std::string_view format, std::size_t line, const std::string& what );
-    [[nodiscard]] error binary_error( std::string_view format, std::size_t offset, const std::string& what );
+    [[nodiscard]] std::unexpected<error> parse_error( std::string_view format, std::size_t line,
+                                                      const std::string& what );
+    [[nodiscard]] std::unexpected<error> binary_error( std::string_view format, std::size_t offset,
+                                                       const std::string& what );
 
     [[nodiscard]] std::string read_all( std::istream& in );
 
@@ -48,17 +50,17 @@ namespace tetramesh::io
 
     /// Calls reader.line( tokens, number ) for every line until it returns an error.
     template <class Reader>
-    [[nodiscard]] std::optional<error> read_lines( std::string_view text, Reader& reader,
-                                                   std::optional<char> comment = std::nullopt )
+    [[nodiscard]] result<void> read_lines( std::string_view text, Reader& reader,
+                                           std::optional<char> comment = std::nullopt )
     {
-        std::optional<error> failure;
+        result<void> outcome;
         for_each_line( text,
                        [ & ]( std::string_view line, std::size_t number )
                        {
                            if ( comment ) line = without_comment( line, *comment );
-                           failure = reader.line( tokens( line ), number );
-                           return !failure;
+                           outcome = reader.line( tokens( line ), number );
+                           return outcome.has_value();
                        } );
-        return failure;
+        return outcome;
     }
 } // namespace tetramesh::io

@@ -40,13 +40,13 @@ namespace tetramesh::refine
         [[nodiscard]] result<void> visit_subsegment( std::uint64_t k, index_t near );
         [[nodiscard]] result<void> visit_subfacet( const triple& f, index_t near );
         // Splits the subsegments on which the point encroaches first.
-        result<void> insert_in_subsegment( std::uint64_t k, const input_segment& segment, double t );
+        [[nodiscard]] result<void> insert_in_subsegment( std::uint64_t k, const input_segment& segment, double t );
         // The input facets that contain subsegment k and have the segment as a side.
         std::vector<index_t> facets_at( std::uint64_t k, const input_segment& segment );
         // Splits the sides of f that the point encroaches on. Returns whether there were any.
-        result<bool> split_encroached_sides( const triple& f, const vec& center );
+        [[nodiscard]] result<bool> split_encroached_sides( const triple& f, const vec& center );
         // The circumcenter of f lies outside the facet: splits the subsegment it lies beyond.
-        result<void> split_side_beyond( const triple& f, const facet_position& at, const vec& center );
+        [[nodiscard]] result<void> split_side_beyond( const triple& f, const facet_position& at, const vec& center );
         void give_up( const triple& f ) { m_context.skipped.insert( f ); }
 
         step_context& m_context;

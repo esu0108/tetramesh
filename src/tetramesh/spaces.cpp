@@ -25,9 +25,10 @@ namespace tetramesh::detail
         using geometry::sign;
         using support::triple;
 
-        error region_error( error_code code, std::string message, std::vector<index_t> elements = {} )
+        std::unexpected<error> region_error( error_code code, std::string message, std::vector<index_t> elements = {} )
         {
-            return error{ code, std::move( message ), failure_stage::region_classification, std::move( elements ) };
+            return std::unexpected(
+                error{ code, std::move( message ), failure_stage::region_classification, std::move( elements ) } );
         }
 
         class space_classifier
@@ -39,14 +40,15 @@ namespace tetramesh::detail
             {
             }
 
-            result<space_classification> run()
+            [[nodiscard]] result<space_classification> run()
             {
                 find_facets();
                 find_components();
-                if ( auto r = find_adjacency(); !r ) return r.error();
+                if ( auto r = find_adjacency(); !r ) return std::unexpected( r.error() );
                 m_out.region.assign( m_out.count, 0 );
                 m_out.meshed.assign( m_out.count, 0 );
-                if ( auto r = m_seeds.empty() ? mesh_by_nesting() : mesh_by_seeds(); !r ) return r.error();
+                if ( auto r = m_seeds.empty() ? mesh_by_nesting() : mesh_by_seeds(); !r )
+                    return std::unexpected( r.error() );
                 find_left_out();
                 // A facet of a PLC can lie outside everything.
                 if ( m_seeds.empty() && !m_out.left_out.empty() )
@@ -69,12 +71,12 @@ namespace tetramesh::detail
             void find_components();
             void flood( std::deque<index_t> queue, std::uint32_t component );
             // The spaces on both sides of each constraint face.
-            result<void> find_adjacency();
+            [[nodiscard]] result<void> find_adjacency();
             // Meshes the spaces of depth 1, found by a breadth-first search from the
             // outside.
-            result<void> mesh_by_nesting();
-            result<void> mesh_by_seeds();
-            result<std::uint32_t> locate_seed( std::size_t k ) const;
+            [[nodiscard]] result<void> mesh_by_nesting();
+            [[nodiscard]] result<void> mesh_by_seeds();
+            [[nodiscard]] result<std::uint32_t> locate_seed( std::size_t k ) const;
             void find_left_out();
 
             [[nodiscard]] triple face( index_t t, std::size_t i ) const
@@ -156,8 +158,8 @@ namespace tetramesh::detail
                     // A closed surface always separates two spaces.
                     else if ( !m_plc )
                     {
-                        return error{ error_code::internal_error,
-                                      "generate: both sides of an input face are the same space" };
+                        return std::unexpected( error{ error_code::internal_error,
+                                                       "generate: both sides of an input face are the same space" } );
                     }
                 }
             }
@@ -192,7 +194,7 @@ namespace tetramesh::detail
             for ( std::size_t k = 0; k < m_seeds.size(); ++k )
             {
                 const auto c = locate_seed( k );
-                if ( !c ) return c.error();
+                if ( !c ) return std::unexpected( c.error() );
                 if ( m_out.meshed[ *c ] && m_out.region[ *c ] != m_seeds[ k ].region_id )
                     return region_error( error_code::invalid_input,
                                          "region seeds " + std::to_string( k ) +

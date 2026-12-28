@@ -23,9 +23,9 @@ namespace tetramesh
             return std::isfinite( x ) && x > 0;
         }
 
-        error invalid( const std::string& what )
+        std::unexpected<error> invalid( const std::string& what )
         {
-            return { error_code::invalid_input, what };
+            return std::unexpected( error{ error_code::invalid_input, what } );
         }
 
         // The corners of simplex i; nothing if a vertex is out of range.

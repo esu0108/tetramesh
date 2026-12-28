@@ -79,7 +79,7 @@ namespace tetramesh::io
             return u;
         }
 
-        result<surface_mesh> parse_stl_binary( std::string_view data )
+        [[nodiscard]] result<surface_mesh> parse_stl_binary( std::string_view data )
         {
             surface_mesh m;
             const auto* bytes = reinterpret_cast<const unsigned char*>( data.data() );
@@ -103,19 +103,20 @@ namespace tetramesh::io
         {
         public:
             // Returns the error that stops the reading, if any.
-            std::optional<error> line( const std::vector<std::string_view>& t, std::size_t number )
+            [[nodiscard]] result<void> line( const std::vector<std::string_view>& t, std::size_t number )
             {
-                if ( t.empty() ) return std::nullopt;
+                if ( t.empty() ) return {};
                 if ( t[ 0 ] == "solid" ) ++m_solid;
                 if ( t[ 0 ] == "outer" ) m_corners = 0;
                 if ( t[ 0 ] == "vertex" ) return vertex( t, number );
                 if ( t[ 0 ] == "endloop" ) return end_loop( number );
-                return std::nullopt; // other statements need no action
+                return {}; // other statements need no action
             }
 
-            result<surface_mesh> finish()
+            [[nodiscard]] result<surface_mesh> finish()
             {
-                if ( m_corners != outside ) return error{ error_code::invalid_input, "STL: unterminated facet" };
+                if ( m_corners != outside )
+                    return std::unexpected( error{ error_code::invalid_input, "STL: unterminated facet" } );
                 if ( m_solid > 0 ) m_mesh.surface_ids = std::move( m_ids );
                 return std::move( m_mesh );
             }
@@ -123,7 +124,7 @@ namespace tetramesh::io
         private:
             static constexpr int outside = -1; // of a loop
 
-            std::optional<error> vertex( const std::vector<std::string_view>& t, std::size_t number )
+            [[nodiscard]] result<void> vertex( const std::vector<std::string_view>& t, std::size_t number )
             {
                 if ( m_corners == outside || m_corners >= 3 || t.size() != 4 )
                     return parse_error( "STL", number, "a facet must have exactly three vertices x y z" );
@@ -136,15 +137,15 @@ namespace tetramesh::io
                 }
                 m_mesh.triangles.push_back( m_welder.add( xyz[ 0 ], xyz[ 1 ], xyz[ 2 ] ) );
                 ++m_corners;
-                return std::nullopt;
+                return {};
             }
 
-            std::optional<error> end_loop( std::size_t number )
+            [[nodiscard]] result<void> end_loop( std::size_t number )
             {
                 if ( m_corners != 3 ) return parse_error( "STL", number, "a facet must have exactly three vertices" );
                 m_corners = outside;
                 m_ids.push_back( std::max( m_solid, 0 ) );
-                return std::nullopt;
+                return {};
             }
 
             surface_mesh m_mesh;
@@ -154,14 +155,14 @@ namespace tetramesh::io
             int m_corners = outside;
         };
 
-        result<surface_mesh> parse_stl_ascii( std::string_view text )
+        [[nodiscard]] result<surface_mesh> parse_stl_ascii( std::string_view text )
         {
             stl_ascii_reader reader;
-            if ( auto failure = read_lines( text, reader ) ) return *failure;
+            if ( auto r = read_lines( text, reader ); !r ) return std::unexpected( r.error() );
             return reader.finish();
         }
 
-        result<surface_mesh> parse_stl( std::string_view data )
+        [[nodiscard]] result<surface_mesh> parse_stl( std::string_view data )
         {
             // The size identifies a binary file; it may start with "solid" too.
             if ( data.size() >= 84 )
@@ -172,8 +173,8 @@ namespace tetramesh::io
             std::size_t i = 0;
             while ( i < data.size() && is_space( data[ i ] ) ) ++i;
             if ( data.substr( i, 5 ) == "solid" ) return parse_stl_ascii( data );
-            return error{ error_code::invalid_input,
-                          "STL: neither binary (size != 84 + 50 * count) nor ASCII (no \"solid\")" };
+            return std::unexpected( error{ error_code::invalid_input,
+                                           "STL: neither binary (size != 84 + 50 * count) nor ASCII (no \"solid\")" } );
         }
     } // namespace
 

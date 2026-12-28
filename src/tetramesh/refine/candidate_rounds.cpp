@@ -48,12 +48,12 @@ namespace tetramesh::refine
                                                     if ( !status ) return true;
                                                     const auto finished =
                                                         work_on( candidates[ j ], k, steps, task, sequential[ k ] );
-                                                    if ( !finished ) status = finished.error();
+                                                    if ( !finished ) status = std::unexpected( finished.error() );
                                                     return !finished || *finished;
                                                 } );
                                             return status;
                                         } );
-        if ( !done ) return done.error();
+        if ( !done ) return std::unexpected( done.error() );
 
         std::size_t owned = 0;
         leftover left;
@@ -128,11 +128,11 @@ namespace tetramesh::refine
         // The region itself has replaced it, and has queued what it created.
         if ( !m_state.is_current( c.tetrahedron ) ) return true;
         if ( steps.budget_left() == 0 ) return false;
-        if ( auto r = task( k, steps, c ); !r ) return r.error();
+        if ( auto r = task( k, steps, c ); !r ) return std::unexpected( r.error() );
         const deferral later = steps.take_deferral();
         if ( later == deferral::sequential ) sequential.push_back( c );
         // Encroached constraints first, as in the main loop.
-        if ( auto r = steps.split_constraints(); !r ) return r.error();
+        if ( auto r = steps.split_constraints(); !r ) return std::unexpected( r.error() );
         return later != deferral::next_round;
     }
 } // namespace tetramesh::refine

@@ -57,8 +57,8 @@ namespace tetramesh::detail
 
             void add_vertices( std::span<const double> input_coordinates );
             void add_tetrahedra();
-            result<void> add_faces( const editing::face_map& constraint_faces, std::span<const std::int32_t> facet_ids,
-                                    bool interior_faces );
+            [[nodiscard]] result<void> add_faces( const editing::face_map& constraint_faces,
+                                                  std::span<const std::int32_t> facet_ids, bool interior_faces );
             generate_result finish();
 
         private:
@@ -121,8 +121,8 @@ namespace tetramesh::detail
                     if ( facet == constraint_faces.end() )
                     {
                         if ( interior ) continue;
-                        return error{ error_code::internal_error,
-                                      "a tetrahedron borders the outside across a non-input face" };
+                        return std::unexpected( error{ error_code::internal_error,
+                                                       "a tetrahedron borders the outside across a non-input face" } );
                     }
                     const support::triple outward = support::reversed( f );
                     out.boundary_triangles.insert( out.boundary_triangles.end(), outward.begin(), outward.end() );
@@ -157,7 +157,8 @@ namespace tetramesh::detail
         mesh_builder builder( tr, regions );
         builder.add_vertices( input_coordinates );
         builder.add_tetrahedra();
-        if ( auto r = builder.add_faces( constraint_faces, facet_ids, interior_faces ); !r ) return r.error();
+        if ( auto r = builder.add_faces( constraint_faces, facet_ids, interior_faces ); !r )
+            return std::unexpected( r.error() );
         return builder.finish();
     }
 
@@ -262,6 +263,6 @@ namespace tetramesh::detail
                          " input triangle(s) missing from the boundary, " + std::to_string( check.uncovered_segments ) +
                          " input segment(s) missing from the edges)";
         }
-        return e;
+        return std::unexpected( std::move( e ) );
     }
 } // namespace tetramesh::detail

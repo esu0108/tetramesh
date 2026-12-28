@@ -172,10 +172,11 @@ namespace tetramesh::delaunay
             return i;
         }
 
-        inline error out_of_slots( bool in_round )
+        inline std::unexpected<error> out_of_slots( bool in_round )
         {
-            return { error_code::unsupported_geometry, in_round ? "replace_tetrahedra: the region's slots are used up"
-                                                                : "too many tetrahedra for 32-bit indices" };
+            return std::unexpected(
+                error{ error_code::unsupported_geometry, in_round ? "replace_tetrahedra: the region's slots are used up"
+                                                                  : "too many tetrahedra for 32-bit indices" } );
         }
 
         struct capacity_exceeded

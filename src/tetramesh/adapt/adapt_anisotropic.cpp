@@ -29,7 +29,7 @@ namespace tetramesh
     {
         constexpr const char* who = "adapt_anisotropic";
 
-        result<void> check_options( const anisotropic_options& options, std::size_t tetrahedra )
+        [[nodiscard]] result<void> check_options( const anisotropic_options& options, std::size_t tetrahedra )
         {
             if ( static_cast<bool>( options.metric.function ) == !options.element_metrics.empty() )
                 return remesh::invalid( who, "exactly one of metric.function and element_metrics must be given" );
@@ -63,7 +63,7 @@ namespace tetramesh
             return field;
         }
 
-        result<void> check_metric( const metric_field& field, const tet_mesh& mesh )
+        [[nodiscard]] result<void> check_metric( const metric_field& field, const tet_mesh& mesh )
         {
             for ( std::size_t v = 0; v < mesh.coordinates.size() / 3; ++v )
                 if ( !is_metric( field.function( geometry::point_at( mesh.coordinates, v ) ) ) )
@@ -114,9 +114,9 @@ namespace tetramesh
             coarsening_statistics contractions;
         };
 
-        result<adaptation> adapt( editing::working_mesh mesh, remesh::split_options so,
-                                  const anisotropic_options& options, const editing::metric_ref& metric,
-                                  const support::progress_scope& progress )
+        [[nodiscard]] result<adaptation> adapt( editing::working_mesh mesh, remesh::split_options so,
+                                                const anisotropic_options& options, const editing::metric_ref& metric,
+                                                const support::progress_scope& progress )
         {
             so.target = editing::target_measure( metric, 1.0 );
             so.max_length = options.max_length;
@@ -138,13 +138,13 @@ namespace tetramesh
                 co.progress = own.part( 0.3, 0.6 );
                 oo.progress = own.part( 0.6, 1 );
                 const auto splits = remesh::split_long_edges( mesh, so, done.splits );
-                if ( !splits ) return splits.error();
+                if ( !splits ) return std::unexpected( splits.error() );
                 co.first_pass = pass;
                 const auto c = remesh::coarsen( mesh, co );
-                if ( !c ) return c.error();
+                if ( !c ) return std::unexpected( c.error() );
                 remesh::add( done.contractions, *c );
                 if ( options.optimization.enabled )
-                    if ( auto r = optimize::optimize( mesh, oo ); !r ) return r.error();
+                    if ( auto r = optimize::optimize( mesh, oo ); !r ) return std::unexpected( r.error() );
                 // Later rounds change little.
                 const std::size_t changes = *splits + c->removed_interior + c->removed_facet + c->removed_segment;
                 if ( done.splits.point_limit || changes * 200 < mesh.tr.store().size() ) break;
@@ -152,19 +152,20 @@ namespace tetramesh
             return done;
         }
 
-        result<adapt_anisotropic_result> adapt_anisotropic_unguarded( const tet_mesh& mesh,
-                                                                      const surface_mesh_view& input,
-                                                                      const anisotropic_options& options )
+        [[nodiscard]] result<adapt_anisotropic_result> adapt_anisotropic_unguarded( const tet_mesh& mesh,
+                                                                                    const surface_mesh_view& input,
+                                                                                    const anisotropic_options& options )
         {
-            if ( auto r = check_options( options, mesh.tetrahedra.size() / 4 ); !r ) return r.error();
+            if ( auto r = check_options( options, mesh.tetrahedra.size() / 4 ); !r )
+                return std::unexpected( r.error() );
             support::run_monitor monitor(
                 options.on_progress, remesh::stages( progress_stage::anisotropic_adaptation, options.optimization ) );
             monitor.begin( progress_stage::input_validation );
             result<domain_state> ds = remesh::rebuild( mesh, input, options.threads, who );
-            if ( !ds ) return ds.error();
+            if ( !ds ) return std::unexpected( ds.error() );
             const auto locator = std::make_shared<tet_locator>( mesh.coordinates, mesh.tetrahedra );
             const metric_field field = target_field( options, locator );
-            if ( auto r = check_metric( field, mesh ); !r ) return r.error();
+            if ( auto r = check_metric( field, mesh ); !r ) return std::unexpected( r.error() );
             const editing::metric_ref metric( field );
 
             remesh::split_options so;
@@ -174,7 +175,7 @@ namespace tetramesh
             so.triangle_facets = ds->triangle_facets;
             const auto adapted =
                 adapt( ds->mesh(), so, options, metric, monitor.begin( progress_stage::anisotropic_adaptation ) );
-            if ( !adapted ) return adapted.error();
+            if ( !adapted ) return std::unexpected( adapted.error() );
             detail::improvement_options improvement;
             if ( options.optimization.enabled )
                 improvement.optimization = metric_optimizer( options, metric, options.optimization.max_passes );
@@ -184,12 +185,12 @@ namespace tetramesh
                     detail::repair_options( options.optimization, 0, editing::target_measure(), options.threads );
             const auto improved =
                 detail::improve( ds->mesh(), improvement, monitor.begin( progress_stage::optimization ) );
-            if ( !improved ) return improved.error();
+            if ( !improved ) return std::unexpected( improved.error() );
 
             ds->mesh().compact();
             monitor.begin( progress_stage::output );
             auto done = remesh::finish( *ds, mesh, input, *locator, options.threads, who, *improved );
-            if ( !done ) return done.error();
+            if ( !done ) return std::unexpected( done.error() );
             adapt_anisotropic_result out{ std::move( done->mesh ), std::move( done->parent_tetrahedra ), {} };
             detail::take_statistics( out.statistics, done->statistics );
             out.statistics.coarsening = adapted->contractions;

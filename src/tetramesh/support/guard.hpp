@@ -21,15 +21,16 @@ namespace tetramesh::support
         }
         catch ( const std::bad_alloc& )
         {
-            return error{ error_code::out_of_memory, std::string( who ) + ": out of memory" };
+            return std::unexpected( error{ error_code::out_of_memory, std::string( who ) + ": out of memory" } );
         }
         catch ( const std::length_error& )
         {
-            return error{ error_code::out_of_memory, std::string( who ) + ": a size limit was exceeded" };
+            return std::unexpected(
+                error{ error_code::out_of_memory, std::string( who ) + ": a size limit was exceeded" } );
         }
         catch ( const run_stopped& )
         {
-            return error{ error_code::cancelled, std::string( who ) + ": stopped by on_progress" };
+            return std::unexpected( error{ error_code::cancelled, std::string( who ) + ": stopped by on_progress" } );
         }
     }
 
@@ -47,8 +48,9 @@ namespace tetramesh::support
                           }
                           catch ( const std::length_error& )
                           {
-                              return error{ error_code::unsupported_geometry,
-                                            std::string( who ) + ": too many elements for 32-bit indices" };
+                              return std::unexpected(
+                                  error{ error_code::unsupported_geometry,
+                                         std::string( who ) + ": too many elements for 32-bit indices" } );
                           }
                       } );
     }

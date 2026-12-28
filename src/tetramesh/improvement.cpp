@@ -27,7 +27,7 @@ namespace tetramesh::detail
         {
             options.optimization->progress = progress.part( 0, optimization_share );
             const auto r = optimize::optimize( mesh, *options.optimization );
-            if ( !r ) return r.error();
+            if ( !r ) return std::unexpected( r.error() );
             out.optimization = *r;
             watch.lap( out.optimization_seconds );
         }
@@ -35,7 +35,7 @@ namespace tetramesh::detail
         {
             options.repair->progress = progress.part( optimization_share, 1 );
             const auto r = optimize::optimize( mesh, *options.repair );
-            if ( !r ) return r.error();
+            if ( !r ) return std::unexpected( r.error() );
             out.inverted_before_repair = r->inverted_before;
             out.repair_points = r->repair_insertions;
             watch.lap( out.repair_seconds );

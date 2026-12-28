@@ -1,6 +1,6 @@
-set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
-# With gnu++20, GCC contracts a*b+c to FMA.
+# With gnu++23, GCC contracts a*b+c to FMA.
 set(CMAKE_CXX_EXTENSIONS OFF)
 
 # The exact arithmetic needs strict IEEE-754 doubles: no contraction to FMA, no

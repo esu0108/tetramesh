@@ -44,10 +44,12 @@ namespace tetramesh::delaunay
             const auto t = static_cast<index_t>( m_tets.size() );
             for ( index_t x : v )
                 if ( x >= m_store.size() )
-                    return error{ error_code::invalid_input, "from_tetrahedra: vertex id out of range" };
+                    return std::unexpected(
+                        error{ error_code::invalid_input, "from_tetrahedra: vertex id out of range" } );
             if ( geometry::orient3d( m_store, v[ 0 ], v[ 1 ], v[ 2 ], v[ 3 ] ) != sign::positive )
-                return error{ error_code::invalid_input,
-                              "from_tetrahedra: tetrahedron " + std::to_string( t ) + " is not positively oriented" };
+                return std::unexpected(
+                    error{ error_code::invalid_input,
+                           "from_tetrahedra: tetrahedron " + std::to_string( t ) + " is not positively oriented" } );
             m_tets.push_back( { v, { invalid_index, invalid_index, invalid_index, invalid_index } } );
             for ( std::size_t i = 0; i < 4; ++i )
                 faces.push_back( { support::sorted( support::inward_face( v, i ) ), encode( t, i ) } );
@@ -59,7 +61,9 @@ namespace tetramesh::delaunay
         {
             std::size_t end = i + 1;
             while ( end < faces.size() && faces[ end ].key == faces[ i ].key ) ++end;
-            if ( end - i > 2 ) return error{ error_code::invalid_input, "from_tetrahedra: a face of three tetrahedra" };
+            if ( end - i > 2 )
+                return std::unexpected(
+                    error{ error_code::invalid_input, "from_tetrahedra: a face of three tetrahedra" } );
             if ( end - i == 2 )
                 link( faces[ i ].face, faces[ i + 1 ].face );
             else
@@ -72,7 +76,7 @@ namespace tetramesh::delaunay
     result<void> triangulation::close_boundary( std::span<const index_t> boundary )
     {
         const auto ghosts = add_ghosts( boundary );
-        if ( !ghosts ) return ghosts.error();
+        if ( !ghosts ) return std::unexpected( ghosts.error() );
         find_other_star_parts( *ghosts );
         return {};
     }
@@ -110,7 +114,8 @@ namespace tetramesh::delaunay
                 around.push_back( ghost_seen_from_edge( m_tets[ tet_of( face ) ].v, face_of( face ), face ) );
             }
             if ( !pair_across_gaps( m_store, key[ 0 ], key[ 1 ], around ) )
-                return error{ error_code::invalid_input, "the boundary of the tetrahedra is not closed at an edge" };
+                return std::unexpected(
+                    error{ error_code::invalid_input, "the boundary of the tetrahedra is not closed at an edge" } );
             for ( std::size_t k = 0; k < around.size(); k += 2 ) link( around[ k ].id, around[ k + 1 ].id );
         }
         return ghosts;
@@ -167,7 +172,8 @@ namespace tetramesh::delaunay
         {
             const std::size_t n = store.size();
             if ( 5 * tets.size() + 16 >= max_tetrahedra )
-                return error{ error_code::unsupported_geometry, "tetrahedron count exceeds the 32-bit index range" };
+                return std::unexpected(
+                    error{ error_code::unsupported_geometry, "tetrahedron count exceeds the 32-bit index range" } );
             triangulation tr;
             tr.m_store = std::move( store );
             tr.m_vertex_of_point.resize( n );
@@ -175,8 +181,8 @@ namespace tetramesh::delaunay
             tr.m_star_seeds.clear( n );
             tr.m_tets.reserve( tets.size() * 5 / 4 + 16 );
             const auto boundary = tr.add_tetrahedra( tets );
-            if ( !boundary ) return boundary.error();
-            if ( auto r = tr.close_boundary( *boundary ); !r ) return r.error();
+            if ( !boundary ) return std::unexpected( boundary.error() );
+            if ( auto r = tr.close_boundary( *boundary ); !r ) return std::unexpected( r.error() );
             tr.m_mark.assign( tr.m_tets.size(), 0 );
             tr.m_stats.input_points = n;
             tr.m_stats.inserted_points = n;
@@ -184,24 +190,26 @@ namespace tetramesh::delaunay
         }
         catch ( const std::bad_alloc& )
         {
-            return error{ error_code::out_of_memory, "out of memory building the triangulation" };
+            return std::unexpected( error{ error_code::out_of_memory, "out of memory building the triangulation" } );
         }
     }
 
     namespace
     {
-        result<void> check_points( std::span<const point3d> points )
+        [[nodiscard]] result<void> check_points( std::span<const point3d> points )
         {
             if ( !checked_index( points.size() ) || points.size() >= infinite_vertex )
-                return error{ error_code::unsupported_geometry, "too many points for 32-bit indices" };
+                return std::unexpected(
+                    error{ error_code::unsupported_geometry, "too many points for 32-bit indices" } );
             for ( std::size_t i = 0; i < points.size(); ++i )
             {
                 if ( !geometry::is_finite( points[ i ] ) )
-                    return error{ error_code::invalid_input,
-                                  "point " + std::to_string( i ) + " has a non-finite coordinate" };
+                    return std::unexpected( error{ error_code::invalid_input,
+                                                   "point " + std::to_string( i ) + " has a non-finite coordinate" } );
                 if ( !geometry::in_guaranteed_range( points[ i ] ) )
-                    return error{ error_code::numerical_failure,
-                                  "point " + std::to_string( i ) + " is outside the guaranteed coordinate range" };
+                    return std::unexpected(
+                        error{ error_code::numerical_failure,
+                               "point " + std::to_string( i ) + " is outside the guaranteed coordinate range" } );
             }
             return {};
         }
@@ -258,12 +266,13 @@ namespace tetramesh::delaunay
 
     result<triangulation> triangulation::build( std::span<const point3d> points, const delaunay_options& options )
     {
-        if ( auto r = check_points( points ); !r ) return r.error();
+        if ( auto r = check_points( points ); !r ) return std::unexpected( r.error() );
         const std::size_t n = points.size();
         try
         {
             if ( !options.insertion_order.empty() && !is_permutation( options.insertion_order, n ) )
-                return error{ error_code::invalid_input, "insertion_order is not a permutation of the points" };
+                return std::unexpected(
+                    error{ error_code::invalid_input, "insertion_order is not a permutation of the points" } );
             const std::vector<index_t> order = options.insertion_order.empty()
                                                    ? spatial::brio_order( points, options.seed, options.threads )
                                                    : options.insertion_order;
@@ -275,9 +284,10 @@ namespace tetramesh::delaunay
             tr.m_stats.input_points = n;
             const std::vector<index_t> first = independent_points( tr.m_store, order );
             if ( first.empty() )
-                return error{ error_code::unsupported_geometry,
-                              "fewer than four affinely independent points (all points are coplanar, collinear or "
-                              "coincident)" };
+                return std::unexpected(
+                    error{ error_code::unsupported_geometry,
+                           "fewer than four affinely independent points (all points are coplanar, collinear or "
+                           "coincident)" } );
             tr.initialize( first[ 0 ], first[ 1 ], first[ 2 ], first[ 3 ] );
             for ( index_t v : first ) tr.m_vertex_of_point[ v ] = v;
             tr.m_stats.inserted_points = 4;
@@ -291,15 +301,17 @@ namespace tetramesh::delaunay
         }
         catch ( const std::bad_alloc& )
         {
-            return error{ error_code::out_of_memory, "out of memory during Delaunay tetrahedralization" };
+            return std::unexpected(
+                error{ error_code::out_of_memory, "out of memory during Delaunay tetrahedralization" } );
         }
         catch ( const capacity_exceeded& )
         {
-            return error{ error_code::unsupported_geometry, "tetrahedron count exceeds the 32-bit index range" };
+            return std::unexpected(
+                error{ error_code::unsupported_geometry, "tetrahedron count exceeds the 32-bit index range" } );
         }
         catch ( const contradicting_signs& )
         {
-            return error{ error_code::internal_error, "uncertain signs contradict each other" };
+            return std::unexpected( error{ error_code::internal_error, "uncertain signs contradict each other" } );
         }
     }
 } // namespace tetramesh::delaunay

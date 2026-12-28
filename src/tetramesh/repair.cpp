@@ -19,12 +19,12 @@ namespace tetramesh
 {
     namespace
     {
-        error invalid( const std::string& what )
+        std::unexpected<error> invalid( const std::string& what )
         {
-            return { error_code::invalid_input, "repair_surface: " + what };
+            return std::unexpected( error{ error_code::invalid_input, "repair_surface: " + what } );
         }
 
-        result<void> check( const surface_mesh_view& input, const repair_options& options )
+        [[nodiscard]] result<void> check( const surface_mesh_view& input, const repair_options& options )
         {
             const auto valid_length = []( double x )
             {
@@ -134,9 +134,9 @@ namespace tetramesh
             repair::split_segments( s, tolerance );
         }
 
-        result<repair_result> run_repair( const surface_mesh_view& input, const repair_options& options )
+        [[nodiscard]] result<repair_result> run_repair( const surface_mesh_view& input, const repair_options& options )
         {
-            if ( auto r = check( input, options ); !r ) return r.error();
+            if ( auto r = check( input, options ); !r ) return std::unexpected( r.error() );
             repair_result out;
             repair::working_surface s = working_copy( input );
             out.counts.removed_triangles = remove_not_finite( s );
@@ -156,7 +156,7 @@ namespace tetramesh
             check_options.plc = options.plc;
             check_options.threads = options.threads;
             auto remaining = validate_surface( out.surface.view(), check_options );
-            if ( !remaining ) return remaining.error();
+            if ( !remaining ) return std::unexpected( remaining.error() );
             out.remaining = std::move( *remaining );
             return out;
         }

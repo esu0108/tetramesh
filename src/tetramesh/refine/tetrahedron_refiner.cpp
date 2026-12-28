@@ -87,7 +87,7 @@ namespace tetramesh::refine
                                       {
                                           return steps.refine_tetrahedron( c.tetrahedron.id );
                                       } );
-            if ( !left ) return left.error();
+            if ( !left ) return std::unexpected( left.error() );
             left_over.insert( left_over.end(), left->sequential.begin(), left->sequential.end() );
             candidates = std::move( left->retry );
         }

@@ -2,7 +2,7 @@
 
 [日本語](../../ja/api/basics.md) | English
 
-- [`result<T>`](#resultt), [`bad_result_access`](#bad_result_access)
+- [`result<T>`](#resultt)
 - [`error`](#error), [`error_code`](#error_code), [`failure_stage`](#failure_stage)
 - [`progress`](#progress)
 - [`index_t`](#index_t), [version](#version)
@@ -11,7 +11,7 @@
 
 `#include <tetramesh/result.hpp>`
 
-Holds a value or an error, like `std::expected<T, error>` of C++23.
+Holds a value or an error. It is an alias of `std::expected<T, error>`, so all members of `std::expected` can be used.
 
 ```cpp
 const auto result = tetramesh::generate( surface );
@@ -26,16 +26,12 @@ use( result->mesh );
 | Member | Meaning |
 |---|---|
 | `has_value()`, `explicit operator bool()` | `true` if it holds a value |
-| `value()` | Returns the value. Throws `bad_result_access` if it holds an error |
-| `operator*`, `operator->` | Access the value. Undefined behavior if it holds an error (stopped by `assert` in debug builds) |
-| `error()` | Returns the error. Undefined behavior if it holds a value (stopped by `assert` in debug builds) |
+| `value()` | Returns the value. Throws `std::bad_expected_access<error>` if it holds an error; its `error()` returns the original error |
+| `operator*`, `operator->` | Access the value. Undefined behavior if it holds an error |
+| `error()` | Returns the error. Undefined behavior if it holds a value |
 | `value_type`, `error_type` | `T` and `error` |
 
-It converts implicitly from `T` and from `error`. `result<void>` has no `value()`, `operator*` or `operator->`.
-
-## `bad_result_access`
-
-The exception thrown by `value()` of a `result` that holds an error. It derives from `std::exception`, and `error()` returns the original error.
+In your own functions that return `result<T>`, return an error as `std::unexpected( error{ ... } )`.
 
 ## `error`
 

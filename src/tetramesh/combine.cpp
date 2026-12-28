@@ -18,20 +18,23 @@ namespace tetramesh
 {
     namespace
     {
-        result<void> check( std::span<const body> bodies, const combine_options& given )
+        [[nodiscard]] result<void> check( std::span<const body> bodies, const combine_options& given )
         {
             for ( const double x : { given.gap, given.tolerance } )
                 if ( !std::isfinite( x ) || x < 0 )
-                    return error{ error_code::invalid_input,
-                                  "combine_bodies: gap and tolerance must be finite and not negative" };
-            if ( bodies.empty() ) return error{ error_code::invalid_input, "combine_bodies: no bodies" };
+                    return std::unexpected(
+                        error{ error_code::invalid_input,
+                               "combine_bodies: gap and tolerance must be finite and not negative" } );
+            if ( bodies.empty() )
+                return std::unexpected( error{ error_code::invalid_input, "combine_bodies: no bodies" } );
             std::size_t vertices = 0, triangles = 0;
             for ( std::size_t b = 0; b < bodies.size(); ++b )
             {
                 const std::string who = "combine_bodies: body " + std::to_string( b ) + ": ";
                 const surface_mesh_view& s = bodies[ b ].surface;
                 if ( !s.segments.empty() )
-                    return error{ error_code::unsupported_geometry, who + "constraint segments are not supported" };
+                    return std::unexpected(
+                        error{ error_code::unsupported_geometry, who + "constraint segments are not supported" } );
                 validation_options options;
                 options.threads = given.threads;
                 const auto report = validate_surface( s, options );
@@ -43,11 +46,11 @@ namespace tetramesh
                 }
                 error e = report ? to_error( *report ) : report.error();
                 e.message = who + e.message;
-                return e;
+                return std::unexpected( std::move( e ) );
             }
             if ( vertices >= invalid_index || triangles >= invalid_index )
-                return error{ error_code::unsupported_geometry,
-                              "combine_bodies: too many elements for 32-bit indices" };
+                return std::unexpected(
+                    error{ error_code::unsupported_geometry, "combine_bodies: too many elements for 32-bit indices" } );
             return {};
         }
 
@@ -127,9 +130,9 @@ namespace tetramesh
             }
         }
 
-        result<combine_result> run( std::span<const body> bodies, const combine_options& options )
+        [[nodiscard]] result<combine_result> run( std::span<const body> bodies, const combine_options& options )
         {
-            if ( auto r = check( bodies, options ); !r ) return r.error();
+            if ( auto r = check( bodies, options ); !r ) return std::unexpected( r.error() );
             arrangement::working_surface s = together( bodies );
             const double distance = combine::split_bodies( s, options.gap, options.threads );
             std::vector<combine::region> of_bodies;
@@ -144,15 +147,15 @@ namespace tetramesh
             combine_result out;
             auto seeds = combine::interior_points( s, regions, spaces, options.threads );
             if ( !seeds )
-                return error{ error_code::numerical_failure,
-                              "combine_bodies: a space between the bodies is too thin" };
+                return std::unexpected(
+                    error{ error_code::numerical_failure, "combine_bodies: a space between the bodies is too thin" } );
             out.region_seeds = std::move( *seeds );
             write( s, bodies, out );
             validation_options check_options;
             check_options.plc = true;
             check_options.threads = options.threads;
             auto remaining = validate_surface( out.surface.view(), check_options );
-            if ( !remaining ) return remaining.error();
+            if ( !remaining ) return std::unexpected( remaining.error() );
             out.remaining = std::move( *remaining );
             return out;
         }

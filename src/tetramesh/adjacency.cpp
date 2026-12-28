@@ -111,18 +111,19 @@ namespace tetramesh
             return true;
         }
 
-        result<mesh_adjacency> build( const tet_mesh& mesh )
+        [[nodiscard]] result<mesh_adjacency> build( const tet_mesh& mesh )
         {
             const std::size_t nv = mesh.coordinates.size() / 3;
             const std::size_t nt = mesh.tetrahedra.size() / 4;
             for ( const index_t v : mesh.tetrahedra )
                 if ( v >= nv )
-                    return error{ error_code::invalid_input, "build_adjacency: tetrahedron vertex out of range" };
+                    return std::unexpected(
+                        error{ error_code::invalid_input, "build_adjacency: tetrahedron vertex out of range" } );
             mesh_adjacency a;
             vertex_lists( mesh, nv, nt, a );
             if ( !edge_lists( mesh, nt, a ) || !face_lists( mesh, nt, a ) )
-                return error{ error_code::unsupported_geometry,
-                              "build_adjacency: more edges or faces than the 32-bit index range" };
+                return std::unexpected( error{ error_code::unsupported_geometry,
+                                               "build_adjacency: more edges or faces than the 32-bit index range" } );
             return a;
         }
     } // namespace

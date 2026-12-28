@@ -59,7 +59,7 @@ namespace tetramesh::refine
         const std::vector<triple> faces = m_inserter.encroached_faces();
         const double shortest = m_state.too_large( q.id ) ? 0.0 : m_state.shortest_edge( q.v );
         const auto split = m_constraints.split_subsegments( edges, shortest );
-        if ( !split ) return split.error();
+        if ( !split ) return std::unexpected( split.error() );
         if ( !*split )
         {
             const auto f =

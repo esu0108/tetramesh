@@ -43,7 +43,8 @@ namespace tetramesh::refine
             {
                 const double t = segment_parameter( mesh.tr.store(), v, segment );
                 if ( !std::isfinite( t ) )
-                    return error{ error_code::internal_error, "refine: subsegment endpoint is not on its segment" };
+                    return std::unexpected(
+                        error{ error_code::internal_error, "refine: subsegment endpoint is not on its segment" } );
                 chains.add( { segment, t, v } );
             }
         return {};

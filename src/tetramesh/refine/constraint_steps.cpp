@@ -78,7 +78,8 @@ namespace tetramesh::refine
         const double pu = segment_parameter( store, u, segment );
         const double pv = segment_parameter( store, v, segment );
         if ( !std::isfinite( pu ) || !std::isfinite( pv ) )
-            return error{ error_code::internal_error, "refine: subsegment endpoint is not on its segment" };
+            return std::unexpected(
+                error{ error_code::internal_error, "refine: subsegment endpoint is not on its segment" } );
         const double low = std::min( pu, pv ), high = std::max( pu, pv );
         const double segment_length =
             length( sub( m_state.mesh.position( segment[ 1 ] ), m_state.mesh.position( segment[ 0 ] ) ) );
@@ -101,7 +102,7 @@ namespace tetramesh::refine
         while ( attempt.outcome == insert_outcome::encroaches )
         {
             const std::vector<std::uint64_t> first = m_inserter.encroached_edges(); // A copy: the splits change it.
-            if ( const auto split = split_subsegments( first, 0.0 ); !split ) return split.error();
+            if ( const auto split = split_subsegments( first, 0.0 ); !split ) return std::unexpected( split.error() );
             if ( m_region.deferred() ) return {};
             attempt = m_inserter.insert_on_segment( k, segment, t, facets );
         }
@@ -143,7 +144,7 @@ namespace tetramesh::refine
         for ( const std::uint64_t k : edges )
         {
             if ( !m_context.splittable( k ) || m_state.edge_length( k ) < min_length ) continue;
-            if ( auto r = split_subsegment( k ); !r ) return r.error();
+            if ( auto r = split_subsegment( k ); !r ) return std::unexpected( r.error() );
             any = true;
             if ( m_region.deferred() ) break;
         }
@@ -167,7 +168,7 @@ namespace tetramesh::refine
         }
         const vec center = m_state.circumcenter( f );
         const auto split = split_encroached_sides( f, center );
-        if ( !split ) return split.error();
+        if ( !split ) return std::unexpected( split.error() );
         if ( *split || m_region.deferred() ) return {};
         facet_position at = m_state.facets.locate( facet, center );
         if ( at.inside && geometry::quantize_facet_parameters( at.parameters.t, at.parameters.s ) )
@@ -189,7 +190,7 @@ namespace tetramesh::refine
             const index_t x = f[ e ], y = f[ ( e + 1 ) % 3 ];
             const std::uint64_t k = edge_key( x, y );
             if ( !m_context.splittable( k ) || !m_context.encroached.encroaches( center, x, y ) ) continue;
-            if ( auto r = split_subsegment( k ); !r ) return r.error();
+            if ( auto r = split_subsegment( k ); !r ) return std::unexpected( r.error() );
             split = true;
         }
         return split;
@@ -242,7 +243,7 @@ namespace tetramesh::refine
         // Split the encroached subsegments instead (Shewchuk 1997).
         const std::vector<std::uint64_t> edges = m_inserter.encroached_edges(); // A copy: the splits change it.
         const auto split = split_subsegments( edges, 0.0 );
-        if ( !split ) return split.error();
+        if ( !split ) return std::unexpected( split.error() );
         if ( m_region.deferred() ) return {};
         if ( *split )
             m_context.queue.push( f );

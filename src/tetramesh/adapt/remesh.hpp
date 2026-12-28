@@ -21,7 +21,7 @@
 
 namespace tetramesh::remesh
 {
-    [[nodiscard]] error invalid( const std::string& who, std::string what );
+    [[nodiscard]] std::unexpected<error> invalid( const std::string& who, std::string what );
 
     /// The internal state of a generated mesh. Tetrahedron t of the mesh is slot t of the
     /// triangulation.

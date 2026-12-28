@@ -13,7 +13,7 @@ namespace tetramesh::io
 {
     namespace
     {
-        result<surface_mesh> parse_off( std::string_view text )
+        [[nodiscard]] result<surface_mesh> parse_off( std::string_view text )
         {
             std::vector<std::pair<std::string_view, std::size_t>> words; // token, line
             for_each_line( text,
@@ -25,7 +25,7 @@ namespace tetramesh::io
                            } );
             std::size_t w = 0;
             if ( words.empty() || words[ 0 ].first != "OFF" )
-                return error{ error_code::invalid_input, "OFF: missing \"OFF\"" };
+                return std::unexpected( error{ error_code::invalid_input, "OFF: missing \"OFF\"" } );
             ++w;
             auto next_int = [ & ]() -> std::optional<long long>
             {
@@ -33,11 +33,13 @@ namespace tetramesh::io
                 return to_integer( words[ w++ ].first );
             };
             const auto nv = next_int(), nf = next_int(), ne = next_int();
-            if ( !nv || !nf || !ne || *nv < 0 || *nf < 0 ) return error{ error_code::invalid_input, "OFF: bad counts" };
+            if ( !nv || !nf || !ne || *nv < 0 || *nf < 0 )
+                return std::unexpected( error{ error_code::invalid_input, "OFF: bad counts" } );
             surface_mesh m;
             for ( long long i = 0; i < 3 * *nv; ++i )
             {
-                if ( w >= words.size() ) return error{ error_code::invalid_input, "OFF: truncated vertices" };
+                if ( w >= words.size() )
+                    return std::unexpected( error{ error_code::invalid_input, "OFF: truncated vertices" } );
                 const auto v = to_double( words[ w ].first );
                 if ( !v ) return parse_error( "OFF", words[ w ].second, "not a number" );
                 m.coordinates.push_back( *v );
@@ -46,7 +48,8 @@ namespace tetramesh::io
             std::vector<index_t> corners;
             for ( long long f = 0; f < *nf; ++f )
             {
-                if ( w >= words.size() ) return error{ error_code::invalid_input, "OFF: truncated faces" };
+                if ( w >= words.size() )
+                    return std::unexpected( error{ error_code::invalid_input, "OFF: truncated faces" } );
                 const std::size_t line = words[ w ].second;
                 const auto n = next_int();
                 if ( !n || *n < 3 ) return parse_error( "OFF", line, "a face needs at least three corners" );

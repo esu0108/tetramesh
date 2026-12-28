@@ -244,19 +244,20 @@ namespace tetramesh::delaunay
 
         void initialize( index_t a, index_t b, index_t c, index_t d );
         // Returns the boundary faces (encoded).
-        result<std::vector<index_t>> add_tetrahedra( std::span<const std::array<index_t, 4>> tets );
+        [[nodiscard]] result<std::vector<index_t>> add_tetrahedra( std::span<const std::array<index_t, 4>> tets );
         // Adds one ghost per boundary face. m_star_seeds must have a tetrahedron at each vertex, and
         // gets those of the other parts.
-        result<void> close_boundary( std::span<const index_t> boundary );
-        result<std::vector<index_t>> add_ghosts( std::span<const index_t> boundary );
+        [[nodiscard]] result<void> close_boundary( std::span<const index_t> boundary );
+        [[nodiscard]] result<std::vector<index_t>> add_ghosts( std::span<const index_t> boundary );
         void find_other_star_parts( std::span<const index_t> ghosts );
         void link( index_t a, index_t b ); // encoded faces
         void set_vertices( index_t t, const std::array<index_t, 4>& v );
 
         // replace_tetrahedra() for a cavity without ghosts: every new tetrahedron joins p to
         // the boundary face with the same number.
-        result<void> replace_by_star( index_t p, const cavity& c, std::span<const std::array<index_t, 4>> new_tets,
-                                      std::vector<index_t>& created, region_context* in_round );
+        [[nodiscard]] result<void> replace_by_star( index_t p, const cavity& c,
+                                                    std::span<const std::array<index_t, 4>> new_tets,
+                                                    std::vector<index_t>& created, region_context* in_round );
         // Slots for n tetrahedra; false, with nothing changed, if there are not enough.
         bool allocate( std::size_t n, std::vector<index_t>& slots, region_context* in_round );
 

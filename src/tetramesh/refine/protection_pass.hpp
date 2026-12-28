@@ -50,7 +50,8 @@ namespace tetramesh::refine
         // Refines q, then the tetrahedra that this creates.
         void refine( const queued_tetrahedron& q, refinement_steps& steps, region_part& part ) const;
         // Returns the tetrahedra for the next round.
-        result<std::vector<queued_tetrahedron>> run_round( const std::vector<candidate>& pending, std::size_t regions );
+        [[nodiscard]] result<std::vector<queued_tetrahedron>> run_round( const std::vector<candidate>& pending,
+                                                                         std::size_t regions );
 
         const refinement_state& m_state;
         refinement_steps& m_steps;

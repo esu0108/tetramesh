@@ -78,10 +78,10 @@ namespace tetramesh::constrained
             {
             }
 
-            result<segment_recovery_result> run();
+            [[nodiscard]] result<segment_recovery_result> run();
 
         private:
-            result<void> make_chains();
+            [[nodiscard]] result<void> make_chains();
             [[nodiscard]] std::vector<std::size_t> missing_chains() const;
             // Makes the missing edge ab.
             bool make_by_flips( index_t a, index_t b );
@@ -102,7 +102,7 @@ namespace tetramesh::constrained
 
         result<segment_recovery_result> segment_recovery::run()
         {
-            if ( auto r = make_chains(); !r ) return r.error();
+            if ( auto r = make_chains(); !r ) return std::unexpected( r.error() );
             std::vector<std::size_t> missing = missing_chains();
             m_out.statistics.initially_missing = missing.size();
             if ( missing.empty() ) return std::move( m_out );
@@ -139,7 +139,8 @@ namespace tetramesh::constrained
             {
                 if ( s.a >= n || s.b >= n || s.a == s.b || m_tr.vertex_of_point()[ s.a ] != s.a ||
                      m_tr.vertex_of_point()[ s.b ] != s.b )
-                    return error{ error_code::invalid_input, "segment endpoints must be distinct input vertices" };
+                    return std::unexpected(
+                        error{ error_code::invalid_input, "segment endpoints must be distinct input vertices" } );
                 m_out.chains.push_back( { s, { s.a, s.b }, { 0.0, 1.0 } } );
             }
             return {};

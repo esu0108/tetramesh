@@ -156,7 +156,7 @@ namespace tetramesh::constrained
             {
             }
 
-            result<facet_recovery_result> run();
+            [[nodiscard]] result<facet_recovery_result> run();
 
         private:
             // Records the facets that are complete, and returns the others.
@@ -398,8 +398,8 @@ namespace tetramesh::constrained
     {
         const facet_table table( triangles, facet_of_triangle, segments.chains );
         if ( !table.are_closed() )
-            return error{ error_code::invalid_input,
-                          "recover_facets: an edge on the border of a facet has no segment" };
+            return std::unexpected(
+                error{ error_code::invalid_input, "recover_facets: an edge on the border of a facet has no segment" } );
         return facet_recovery( tr, table, segments, options ).run();
     }
 } // namespace tetramesh::constrained

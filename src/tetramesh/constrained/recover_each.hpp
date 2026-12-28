@@ -49,8 +49,9 @@ namespace tetramesh::constrained
     }
 
     /// names: `per_constraint` ids for each that is missing.
-    [[nodiscard]] inline error not_recovered( failure_stage stage, const std::string& kind, std::vector<index_t> names,
-                                              std::size_t per_constraint, bool too_many_points )
+    [[nodiscard]] inline std::unexpected<error> not_recovered( failure_stage stage, const std::string& kind,
+                                                               std::vector<index_t> names, std::size_t per_constraint,
+                                                               bool too_many_points )
     {
         const std::size_t count = names.size() / per_constraint;
         std::string message = std::to_string( count ) + " " + kind + "(s) not recovered: ";
@@ -60,6 +61,7 @@ namespace tetramesh::constrained
         if ( count > 10 ) message += ", ...";
         if ( too_many_points ) message += " (too many points)";
         names.resize( std::min( names.size(), 1000 * per_constraint ) );
-        return error{ error_code::boundary_recovery_failure, std::move( message ), stage, std::move( names ) };
+        return std::unexpected(
+            error{ error_code::boundary_recovery_failure, std::move( message ), stage, std::move( names ) } );
     }
 } // namespace tetramesh::constrained

@@ -141,7 +141,7 @@ namespace tetramesh::delaunay
     {
         const auto invalid = []( const char* message )
         {
-            return error{ error_code::invalid_input, message };
+            return std::unexpected( error{ error_code::invalid_input, message } );
         };
         star_replacement r( *this, p, c, new_tets );
         if ( !r.is_positive() ) return invalid( "replace_by_star: a new tetrahedron is not positively oriented" );

@@ -6,6 +6,7 @@
 #include <gtest/gtest.h>
 
 #include <cstdint>
+#include <expected>
 #include <string>
 #include <utility>
 
@@ -39,14 +40,14 @@ namespace tetramesh
         ASSERT_TRUE( ok );
         EXPECT_EQ( ok.value(), 42 );
 
-        result<int> bad = error{ error_code::invalid_input, "bad" };
+        result<int> bad = std::unexpected( error{ error_code::invalid_input, "bad" } );
         ASSERT_FALSE( bad );
         EXPECT_EQ( bad.error().code, error_code::invalid_input );
         EXPECT_EQ( bad.error().message, "bad" );
 
         result<void> v;
         EXPECT_TRUE( v );
-        result<void> verr = error{ error_code::cancelled, "" };
+        result<void> verr = std::unexpected( error{ error_code::cancelled, "" } );
         EXPECT_FALSE( verr );
         EXPECT_EQ( verr.error().code, error_code::cancelled );
     }
@@ -64,13 +65,13 @@ namespace tetramesh
         const pair moved = *std::move( ok );
         EXPECT_EQ( moved.a, 1 );
 
-        result<int> bad = error{ error_code::invalid_input, "bad", failure_stage::delaunay };
+        result<int> bad = std::unexpected( error{ error_code::invalid_input, "bad", failure_stage::delaunay } );
         try
         {
             ( void )bad.value();
             FAIL() << "value() did not throw";
         }
-        catch ( const bad_result_access& e )
+        catch ( const std::bad_expected_access<error>& e )
         {
             EXPECT_EQ( e.error().code, error_code::invalid_input );
             EXPECT_EQ( e.error().stage, failure_stage::delaunay );

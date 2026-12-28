@@ -143,7 +143,7 @@ add_library(tetramesh STATIC
 )
 add_library(tetramesh::tetramesh ALIAS tetramesh)
 
-target_compile_features(tetramesh PUBLIC cxx_std_20)
+target_compile_features(tetramesh PUBLIC cxx_std_23)
 # So that shared libraries can link to it.
 set_target_properties(tetramesh PROPERTIES POSITION_INDEPENDENT_CODE ON)
 find_package(Threads REQUIRED)

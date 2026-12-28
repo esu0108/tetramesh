@@ -108,7 +108,7 @@ namespace tetramesh::refine
 
         using cavity = delaunay::triangulation::cavity;
 
-        result<cavity> find_cavity( const insert_request& r ) const;
+        [[nodiscard]] result<cavity> find_cavity( const insert_request& r ) const;
         // Fills m_hit_edges and m_hit_faces: the edges to be split before the point can be
         // inserted, and with check_encroachment, the constraints of the cavity it is close to.
         void find_encroached( const insert_request& r, const cavity& c );

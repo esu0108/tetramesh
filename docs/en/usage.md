@@ -13,7 +13,7 @@
 
 ## 1. Integration
 
-CMake 3.25 or later and a C++20 compiler (GCC 11, Clang 14 or MSVC 2022, or later) are required.
+CMake 3.25 or later and a C++23 compiler with `std::expected` (GCC 12, Clang 19 or MSVC 2022 17.3, or later) are required. Targets that link to tetramesh are compiled as C++23 too.
 
 ```cmake
 include(FetchContent)

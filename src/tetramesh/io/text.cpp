@@ -6,16 +6,16 @@
 
 namespace tetramesh::io
 {
-    error parse_error( std::string_view format, std::size_t line, const std::string& what )
+    std::unexpected<error> parse_error( std::string_view format, std::size_t line, const std::string& what )
     {
-        return error{ error_code::invalid_input,
-                      std::string( format ) + " line " + std::to_string( line ) + ": " + what };
+        return std::unexpected( error{ error_code::invalid_input,
+                                       std::string( format ) + " line " + std::to_string( line ) + ": " + what } );
     }
 
-    error binary_error( std::string_view format, std::size_t offset, const std::string& what )
+    std::unexpected<error> binary_error( std::string_view format, std::size_t offset, const std::string& what )
     {
-        return error{ error_code::invalid_input,
-                      std::string( format ) + " byte " + std::to_string( offset ) + ": " + what };
+        return std::unexpected( error{ error_code::invalid_input,
+                                       std::string( format ) + " byte " + std::to_string( offset ) + ": " + what } );
     }
 
     std::string read_all( std::istream& in )

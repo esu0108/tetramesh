@@ -63,7 +63,7 @@ The namespace is `tetramesh` (`tetramesh::io` for file input and output). Includ
 - **Lifetime of arrays**: arrays passed as `std::span` (`surface_mesh_view`, `region_seeds`, `element_sizes` and so on) must stay alive until the function returns. The input is not modified.
 - **Errors**: functions that return `result<T>` report failures through it and do not throw. Running out of memory is reported as `out_of_memory`. Exceptions are thrown only in these cases:
   - A user function (`size_field::function`, `metric_field::function`, `on_progress`) throws. `std::bad_alloc` and `std::length_error` become `out_of_memory`, however
-  - `value()` is called on a `result` that holds an error (`bad_result_access`)
+  - `value()` is called on a `result` that holds an error (`std::bad_expected_access<error>`)
   - A function that does not return `result` runs out of memory (`std::bad_alloc`)
 - **Threads**: `threads` set to 0 uses all threads, and 1 runs sequentially. Results do not depend on the number of threads.
 - **Compatibility**: the API may change while the version is 0.x.

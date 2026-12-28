@@ -100,7 +100,7 @@ namespace tetramesh
             {
                 size_field f;
                 f.global_size = 9;
-                f.balls = { { center, radius, 0.5 } };
+                f.balls.push_back( { center, radius, 0.5 } );
                 return sizing::size_evaluator( f ).of_tetrahedron( t, 0 );
             };
             EXPECT_EQ( with_ball( { 0.2, 0.2, 0.2 }, 0.05 ), 0.5 ); // inside
@@ -114,7 +114,7 @@ namespace tetramesh
             const auto with_box = [ & ]( const std::array<double, 3>& min, const std::array<double, 3>& max )
             {
                 size_field f;
-                f.boxes = { { min, max, 0.5 } };
+                f.boxes.push_back( { min, max, 0.5 } );
                 return sizing::size_evaluator( f ).of_tetrahedron( t, 0 );
             };
             EXPECT_EQ( with_box( { 0.1, 0.1, 0.1 }, { 0.2, 0.2, 0.2 } ), 0.5 ); // inside
@@ -156,8 +156,8 @@ namespace tetramesh
                 const corners t{ { random_point(), random_point(), random_point(), random_point() } };
                 const auto p = random_point();
                 size_field ball, box;
-                ball.balls = { { p, 0, 0.5 } };
-                box.boxes = { { p, p, 0.5 } };
+                ball.balls.push_back( { p, 0, 0.5 } );
+                box.boxes.push_back( { p, p, 0.5 } );
                 const double h = sizing::size_evaluator( ball ).of_tetrahedron( t, 0 );
                 ASSERT_EQ( h, sizing::size_evaluator( box ).of_tetrahedron( t, 0 ) );
                 if ( h == 0.5 ) ++inside;

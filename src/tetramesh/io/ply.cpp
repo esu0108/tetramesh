@@ -165,7 +165,8 @@ namespace tetramesh::io
             std::size_t body = 0; ///< position after the header
         };
 
-        result<ply_property> parse_ply_property( const std::vector<std::string_view>& t, std::size_t line_number )
+        [[nodiscard]] result<ply_property> parse_ply_property( const std::vector<std::string_view>& t,
+                                                               std::size_t line_number )
         {
             if ( t.size() == 5 && t[ 1 ] == "list" )
             {
@@ -184,7 +185,7 @@ namespace tetramesh::io
             return parse_error( "PLY", line_number, "bad property line" );
         }
 
-        result<ply_header> parse_ply_header( std::string_view data )
+        [[nodiscard]] result<ply_header> parse_ply_header( std::string_view data )
         {
             ply_header h;
             std::size_t line_number = 0;
@@ -219,14 +220,14 @@ namespace tetramesh::io
                 if ( t[ 0 ] == "property" && !h.elements.empty() )
                 {
                     auto p = parse_ply_property( t, line_number );
-                    if ( !p ) return p.error();
+                    if ( !p ) return std::unexpected( p.error() );
                     h.elements.back().properties.push_back( std::move( p.value() ) );
                     continue;
                 }
                 if ( t[ 0 ] == "end_header" ) return h;
                 return parse_error( "PLY", line_number, "unexpected header line" );
             }
-            return error{ error_code::invalid_input, "PLY: no end_header" };
+            return std::unexpected( error{ error_code::invalid_input, "PLY: no end_header" } );
         }
 
         // ASCII tokens or binary values.
@@ -246,11 +247,11 @@ namespace tetramesh::io
                 return to_double( m_words[ m_word++ ] );
             }
 
-            error fail( const std::string& what ) const
+            std::unexpected<error> fail( const std::string& what ) const
             {
-                return m_ascii ? error{ error_code::invalid_input,
-                                        "PLY value " + std::to_string( m_word ) + " after the header: " + what }
-                               : binary_error( "PLY", m_cursor.position(), what );
+                if ( !m_ascii ) return binary_error( "PLY", m_cursor.position(), what );
+                return std::unexpected( error{ error_code::invalid_input, "PLY value " + std::to_string( m_word ) +
+                                                                              " after the header: " + what } );
             }
 
         private:
@@ -286,8 +287,9 @@ namespace tetramesh::io
         }
 
         // Fills xyz for a vertex, corners for a face.
-        result<void> read_ply_row( const ply_element& el, const ply_layout& l, std::size_t vertex_total,
-                                   ply_values& values, double ( &xyz )[ 3 ], std::vector<index_t>& corners )
+        [[nodiscard]] result<void> read_ply_row( const ply_element& el, const ply_layout& l, std::size_t vertex_total,
+                                                 ply_values& values, double ( &xyz )[ 3 ],
+                                                 std::vector<index_t>& corners )
         {
             for ( std::size_t k = 0; k < el.properties.size(); ++k )
             {
@@ -318,15 +320,15 @@ namespace tetramesh::io
             return {};
         }
 
-        result<surface_mesh> parse_ply( std::string_view data )
+        [[nodiscard]] result<surface_mesh> parse_ply( std::string_view data )
         {
             auto header = parse_ply_header( data );
-            if ( !header ) return header.error();
+            if ( !header ) return std::unexpected( header.error() );
             const ply_header& h = header.value();
             const bool ascii = h.format == "ascii";
             const bool big = h.format == "binary_big_endian";
             if ( !ascii && !big && h.format != "binary_little_endian" )
-                return error{ error_code::invalid_input, "PLY: unknown format " + h.format };
+                return std::unexpected( error{ error_code::invalid_input, "PLY: unknown format " + h.format } );
 
             surface_mesh m;
             std::vector<index_t> corners;
@@ -352,7 +354,7 @@ namespace tetramesh::io
                     double xyz[ 3 ] = { 0, 0, 0 };
                     corners.clear();
                     if ( auto row = read_ply_row( el, l, vertex_total, values, xyz, corners ); !row )
-                        return row.error();
+                        return std::unexpected( row.error() );
                     if ( l.vertex ) m.coordinates.insert( m.coordinates.end(), { xyz[ 0 ], xyz[ 1 ], xyz[ 2 ] } );
                     if ( l.face )
                     {

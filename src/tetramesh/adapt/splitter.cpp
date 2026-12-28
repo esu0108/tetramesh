@@ -225,7 +225,7 @@ namespace tetramesh::remesh
                                           anisotropy_statistics& stats )
     {
         if ( !options.target.has_lengths() )
-            return error{ error_code::invalid_input, "split: a size field or a metric is required" };
+            return std::unexpected( error{ error_code::invalid_input, "split: a size field or a metric is required" } );
         mesh.ensure_slots();
         return splitter( mesh, options, stats ).run();
     }

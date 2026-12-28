@@ -2,7 +2,6 @@
 
 #include <cstddef>
 #include <memory>
-#include <optional>
 #include <span>
 #include <vector>
 
@@ -12,7 +11,7 @@ namespace tetramesh::refine
     {
         refinement_region region;
         std::unique_ptr<refinement_steps> steps;
-        std::optional<error> failure;
+        result<void> outcome;
     };
 
     rounds::region_round region_runner::open( std::span<const geometry::point3d> places, std::size_t regions )
@@ -35,11 +34,11 @@ namespace tetramesh::refine
                 region_part& part = parts[ k ];
                 part.region.access.region = round.region( k );
                 part.steps = std::make_unique<refinement_steps>( m_steps, part.region, room.budget[ k ] );
-                if ( auto r = task( k, *part.steps ); !r ) part.failure = r.error();
+                part.outcome = task( k, *part.steps );
             } );
         round.end();
         for ( const region_part& part : parts )
-            if ( part.failure ) return *part.failure;
+            if ( !part.outcome ) return std::unexpected( part.outcome.error() );
 
         step_counts total;
         std::vector<index_t> deferred_flips;

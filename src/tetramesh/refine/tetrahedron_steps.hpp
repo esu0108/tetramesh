@@ -28,17 +28,17 @@ namespace tetramesh::refine
         [[nodiscard]] const step_counts& counts() const noexcept { return m_counts; }
 
     private:
-        result<void> insert_circumcenter( const queued_tetrahedron& q );
+        [[nodiscard]] result<void> insert_circumcenter( const queued_tetrahedron& q );
         // A constraint is split for the shape of a tetrahedron only if that makes no edge
         // shorter than those of the tetrahedron.
-        result<void> split_blocking_face( const queued_tetrahedron& q );
-        result<void> split_encroached( const queued_tetrahedron& q );
+        [[nodiscard]] result<void> split_blocking_face( const queued_tetrahedron& q );
+        [[nodiscard]] result<void> split_encroached( const queued_tetrahedron& q );
         // The circumcenter cannot be inserted. If the tetrahedron is above the size, its
         // longest edge is split instead, once.
-        result<void> give_up( const queued_tetrahedron& q );
-        result<void> split_longest_edge( const queued_tetrahedron& q );
+        [[nodiscard]] result<void> give_up( const queued_tetrahedron& q );
+        [[nodiscard]] result<void> split_longest_edge( const queued_tetrahedron& q );
         // Inserts the midpoint of the longest edge as an interior point.
-        result<void> insert_midpoint( const queued_tetrahedron& q, const vec& midpoint );
+        [[nodiscard]] result<void> insert_midpoint( const queued_tetrahedron& q, const vec& midpoint );
         // A subfacet with the edge ab, if there is one.
         std::optional<triple> subfacet_at( index_t a, index_t b );
 

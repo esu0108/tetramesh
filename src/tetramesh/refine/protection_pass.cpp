@@ -32,7 +32,7 @@ namespace tetramesh::refine
             regions = m_runner.region_count( pending.size(), regions );
             if ( regions < 2 ) break;
             auto next = run_round( pending, regions );
-            if ( !next ) return next.error();
+            if ( !next ) return std::unexpected( next.error() );
             work = std::move( *next );
         }
         region_part rest;
@@ -110,7 +110,7 @@ namespace tetramesh::refine
                                             refine( c.tetrahedron, steps, parts[ k ] );
                                             return result<void>();
                                         } );
-        if ( !left ) return left.error();
+        if ( !left ) return std::unexpected( left.error() );
         std::vector<queued_tetrahedron> next;
         for ( const candidate& c : left->retry ) next.push_back( c.tetrahedron );
         for ( const region_part& part : parts )

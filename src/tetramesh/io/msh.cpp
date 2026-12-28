@@ -173,7 +173,9 @@ namespace tetramesh::io
     result<void> write_msh( const tet_mesh& mesh, const std::filesystem::path& path )
     {
         std::ofstream f( path, std::ios::binary );
-        if ( !f ) return error{ error_code::invalid_input, "cannot open " + path.string() + " for writing" };
+        if ( !f )
+            return std::unexpected(
+                error{ error_code::invalid_input, "cannot open " + path.string() + " for writing" } );
         if ( auto r = support::guard( "write_msh",
                                       [ & ]() -> result<void>
                                       {
@@ -183,7 +185,7 @@ namespace tetramesh::io
              !r )
             return r;
         f.flush();
-        if ( !f ) return error{ error_code::invalid_input, "failed to write " + path.string() };
+        if ( !f ) return std::unexpected( error{ error_code::invalid_input, "failed to write " + path.string() } );
         return {};
     }
 } // namespace tetramesh::io

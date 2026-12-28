@@ -21,15 +21,15 @@ namespace tetramesh::refine
         }
     } // namespace
 
-    meshed_directions meshed_directions::at_vertex( const working_mesh& mesh, index_t v )
+    meshed_directions meshed_directions::at_vertex( const constrained_mesh& mesh, index_t v )
     {
         meshed_directions out( mesh.position( v ) );
         std::vector<index_t> star;
-        mesh.tr.star( v, star );
+        mesh.tr().star( v, star );
         for ( const index_t t : star )
         {
             if ( !mesh.is_tetrahedron( t ) ) continue;
-            const triple f = support::inward_face( mesh.tr.tet( t ).v, support::place_of( mesh.tr.tet( t ).v, v ) );
+            const triple f = support::inward_face( mesh.tr().tet( t ).v, support::place_of( mesh.tr().tet( t ).v, v ) );
             out.add( mesh.position( f[ 0 ] ), mesh.position( f[ 1 ] ), mesh.position( f[ 2 ] ) );
         }
         return out;

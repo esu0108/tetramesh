@@ -56,8 +56,8 @@ namespace tetramesh::refine
         [[nodiscard]] std::size_t budget_left() const noexcept { return m_context.inserter.budget(); }
         [[nodiscard]] step_counts counts() const;
 
-        /// Extends the data per tetrahedron and per point to the slots reserved for a round.
-        void ensure_slots();
+        /// Extends the data per point to the ids reserved for a round.
+        void extend_point_data();
         /// Takes over the changes and the open work of a region once its round is over.
         void merge( const refinement_steps& region );
 

@@ -73,7 +73,7 @@ namespace tetramesh::refine
             m_region.defer( deferral::sequential );
             return {};
         }
-        const geometry::point_store& store = m_state.mesh.tr.store();
+        const geometry::point_store& store = m_state.mesh.tr().store();
         const input_segment segment = *m_context.constraints.find_edge( k );
         const double pu = segment_parameter( store, u, segment );
         const double pv = segment_parameter( store, v, segment );
@@ -128,7 +128,7 @@ namespace tetramesh::refine
         std::vector<index_t> facets;
         m_state.mesh.finite_edge_star( u, v, m_around );
         for ( index_t t : m_around )
-            for ( index_t w : opposite_edge( m_state.mesh.tr.tet( t ).v, u, v ) )
+            for ( index_t w : opposite_edge( m_state.mesh.tr().tet( t ).v, u, v ) )
             {
                 const index_t* facet = m_context.constraints.find_face( sorted( { u, v, w } ) );
                 if ( facet == nullptr || std::find( facets.begin(), facets.end(), *facet ) != facets.end() ) continue;

@@ -6,6 +6,7 @@
 #include "tetramesh/delaunay/point_editor.hpp"
 #include "tetramesh/delaunay/triangulation.hpp"
 #include "tetramesh/delaunay/validate.hpp"
+#include "tetramesh/editing/constrained_mesh.hpp"
 #include "tetramesh/rounds/region_round.hpp"
 
 #include <gtest/gtest.h>
@@ -14,6 +15,7 @@
 #include <array>
 #include <random>
 #include <tuple>
+#include <utility>
 #include <vector>
 
 namespace tetramesh::delaunay
@@ -66,26 +68,27 @@ namespace tetramesh::delaunay
         }
 
         // False if the cavity reaches another region.
-        bool insert_point( triangulation& tr, index_t p, index_t near, triangulation::tet_predicate owned,
+        bool insert_point( editing::constrained_mesh& mesh, index_t p, index_t near, triangulation::tet_predicate owned,
                            triangulation::region_context* region )
         {
             const triangulation::search_region own{ owned };
-            const auto cavity = tr.find_cavity( p, near, test::no_constraint, {}, {}, owned ? &own : nullptr );
+            const auto cavity = mesh.tr().find_cavity( p, near, test::no_constraint, {}, {}, owned ? &own : nullptr );
             EXPECT_TRUE( cavity ) << cavity.error().message;
             if ( !cavity || cavity->foreign ) return false;
-            const auto created = tr.commit_cavity( p, *cavity, region );
-            EXPECT_TRUE( created ) << created.error().message;
-            return static_cast<bool>( created );
+            const bool is_inserted = mesh.insert( p, *cavity, region ).has_value();
+            EXPECT_TRUE( is_inserted );
+            return is_inserted;
         }
 
         // Returns the number of points inserted in the rounds.
-        std::size_t insert_in_rounds( triangulation& tr, std::vector<point3d> points, std::size_t regions,
+        std::size_t insert_in_rounds( editing::constrained_mesh& mesh, std::vector<point3d> points, std::size_t regions,
                                       unsigned threads )
         {
+            const triangulation& tr = mesh.tr();
             std::size_t in_rounds = 0;
             for ( std::size_t round_no = 0; round_no < 3; ++round_no )
             {
-                rounds::region_round round( tr, points, regions, round_no, threads );
+                rounds::region_round round( mesh, points, regions, round_no, threads );
                 std::vector<std::vector<point3d>> work( regions ), left( regions );
                 for ( const point3d& q : points ) work[ round.region_of( q ) ].push_back( q );
                 // Chosen before anything changes.
@@ -113,14 +116,13 @@ namespace tetramesh::delaunay
                         for ( const point3d& q : work[ k ] )
                         {
                             const index_t near = context.hint != invalid_index ? context.hint : start[ k ];
-                            const index_t p =
-                                near == invalid_index ? near : point_editor( tr, &context ).add_interior( q );
+                            const index_t p = near == invalid_index ? near : mesh.points( &context ).add_interior( q );
                             if ( p != invalid_index )
                             {
                                 ( *region.vertex_region )[ p ] = region.id;
-                                if ( insert_point( tr, p, near, owned, &context ) ) continue;
+                                if ( insert_point( mesh, p, near, owned, &context ) ) continue;
                                 ( *region.vertex_region )[ p ] = rounds::no_region;
-                                point_editor( tr, &context ).remove_last();
+                                mesh.points( &context ).remove_last();
                             }
                             left[ k ].push_back( q );
                         }
@@ -131,13 +133,13 @@ namespace tetramesh::delaunay
                 for ( const auto& l : left ) points.insert( points.end(), l.begin(), l.end() );
                 in_rounds -= points.size();
             }
-            tr.compact_vertices();
+            mesh.compact();
             index_t near = 0;
             for ( const point3d& q : points )
             {
                 while ( !tr.alive( near ) || tr.is_ghost( near ) ) ++near;
-                const index_t p = point_editor( tr ).add_interior( q );
-                EXPECT_TRUE( insert_point( tr, p, near, {}, nullptr ) );
+                const index_t p = mesh.points().add_interior( q );
+                EXPECT_TRUE( insert_point( mesh, p, near, {}, nullptr ) );
                 near = tr.incident_tetrahedron( p );
                 if ( tr.is_ghost( near ) ) near = 0;
             }
@@ -195,8 +197,9 @@ namespace tetramesh::delaunay
 
             auto built = triangulation::build( base );
             ASSERT_TRUE( built );
-            triangulation& tr = *built;
-            EXPECT_GT( insert_in_rounds( tr, added, 4, 4 ), added.size() / 2 );
+            editing::constrained_mesh mesh( std::move( *built ), {}, {}, {} );
+            const triangulation& tr = mesh.tr();
+            EXPECT_GT( insert_in_rounds( mesh, added, 4, 4 ), added.size() / 2 );
             EXPECT_EQ( tr.store().size(), all.size() );
             const auto check = check_triangulation( tr, check_level::local );
             EXPECT_TRUE( check.ok ) << check.message;
@@ -218,8 +221,9 @@ namespace tetramesh::delaunay
             {
                 auto built = triangulation::build( base );
                 ASSERT_TRUE( built );
-                triangulation& tr = *built;
-                EXPECT_GT( insert_in_rounds( tr, added, 4, threads ), 0u );
+                editing::constrained_mesh mesh( std::move( *built ), {}, {}, {} );
+                const triangulation& tr = mesh.tr();
+                EXPECT_GT( insert_in_rounds( mesh, added, 4, threads ), 0u );
                 const auto check = check_triangulation( tr, check_level::local );
                 EXPECT_TRUE( check.ok ) << check.message;
                 std::vector<std::array<double, 3>> c;

@@ -1,7 +1,7 @@
 #pragma once
 
 #include "tetramesh/optimize/optimizer.hpp"
-#include "tetramesh/editing/working_mesh.hpp"
+#include "tetramesh/editing/constrained_mesh.hpp"
 
 #include <algorithm>
 #include <array>
@@ -46,7 +46,7 @@ namespace tetramesh::optimize
     class quality_measure
     {
     public:
-        quality_measure( const working_mesh& mesh, const optimize_options& options )
+        quality_measure( const constrained_mesh& mesh, const optimize_options& options )
             : m_mesh( mesh ), m_target( options.target ), m_max_ratio( options.max_radius_edge_ratio )
         {
         }
@@ -74,7 +74,7 @@ namespace tetramesh::optimize
                                          std::span<const tetrahedron_vertices> tets ) const;
 
     private:
-        const working_mesh& m_mesh;
+        const constrained_mesh& m_mesh;
         target_measure m_target;
         double m_max_ratio;
     };

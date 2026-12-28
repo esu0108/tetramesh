@@ -3,7 +3,7 @@
 // edges are as close as the triangle is narrow, and the mesh around them would become as
 // fine as that.
 
-#include "tetramesh/editing/working_mesh.hpp"
+#include "tetramesh/editing/constrained_mesh.hpp"
 #include "tetramesh/refine/input_triangles.hpp"
 #include "tetramesh/sizing/size_evaluator.hpp"
 
@@ -21,7 +21,7 @@ namespace tetramesh::refine
     /// The radii of the regions to protect around their long edges. An edge of two such
     /// triangles is listed twice. size: nullptr if there is none.
     [[nodiscard]] std::vector<edge_radius> narrow_triangle_radii( const input_triangles& input,
-                                                                  const working_mesh& mesh,
+                                                                  const constrained_mesh& mesh,
                                                                   const sizing::size_evaluator* size,
                                                                   unsigned threads );
 } // namespace tetramesh::refine

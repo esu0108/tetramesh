@@ -24,13 +24,13 @@ namespace tetramesh::refine
         }
     } // namespace
 
-    refinement_state::refinement_state( working_mesh& working, std::span<const index_t> triangles,
+    refinement_state::refinement_state( constrained_mesh& working, std::span<const index_t> triangles,
                                         const refine_options& opt )
         : mesh( working ), options( opt ), field_triangles( triangles_and_segments( triangles, options.segments ) ),
-          facets( mesh.tr.store(), triangles, options.triangle_facets, field ),
+          facets( mesh.tr().store(), triangles, options.triangle_facets, field ),
           floor( mesh, options.size, options.feature_size_factor ), protected_vertices( mesh, protection )
     {
-        const geometry::point_store& store = mesh.tr.store();
+        const geometry::point_store& store = mesh.tr().store();
         for ( index_t v = 0; v < store.input_count(); ++v ) input_bounds.include( store.approx( v ) );
         if ( floor.has_local() || facets.grouped() )
             field = feature_field( store, field_triangles, options.threads );
@@ -38,10 +38,10 @@ namespace tetramesh::refine
 
     result<void> refinement_state::init_chains()
     {
-        for ( const auto& [ k, segment ] : mesh.edges )
+        for ( const auto& [ k, segment ] : mesh.edges() )
             for ( const index_t v : edge_vertices( k ) )
             {
-                const double t = segment_parameter( mesh.tr.store(), v, segment );
+                const double t = segment_parameter( mesh.tr().store(), v, segment );
                 if ( !std::isfinite( t ) )
                     return std::unexpected(
                         error{ error_code::internal_error, "refine: subsegment endpoint is not on its segment" } );
@@ -53,7 +53,7 @@ namespace tetramesh::refine
     void refinement_state::init_limits( std::span<const index_t> triangles )
     {
         double shortest = std::numeric_limits<double>::infinity();
-        for ( const auto& [ k, segment ] : mesh.edges ) shortest = std::min( shortest, edge_length( k ) );
+        for ( const auto& [ k, segment ] : mesh.edges() ) shortest = std::min( shortest, edge_length( k ) );
         if ( options.size != nullptr && options.size->global_size() > 0 )
             shortest = std::min( shortest, options.size->global_size() );
         floor.set_global( edge_floor::global_ratio * shortest );
@@ -126,7 +126,7 @@ namespace tetramesh::refine
     bool refinement_state::is_bad( index_t t ) const
     {
         if ( size_only ) return too_large( t );
-        const auto& v = mesh.tr.tet( t ).v;
+        const auto& v = mesh.tr().tet( t ).v;
         const auto shape = geometry::size_shape_of( mesh.position( v[ 0 ] ), mesh.position( v[ 1 ] ),
                                                     mesh.position( v[ 2 ] ), mesh.position( v[ 3 ] ) );
         if ( options.max_radius_edge_ratio > 0 && shape.radius_edge_ratio > options.max_radius_edge_ratio ) return true;
@@ -136,7 +136,7 @@ namespace tetramesh::refine
     bool refinement_state::left_to_protection_pass( index_t t, const vec& center ) const
     {
         if ( too_large( t ) ) return false;
-        const auto& v = mesh.tr.tet( t ).v;
+        const auto& v = mesh.tr().tet( t ).v;
         return protection.contains( center ) || std::any_of( v.begin(), v.end(),
                                                              [ & ]( index_t x )
                                                              {

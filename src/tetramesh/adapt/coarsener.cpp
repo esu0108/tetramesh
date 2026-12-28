@@ -1,5 +1,4 @@
 #include "tetramesh/adapt/coarsener.hpp"
-#include "tetramesh/delaunay/point_editor.hpp"
 
 #include "tetramesh/geometry/tetrahedron_shape.hpp"
 #include "tetramesh/editing/constraint_table.hpp"
@@ -54,7 +53,7 @@ namespace tetramesh::remesh
         {
         public:
             // removed: per point, shared by the regions.
-            coarsener( working_mesh& mesh, const coarsen_options& options, std::vector<char>& removed,
+            coarsener( constrained_mesh& mesh, const coarsen_options& options, std::vector<char>& removed,
                        coarsener_region* region = nullptr )
                 : m_mesh( mesh ), m_options( options ), m_removed( removed ), m_region( region ),
                   m_constraints( mesh, region != nullptr ? &region->changes : nullptr )
@@ -104,10 +103,10 @@ namespace tetramesh::remesh
             // The limits hold, or are no worse than before.
             bool keeps_targets() const;
             void measure( const tetrahedron_vertices& v, std::int32_t region, worst_quality& q ) const;
-            // Updates the spaces and the constraints.
+            // Updates the constraints.
             void update_after( index_t v, index_t u );
 
-            working_mesh& m_mesh;
+            constrained_mesh& m_mesh;
             const coarsen_options& m_options;
             std::vector<char>& m_removed;
             coarsener_region* m_region;
@@ -124,7 +123,7 @@ namespace tetramesh::remesh
             std::optional<subsegments> m_subsegments;
             std::vector<subfacet> m_subfacets;
             std::vector<tetrahedron_vertices> m_new;
-            std::vector<std::int32_t> m_regions; // of m_new
+            std::vector<index_t> m_parents; // the tetrahedra that those of m_new come from
         };
 
         coarsen_statistics coarsener::run()
@@ -168,7 +167,7 @@ namespace tetramesh::remesh
             std::size_t done = 0;
             std::vector<std::size_t> rest( edges.size() );
             std::iota( rest.begin(), rest.end(), std::size_t{ 0 } );
-            std::size_t regions = m_options.regions.count( edges.size(), m_mesh.tr.store().size() );
+            std::size_t regions = m_options.regions.count( edges.size(), m_mesh.tr().store().size() );
             for ( std::size_t round = 0; round < max_rounds && regions >= 2 && rest.size() >= 2 * regions; ++round )
             {
                 rest = parallel_round( edges, rest, regions, max_rounds * pass + round, done );
@@ -193,7 +192,7 @@ namespace tetramesh::remesh
             for ( const std::size_t i : todo )
                 middles.push_back(
                     scale( add( m_mesh.position( edges[ i ].a ), m_mesh.position( edges[ i ].b ) ), 0.5 ) );
-            rounds::region_round round( m_mesh.tr, middles, regions, number, m_options.threads );
+            rounds::region_round round( m_mesh, middles, regions, number, m_options.threads );
             std::vector<rounds::work_share> shares =
                 rounds::share_work( round, todo, middles,
                                     [ & ]( const rounds::round_region& region, std::size_t i )
@@ -205,7 +204,6 @@ namespace tetramesh::remesh
             constexpr std::size_t slots_per_region = 4096;
             round.begin( std::vector<std::size_t>( regions, slots_per_region ),
                          std::vector<std::size_t>( regions, 0 ) );
-            m_mesh.ensure_slots();
             std::vector<region_work> parts( regions );
             round.for_each_region(
                 [ & ]( std::size_t k )
@@ -246,7 +244,7 @@ namespace tetramesh::remesh
 
         boundary_rank coarsener::rank( index_t v ) const
         {
-            switch ( m_mesh.tr.store().kind( v ) )
+            switch ( m_mesh.tr().store().kind( v ) )
             {
             case point_kind::interior:
                 return boundary_rank::interior;
@@ -273,22 +271,22 @@ namespace tetramesh::remesh
         {
             const boundary_rank removed_rank = rank( v );
             if ( removed_rank == boundary_rank::fixed ) return false;
-            m_mesh.tr.star_with_ghosts( v, m_star );
+            m_mesh.tr().star_with_ghosts( v, m_star );
             if ( !owns_star() ) return false;
-            m_mesh.tr.neighbors( v, m_neighbors );
+            m_mesh.tr().neighbors( v, m_neighbors );
             if ( !std::binary_search( m_neighbors.begin(), m_neighbors.end(), u ) ) return false; // the edge is gone
             if ( !segment_rule( v, u ) || !facet_rule( v, u ) ) return reject( m_stats.rejected_boundary );
             contract_star( v, u );
             if ( !keeps_targets() ) return reject( m_stats.rejected_quality );
             if ( !has_slots() ) return false;
-            if ( !m_mesh.tr.replace_tetrahedra( m_star, m_new, &m_created,
-                                                m_region != nullptr ? m_region->round.context : nullptr, v ) )
+            if ( !m_mesh.replace( m_star, m_new, m_parents, m_created,
+                                  m_region != nullptr ? m_region->round.context : nullptr, v ) )
                 return reject( m_stats.rejected_invalid );
             update_after( v, u );
             ++( removed_rank == boundary_rank::interior ? m_stats.removed_interior
                 : removed_rank == boundary_rank::facet  ? m_stats.removed_facet
                                                         : m_stats.removed_segment );
-            delaunay::point_editor( m_mesh.tr ).remove( v );
+            m_mesh.points().remove( v );
             m_removed[ v ] = 1;
             return true;
         }
@@ -297,7 +295,7 @@ namespace tetramesh::remesh
         {
             if ( m_region == nullptr ) return true;
             for ( const index_t t : m_star )
-                if ( !m_region->round.owns( m_mesh.tr.tet( t ).v ) )
+                if ( !m_region->round.owns( m_mesh.tr().tet( t ).v ) )
                 {
                     m_region->foreign = true;
                     return false;
@@ -334,8 +332,8 @@ namespace tetramesh::remesh
             m_subfacets.clear();
             for ( const index_t t : m_star )
             {
-                if ( m_mesh.tr.is_ghost( t ) ) continue;
-                const auto& tv = m_mesh.tr.tet( t ).v;
+                if ( m_mesh.tr().is_ghost( t ) ) continue;
+                const auto& tv = m_mesh.tr().tet( t ).v;
                 for ( std::size_t i = 0; i < 4; ++i )
                 {
                     if ( tv[ i ] == v ) continue;
@@ -362,13 +360,13 @@ namespace tetramesh::remesh
         void coarsener::contract_star( index_t v, index_t u )
         {
             m_new.clear();
-            m_regions.clear();
+            m_parents.clear();
             for ( const index_t t : m_star )
             {
-                const auto& tv = m_mesh.tr.tet( t ).v;
+                const auto& tv = m_mesh.tr().tet( t ).v;
                 if ( has_vertex( tv, u ) ) continue;
                 m_new.push_back( replaced( tv, v, u ) );
-                m_regions.push_back( m_mesh.region[ t ] );
+                m_parents.push_back( t );
             }
         }
 
@@ -388,7 +386,7 @@ namespace tetramesh::remesh
                 if ( is_finite( m_new[ j ] ) && !m_mesh.is_positive_rounded( m_new[ j ] ) ) return false;
             worst_quality after;
             for ( std::size_t j = 0; j < m_new.size(); ++j )
-                if ( is_finite( m_new[ j ] ) ) measure( m_new[ j ], m_regions[ j ], after );
+                if ( is_finite( m_new[ j ] ) ) measure( m_new[ j ], m_mesh.region_of( m_parents[ j ] ), after );
             const double max_ratio = m_options.max_radius_edge_ratio;
             const auto within = [ & ]( double dihedral, double ratio, double size )
             {
@@ -399,9 +397,9 @@ namespace tetramesh::remesh
             for ( const index_t t : m_star )
             {
                 if ( !m_mesh.is_tetrahedron( t ) ) continue;
-                const auto& v = m_mesh.tr.tet( t ).v;
+                const auto& v = m_mesh.tr().tet( t ).v;
                 if ( m_mesh.is_positive_rounded( v ) )
-                    measure( v, m_mesh.region[ t ], before );
+                    measure( v, m_mesh.region_of( t ), before );
                 else
                     before.dihedral = -1;
             }
@@ -411,8 +409,6 @@ namespace tetramesh::remesh
 
         void coarsener::update_after( index_t v, index_t u )
         {
-            m_mesh.ensure_slots();
-            for ( std::size_t j = 0; j < m_created.size(); ++j ) m_mesh.region[ m_created[ j ] ] = m_regions[ j ];
             // Each subfacet was found from both sides.
             for ( const subfacet& f : m_subfacets ) m_constraints.erase_face( f.face );
             for ( const subfacet& f : m_subfacets )
@@ -432,13 +428,12 @@ namespace tetramesh::remesh
         }
     } // namespace
 
-    result<coarsen_statistics> coarsen( working_mesh& mesh, const coarsen_options& options )
+    result<coarsen_statistics> coarsen( constrained_mesh& mesh, const coarsen_options& options )
     {
         if ( !options.target.has_lengths() )
             return std::unexpected(
                 error{ error_code::invalid_input, "coarsen: a size field or a metric is required" } );
-        mesh.ensure_slots();
-        std::vector<char> removed( mesh.tr.store().size(), 0 );
+        std::vector<char> removed( mesh.tr().store().size(), 0 );
         return coarsener( mesh, options, removed ).run();
     }
 } // namespace tetramesh::remesh

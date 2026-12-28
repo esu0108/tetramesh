@@ -3,7 +3,7 @@
 #include "tetramesh/refine/edge_floor.hpp"
 #include "tetramesh/refine/feature_size.hpp"
 #include "tetramesh/refine/geometry.hpp"
-#include "tetramesh/editing/working_mesh.hpp"
+#include "tetramesh/editing/constrained_mesh.hpp"
 #include "tetramesh/sizing/size_evaluator.hpp"
 
 #include <initializer_list>
@@ -19,7 +19,7 @@ namespace tetramesh::refine
     {
     public:
         /// local_factor 0: only the global bound. size may be nullptr.
-        split_floor( const working_mesh& mesh, const sizing::size_evaluator* size, double local_factor )
+        split_floor( const constrained_mesh& mesh, const sizing::size_evaluator* size, double local_factor )
             : m_mesh( mesh ), m_size( size ), m_local_factor( local_factor )
         {
         }
@@ -58,7 +58,7 @@ namespace tetramesh::refine
         void rename_vertices( const std::vector<index_t>& new_id );
 
     private:
-        const working_mesh& m_mesh;
+        const constrained_mesh& m_mesh;
         const sizing::size_evaluator* m_size;
         double m_local_factor;
         double m_global = 0;

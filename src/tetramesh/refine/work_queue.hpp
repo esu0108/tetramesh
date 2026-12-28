@@ -35,7 +35,7 @@ namespace tetramesh::refine
         using edge_queue = distinct_queue<std::uint64_t, support::mix_hash>;
         using face_queue = distinct_queue<triple, support::triple_hash>;
 
-        work_queue( const working_mesh& mesh, const constraint_table& constraints )
+        work_queue( const constrained_mesh& mesh, const constraint_table& constraints )
             : m_mesh( mesh ), m_constraints( constraints )
         {
         }
@@ -65,7 +65,7 @@ namespace tetramesh::refine
         void clear();
 
     private:
-        const working_mesh& m_mesh;
+        const constrained_mesh& m_mesh;
         const constraint_table& m_constraints;
         edge_queue m_edges;
         face_queue m_faces;

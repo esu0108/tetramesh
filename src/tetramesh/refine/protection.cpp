@@ -28,21 +28,21 @@ namespace tetramesh::refine
 
         // The smallest angle at uv between two constraint faces with only tetrahedra between
         // them, in radians. 0 if there is none.
-        double smallest_wedge( const working_mesh& mesh, index_t u, index_t v )
+        double smallest_wedge( const constrained_mesh& mesh, index_t u, index_t v )
         {
             std::vector<index_t> ring;
             mesh.finite_edge_star( u, v, ring );
             support::union_find wedges( ring.size() );
             for ( std::size_t i = 0; i < ring.size(); ++i )
             {
-                const auto& tet = mesh.tr.tet( ring[ i ] );
+                const auto& tet = mesh.tr().tet( ring[ i ] );
                 for ( std::size_t k = 0; k < 4; ++k )
                 {
                     const index_t opposite = tet.v[ k ];
                     if ( opposite == u || opposite == v ) continue;
                     const index_t neighbor = tet.neighbor( k );
                     const auto j = std::find( ring.begin(), ring.end(), neighbor );
-                    if ( j != ring.end() && !mesh.faces.count( support::sorted( support::inward_face( tet.v, k ) ) ) )
+                    if ( j != ring.end() && !mesh.faces().count( support::sorted( support::inward_face( tet.v, k ) ) ) )
                         wedges.unite( i, static_cast<std::size_t>( j - ring.begin() ) );
                 }
             }
@@ -57,7 +57,7 @@ namespace tetramesh::refine
             for ( std::size_t i = 0; i < ring.size(); ++i )
             {
                 double& sum = angle[ wedges.find( i ) ];
-                const auto [ c, d ] = opposite_edge( mesh.tr.tet( ring[ i ] ).v, u, v );
+                const auto [ c, d ] = opposite_edge( mesh.tr().tet( ring[ i ] ).v, u, v );
                 const vec a = across_edge( c ), b = across_edge( d );
                 if ( length( a ) > 0 && length( b ) > 0 ) sum += angle_between( a, b );
             }
@@ -200,12 +200,12 @@ namespace tetramesh::refine
         }
 
         // The input segments with a narrow wedge somewhere along them (sorted edge keys).
-        std::vector<std::uint64_t> narrow_wedges( const working_mesh& mesh, unsigned threads )
+        std::vector<std::uint64_t> narrow_wedges( const constrained_mesh& mesh, unsigned threads )
         {
             constexpr double narrow = protection_regions::acute_dihedral_deg;
             std::vector<std::pair<std::uint64_t, input_segment>> edges;
-            edges.reserve( mesh.edges.size() );
-            for ( const auto& e : mesh.edges ) edges.push_back( e );
+            edges.reserve( mesh.edges().size() );
+            for ( const auto& e : mesh.edges() ) edges.push_back( e );
             const auto parts = support::map_chunks<std::vector<std::uint64_t>>(
                 edges.size(), 1024, threads,
                 [ & ]( std::size_t begin, std::size_t end )
@@ -229,7 +229,7 @@ namespace tetramesh::refine
 
         // The radii around input edges: those of narrow triangles and of narrow wedges. Each edge
         // once, with the largest one, in the order of the output.
-        std::vector<edge_radius> radii_around_edges( const input_triangles& input, const working_mesh& mesh,
+        std::vector<edge_radius> radii_around_edges( const input_triangles& input, const constrained_mesh& mesh,
                                                      const sizing::size_evaluator* size, unsigned threads )
         {
             std::vector<edge_radius> radii = narrow_triangle_radii( input, mesh, size, threads );
@@ -250,14 +250,14 @@ namespace tetramesh::refine
         }
     } // namespace
 
-    protection_regions protection_regions::build( const working_mesh& mesh, std::span<const index_t> triangles,
+    protection_regions protection_regions::build( const constrained_mesh& mesh, std::span<const index_t> triangles,
                                                   std::span<const index_t> facets, std::span<const index_t> segments,
                                                   const sizing::size_evaluator* size, unsigned threads )
     {
         std::unordered_set<std::uint64_t> inner_edges;
         if ( !facets.empty() ) inner_edges = tetramesh::surface::inner_edges( triangles, facets );
         const input_triangles input( mesh, triangles, std::move( inner_edges ) );
-        const acute_vertices corners( input, segments, mesh.tr.store().input_count() );
+        const acute_vertices corners( input, segments, mesh.tr().store().input_count() );
 
         protection_regions out;
         std::vector<capsule_set::capsule> regions;
@@ -283,7 +283,7 @@ namespace tetramesh::refine
 
     void vertex_protection::look_up_all( unsigned threads )
     {
-        const geometry::point_store& store = m_mesh->tr.store();
+        const geometry::point_store& store = m_mesh->tr().store();
         m_radii.assign( store.size(), unknown );
         support::parallel_for( store.size(), 1024, threads,
                                [ & ]( std::size_t begin, std::size_t end )

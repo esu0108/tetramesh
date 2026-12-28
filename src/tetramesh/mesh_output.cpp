@@ -50,20 +50,16 @@ namespace tetramesh::detail
         class mesh_builder
         {
         public:
-            mesh_builder( const delaunay::triangulation& tr, std::span<const std::int32_t> regions )
-                : m_tr( tr ), m_regions( regions )
-            {
-            }
+            explicit mesh_builder( const editing::constrained_mesh& mesh ) : m_mesh( mesh ), m_tr( mesh.tr() ) {}
 
             void add_vertices( std::span<const double> input_coordinates );
             void add_tetrahedra();
-            [[nodiscard]] result<void> add_faces( const editing::face_map& constraint_faces,
-                                                  std::span<const std::int32_t> facet_ids, bool interior_faces );
+            [[nodiscard]] result<void> add_faces( std::span<const std::int32_t> facet_ids, bool interior_faces );
             generate_result finish();
 
         private:
+            const editing::constrained_mesh& m_mesh;
             const delaunay::triangulation& m_tr;
-            std::span<const std::int32_t> m_regions;
             std::vector<index_t> m_output_id; // per tetrahedron slot
             generate_result m_out;
         };
@@ -91,7 +87,7 @@ namespace tetramesh::detail
             {
                 if ( !m_tr.alive( t ) || m_tr.is_ghost( t ) ) continue;
                 m_output_id[ t ] = static_cast<index_t>( out.tetrahedron_regions.size() );
-                out.tetrahedron_regions.push_back( m_regions[ t ] );
+                out.tetrahedron_regions.push_back( m_mesh.region_of( t ) );
                 const auto& v = m_tr.tet( t ).v;
                 out.tetrahedra.insert( out.tetrahedra.end(), v.begin(), v.end() );
                 if ( geometry::orient3d( store.approx( v[ 0 ] ), store.approx( v[ 1 ] ), store.approx( v[ 2 ] ),
@@ -100,8 +96,7 @@ namespace tetramesh::detail
             }
         }
 
-        result<void> mesh_builder::add_faces( const editing::face_map& constraint_faces,
-                                              std::span<const std::int32_t> facet_ids, bool interior_faces )
+        result<void> mesh_builder::add_faces( std::span<const std::int32_t> facet_ids, bool interior_faces )
         {
             tet_mesh& out = m_out.mesh;
             for ( index_t t = 0; t < m_tr.slot_count(); ++t )
@@ -117,8 +112,8 @@ namespace tetramesh::detail
                                           out.tetrahedron_regions[ neighbor ] == out.tetrahedron_regions[ id ];
                     if ( interior && !interior_faces ) continue;
                     const support::triple f = support::inward_face( tet.v, i );
-                    const auto facet = constraint_faces.find( support::sorted( f ) );
-                    if ( facet == constraint_faces.end() )
+                    const auto facet = m_mesh.faces().find( support::sorted( f ) );
+                    if ( facet == m_mesh.faces().end() )
                     {
                         if ( interior ) continue;
                         return std::unexpected( error{ error_code::internal_error,
@@ -148,17 +143,14 @@ namespace tetramesh::detail
         }
     } // namespace
 
-    result<generate_result> build_tet_mesh( const delaunay::triangulation& tr,
+    result<generate_result> build_tet_mesh( const editing::constrained_mesh& mesh,
                                             std::span<const double> input_coordinates,
-                                            std::span<const std::int32_t> regions,
-                                            const editing::face_map& constraint_faces,
                                             std::span<const std::int32_t> facet_ids, bool interior_faces )
     {
-        mesh_builder builder( tr, regions );
+        mesh_builder builder( mesh );
         builder.add_vertices( input_coordinates );
         builder.add_tetrahedra();
-        if ( auto r = builder.add_faces( constraint_faces, facet_ids, interior_faces ); !r )
-            return std::unexpected( r.error() );
+        if ( auto r = builder.add_faces( facet_ids, interior_faces ); !r ) return std::unexpected( r.error() );
         return builder.finish();
     }
 

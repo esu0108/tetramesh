@@ -26,8 +26,9 @@ namespace tetramesh::remesh
         class splitter
         {
         public:
-            splitter( working_mesh& mesh, const split_options& options, anisotropy_statistics& stats )
-                : m_mesh( mesh ), m_options( options ), m_stats( stats ), m_constraints( mesh ), m_points( mesh.tr )
+            splitter( constrained_mesh& mesh, const split_options& options, anisotropy_statistics& stats )
+                : m_mesh( mesh ), m_options( options ), m_stats( stats ), m_constraints( mesh ),
+                  m_points( mesh.points() )
             {
                 for ( std::size_t t = 0; t < options.triangle_facets.size(); ++t )
                     m_facet_triangles[ options.triangle_facets[ t ] ].push_back( static_cast<index_t>( t ) );
@@ -60,7 +61,7 @@ namespace tetramesh::remesh
                 index_t facet;
             };
 
-            working_mesh& m_mesh;
+            constrained_mesh& m_mesh;
             const split_options& m_options;
             anisotropy_statistics& m_stats;
             constraint_table m_constraints;
@@ -69,7 +70,7 @@ namespace tetramesh::remesh
             std::vector<index_t> m_ring, m_created;
             std::vector<subfacet> m_subfacets;
             std::vector<tetrahedron_vertices> m_new;
-            std::vector<std::int32_t> m_regions; // of m_new
+            std::vector<index_t> m_parents; // the tetrahedra that those of m_new come from
         };
 
         std::vector<long_edge> splitter::long_edges() const
@@ -99,12 +100,12 @@ namespace tetramesh::remesh
             for ( const long_edge& e : edges )
             {
                 m_options.progress.advance();
-                if ( m_options.max_points != 0 && m_mesh.tr.store().size() >= m_options.max_points )
+                if ( m_options.max_points != 0 && m_mesh.tr().store().size() >= m_options.max_points )
                 {
                     m_stats.point_limit = true;
                     break;
                 }
-                if ( !m_mesh.tr.has_edge( e.a, e.b ) ) continue;
+                if ( !m_mesh.tr().has_edge( e.a, e.b ) ) continue;
                 if ( split( e.a, e.b ) )
                     ++splits;
                 else
@@ -121,7 +122,7 @@ namespace tetramesh::remesh
             if ( const input_segment* s = m_constraints.find_edge( edge_key( u, v ) ) ) segment = *s;
             const index_t p = new_point( u, v, segment );
             if ( p == invalid_index ) return false;
-            if ( !split_ring( u, v, p ) || !m_mesh.tr.insert_by_replacement( p, m_ring, m_new, &m_created ) )
+            if ( !split_ring( u, v, p ) || !m_mesh.insert( p, m_ring, m_new, m_parents, m_created ) )
             {
                 m_points.remove_last();
                 return false;
@@ -135,7 +136,7 @@ namespace tetramesh::remesh
         {
             m_subfacets.clear();
             for ( const index_t t : m_ring )
-                for ( const index_t w : opposite_edge( m_mesh.tr.tet( t ).v, u, v ) )
+                for ( const index_t w : opposite_edge( m_mesh.tr().tet( t ).v, u, v ) )
                 {
                     const index_t* facet = m_constraints.find_face( support::sorted( { u, v, w } ) );
                     if ( facet != nullptr && std::none_of( m_subfacets.begin(), m_subfacets.end(),
@@ -161,7 +162,7 @@ namespace tetramesh::remesh
 
         index_t splitter::add_segment_point( index_t u, index_t v, const input_segment& segment )
         {
-            const geometry::point_store& store = m_mesh.tr.store();
+            const geometry::point_store& store = m_mesh.tr().store();
             const double a = segment_parameter( store, u, segment ), b = segment_parameter( store, v, segment );
             if ( !std::isfinite( a ) || !std::isfinite( b ) ) return invalid_index;
             const double t = geometry::quantize_lnc_parameter( 0.5 * ( std::min( a, b ) + std::max( a, b ) ) );
@@ -190,22 +191,20 @@ namespace tetramesh::remesh
         bool splitter::split_ring( index_t u, index_t v, index_t p )
         {
             m_new.clear();
-            m_regions.clear();
+            m_parents.clear();
             for ( const index_t t : m_ring )
                 for ( const index_t gone : { u, v } )
                 {
-                    const tetrahedron_vertices half = replaced( m_mesh.tr.tet( t ).v, gone, p );
+                    const tetrahedron_vertices half = replaced( m_mesh.tr().tet( t ).v, gone, p );
                     if ( is_finite( half ) && !m_mesh.is_positive_rounded( half ) ) return false;
                     m_new.push_back( half );
-                    m_regions.push_back( m_mesh.region[ t ] );
+                    m_parents.push_back( t );
                 }
             return true;
         }
 
         void splitter::update_after( index_t u, index_t v, index_t p, const std::optional<input_segment>& segment )
         {
-            m_mesh.ensure_slots();
-            for ( std::size_t j = 0; j < m_created.size(); ++j ) m_mesh.region[ m_created[ j ] ] = m_regions[ j ];
             for ( const auto& [ w, facet ] : m_subfacets )
             {
                 m_constraints.erase_face( support::sorted( { u, v, w } ) );
@@ -221,12 +220,11 @@ namespace tetramesh::remesh
         }
     } // namespace
 
-    result<std::size_t> split_long_edges( working_mesh& mesh, const split_options& options,
+    result<std::size_t> split_long_edges( constrained_mesh& mesh, const split_options& options,
                                           anisotropy_statistics& stats )
     {
         if ( !options.target.has_lengths() )
             return std::unexpected( error{ error_code::invalid_input, "split: a size field or a metric is required" } );
-        mesh.ensure_slots();
         return splitter( mesh, options, stats ).run();
     }
 } // namespace tetramesh::remesh

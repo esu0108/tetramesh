@@ -39,8 +39,8 @@ namespace tetramesh::refine
 
     void work_queue::push_created( index_t t )
     {
-        if ( m_mesh.tr.is_ghost( t ) ) return;
-        const auto& v = m_mesh.tr.tet( t ).v;
+        if ( m_mesh.tr().is_ghost( t ) ) return;
+        const auto& v = m_mesh.tr().tet( t ).v;
         push( queued_tetrahedron{ t, v } );
         if ( !m_constraints.may_have_edge( v ) ) return;
         for ( std::size_t i = 0; i < 4; ++i )
@@ -58,8 +58,8 @@ namespace tetramesh::refine
     void work_queue::push_all_constraints()
     {
         constraint_list all;
-        for ( const auto& [ k, segment ] : m_mesh.edges ) all.edges.push_back( k );
-        for ( const auto& [ f, facet ] : m_mesh.faces ) all.faces.push_back( f );
+        for ( const auto& [ k, segment ] : m_mesh.edges() ) all.edges.push_back( k );
+        for ( const auto& [ f, facet ] : m_mesh.faces() ) all.faces.push_back( f );
         // The order in the hash maps depends on the standard library.
         all.sort();
         push( all );

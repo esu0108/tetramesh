@@ -21,21 +21,21 @@ namespace tetramesh::optimize
 
     bool flipper::remove_face( index_t t )
     {
-        const tetrahedron_vertices v = m_mesh.tr.tet( t ).v;
+        const tetrahedron_vertices v = m_mesh.tr().tet( t ).v;
         const double own_quality = m_measure.quality( v );
         for ( std::size_t i = 0; i < 4; ++i )
         {
-            const index_t neighbor = m_mesh.tr.tet( t ).neighbor( i );
+            const index_t neighbor = m_mesh.tr().tet( t ).neighbor( i );
             if ( !m_mesh.is_tetrahedron( neighbor ) ) continue;
             const triple f = support::inward_face( v, i );
             if ( m_constraints.is_constraint( f ) || !m_context.owns( neighbor ) ) continue;
             const auto [ a, b, c ] = f;
             const index_t d = v[ i ];
-            const index_t e = other_vertex( m_mesh.tr.tet( neighbor ).v, a, b, c );
+            const index_t e = other_vertex( m_mesh.tr().tet( neighbor ).v, a, b, c );
             const std::array<index_t, 2> old{ t, neighbor };
             // Positive if the segment de crosses the face.
             const std::array<tetrahedron_vertices, 3> tets{ { { b, a, d, e }, { c, b, d, e }, { a, c, d, e } } };
-            const double before = std::min( own_quality, m_measure.quality( m_mesh.tr.tet( neighbor ).v ) );
+            const double before = std::min( own_quality, m_measure.quality( m_mesh.tr().tet( neighbor ).v ) );
             if ( m_measure.all_better( tets, before ) && m_measure.keeps_limits( old, tets ) &&
                  m_context.replace( old, tets ) )
             {
@@ -48,7 +48,7 @@ namespace tetramesh::optimize
 
     bool flipper::remove_some_edge( index_t t )
     {
-        const tetrahedron_vertices v = m_mesh.tr.tet( t ).v;
+        const tetrahedron_vertices v = m_mesh.tr().tet( t ).v;
         for ( std::size_t i = 0; i < 4; ++i )
             for ( std::size_t j = i + 1; j < 4; ++j )
             {
@@ -74,7 +74,7 @@ namespace tetramesh::optimize
         if ( m_constraints.has_edge( edge_key( a, b ) ) ) return false;
         ring.tets.clear();
         ring.vertices.clear();
-        const bool closed = m_mesh.tr.walk_around_edge(
+        const bool closed = m_mesh.tr().walk_around_edge(
             t, a, b,
             [ & ]( index_t next, index_t shared )
             {
@@ -92,7 +92,7 @@ namespace tetramesh::optimize
     class flipper::ring_triangulation
     {
     public:
-        ring_triangulation( const working_mesh& mesh, const quality_measure& measure, index_t a, index_t b,
+        ring_triangulation( const constrained_mesh& mesh, const quality_measure& measure, index_t a, index_t b,
                             const std::vector<index_t>& ring )
             : m_mesh( mesh ), m_measure( measure ), m_a( a ), m_b( b ), m_ring( ring )
         {
@@ -148,7 +148,7 @@ namespace tetramesh::optimize
             sides& s = m_sides[ i ][ j ][ k ];
             if ( !s.known )
             {
-                const geometry::point_store& store = m_mesh.tr.store();
+                const geometry::point_store& store = m_mesh.tr().store();
                 s.known = true;
                 s.a = geometry::orient3d( store, x, y, z, m_a );
                 if ( s.a != sign::zero ) s.b = geometry::orient3d( store, x, y, z, m_b );
@@ -157,7 +157,7 @@ namespace tetramesh::optimize
             return std::min( quality_a, quality_b );
         }
 
-        const working_mesh& m_mesh;
+        const constrained_mesh& m_mesh;
         const quality_measure& m_measure;
         index_t m_a, m_b;
         const std::vector<index_t>& m_ring;

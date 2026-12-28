@@ -6,7 +6,7 @@
 #include <tetramesh/generate.hpp>
 
 #include "tetramesh/editing/measure.hpp"
-#include "tetramesh/editing/working_mesh.hpp"
+#include "tetramesh/editing/constrained_mesh.hpp"
 #include "tetramesh/support/run_monitor.hpp"
 
 #include <cstddef>
@@ -31,6 +31,6 @@ namespace tetramesh::remesh
 
     /// One pass over the edges longer than max_length, longest first. Returns the number
     /// of splits.
-    [[nodiscard]] result<std::size_t> split_long_edges( working_mesh& mesh, const split_options& options,
+    [[nodiscard]] result<std::size_t> split_long_edges( constrained_mesh& mesh, const split_options& options,
                                                         anisotropy_statistics& stats );
 } // namespace tetramesh::remesh

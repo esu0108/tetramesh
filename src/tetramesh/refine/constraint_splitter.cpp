@@ -29,7 +29,7 @@ namespace tetramesh::refine
         // The threshold is low if the number of regions was given. A round looks at every
         // vertex, which takes longer than a few splits in a large mesh.
         constexpr std::size_t vertices_per_constraint = 4;
-        return std::max( m_runner.threshold(), m_state.mesh.tr.store().size() / vertices_per_constraint );
+        return std::max( m_runner.threshold(), m_state.mesh.tr().store().size() / vertices_per_constraint );
     }
 
     result<void> constraint_splitter::run_rounds()

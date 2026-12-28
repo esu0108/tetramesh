@@ -6,7 +6,7 @@
 #include "tetramesh/delaunay/point_editor.hpp"
 #include "tetramesh/delaunay/triangulation.hpp"
 #include "tetramesh/delaunay/validate.hpp"
-#include "tetramesh/editing/working_mesh.hpp"
+#include "tetramesh/editing/constrained_mesh.hpp"
 #include "tetramesh/geometry/point_store.hpp"
 
 #include <tetramesh/adapt.hpp>
@@ -63,12 +63,9 @@ namespace tetramesh
         }
 
         // The ring has all of them, and passes through each gap from one body to the next.
-        void expect_full_ring( triangulation& tr, index_t a, index_t b )
+        void expect_full_ring( const triangulation& tr, index_t a, index_t b )
         {
-            editing::face_map faces;
-            editing::edge_map edges;
-            std::vector<std::int32_t> region;
-            const editing::working_mesh mesh{ tr, faces, edges, region };
+            const editing::constrained_mesh mesh( tr, {}, {}, {} );
             std::vector<index_t> ring;
             mesh.edge_star( a, b, ring );
             std::sort( ring.begin(), ring.end() );

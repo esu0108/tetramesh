@@ -1,7 +1,7 @@
 #pragma once
 
 #include "tetramesh/editing/constraints.hpp"
-#include "tetramesh/editing/working_mesh.hpp"
+#include "tetramesh/editing/constrained_mesh.hpp"
 
 #include <cstdint>
 
@@ -15,14 +15,14 @@ namespace tetramesh::editing
         edge_map edges; ///< new segment, or removed_segment
         static constexpr input_segment removed_segment{ invalid_index, invalid_index };
 
-        void apply_to( working_mesh& mesh ) const;
+        void apply_to( constrained_mesh& mesh ) const;
     };
 
     class constraint_table
     {
     public:
         /// changes: nullptr outside rounds.
-        explicit constraint_table( working_mesh& mesh, constraint_changes* changes = nullptr )
+        explicit constraint_table( constrained_mesh& mesh, constraint_changes* changes = nullptr )
             : m_mesh( mesh ), m_changes( changes )
         {
         }
@@ -31,11 +31,11 @@ namespace tetramesh::editing
         /// vertices for one, which saves looking up each of them.
         [[nodiscard]] bool may_have_face( const tetrahedron_vertices& v ) const
         {
-            return m_mesh.tr.store().count_possibly_constrained( v ) >= 3;
+            return m_mesh.tr().store().count_possibly_constrained( v ) >= 3;
         }
         [[nodiscard]] bool may_have_edge( const tetrahedron_vertices& v ) const
         {
-            return m_mesh.tr.store().count_possibly_constrained( v ) >= 2;
+            return m_mesh.tr().store().count_possibly_constrained( v ) >= 2;
         }
 
         /// nullptr if the face is none. Valid until the next change.
@@ -53,7 +53,7 @@ namespace tetramesh::editing
         void erase_edge( std::uint64_t k );
 
     private:
-        working_mesh& m_mesh;
+        constrained_mesh& m_mesh;
         constraint_changes* m_changes;
     };
 } // namespace tetramesh::editing

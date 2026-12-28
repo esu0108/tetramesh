@@ -16,7 +16,7 @@ namespace tetramesh::detail
         return out;
     }
 
-    result<improvement> improve( editing::working_mesh mesh, improvement_options options,
+    result<improvement> improve( editing::constrained_mesh& mesh, improvement_options options,
                                  const support::progress_scope& progress )
     {
         // The usual share of the time.

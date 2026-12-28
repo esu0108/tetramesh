@@ -42,7 +42,7 @@ namespace tetramesh::optimize
         bool ring_around( index_t t, index_t a, index_t b, edge_ring& ring );
 
         improvement_context& m_context;
-        const working_mesh& m_mesh;
+        const constrained_mesh& m_mesh;
         const constraint_table& m_constraints;
         const quality_measure& m_measure;
         edge_ring m_ring; // of the edge being removed

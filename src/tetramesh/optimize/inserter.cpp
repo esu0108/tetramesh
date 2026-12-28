@@ -15,10 +15,10 @@ namespace tetramesh::optimize
     {
         const auto centroid = [ & ]( index_t q )
         {
-            const auto p = m_mesh.corners( m_mesh.tr.tet( q ).v );
+            const auto p = m_mesh.corners( m_mesh.tr().tet( q ).v );
             return scale( add( add( p[ 0 ], p[ 1 ] ), add( p[ 2 ], p[ 3 ] ) ), 0.25 );
         };
-        const auto& tet = m_mesh.tr.tet( t );
+        const auto& tet = m_mesh.tr().tet( t );
         const vec center = centroid( t );
         double longest = 0;
         for_each_edge( tet.v,
@@ -60,7 +60,7 @@ namespace tetramesh::optimize
     template <typename F>
     bool inserter::with_point( const vec& x, F&& f )
     {
-        delaunay::point_editor points( m_mesh.tr );
+        delaunay::point_editor points = m_mesh.points();
         const index_t p = points.add_interior( x );
         if ( p == invalid_index ) return false;
         if ( f( p ) ) return true;
@@ -111,7 +111,7 @@ namespace tetramesh::optimize
     std::vector<index_t> inserter::grow_visible( index_t p, index_t t ) const
     {
         constexpr std::size_t max_region = 64;
-        const delaunay::triangulation& tr = m_mesh.tr;
+        const delaunay::triangulation& tr = m_mesh.tr();
         std::vector<index_t> region{ t };
         for ( bool grown = true; grown; )
         {
@@ -127,7 +127,7 @@ namespace tetramesh::optimize
                     if ( geometry::orient3d( tr.store(), f[ 0 ], f[ 1 ], f[ 2 ], p ) == geometry::sign::positive )
                         continue;
                     if ( m_constraints.is_constraint( f ) || !m_mesh.is_tetrahedron( neighbor ) ||
-                         m_mesh.region[ neighbor ] != m_mesh.region[ t ] || region.size() >= max_region )
+                         m_mesh.region_of( neighbor ) != m_mesh.region_of( t ) || region.size() >= max_region )
                         return {};
                     region.push_back( neighbor );
                     grown = true;
@@ -146,7 +146,7 @@ namespace tetramesh::optimize
         std::unordered_set<std::uint64_t> new_edges;
         for ( index_t q : region )
         {
-            const auto& tet = m_mesh.tr.tet( q );
+            const auto& tet = m_mesh.tr().tet( q );
             for ( std::size_t i = 0; i < 4; ++i )
             {
                 const triple f = support::inward_face( tet.v, i );
@@ -171,7 +171,7 @@ namespace tetramesh::optimize
         // Subsegments must stay.
         bool stay = true;
         for ( index_t q : region )
-            for_each_edge( m_mesh.tr.tet( q ).v,
+            for_each_edge( m_mesh.tr().tet( q ).v,
                            [ & ]( index_t a, index_t b )
                            {
                                const std::uint64_t k = edge_key( a, b );
@@ -183,12 +183,9 @@ namespace tetramesh::optimize
 
     bool inserter::commit( index_t p, const star_region& region )
     {
-        const std::int32_t in_region = m_mesh.region[ region.cavity.tets.front() ];
-        const auto created = m_mesh.tr.commit_cavity( p, region.cavity );
+        const auto created = m_mesh.insert( p, region.cavity );
         if ( !created ) return false;
         m_context.touch( *created );
-        m_mesh.ensure_slots();
-        for ( index_t q : *created ) m_mesh.region[ q ] = in_region;
         return true;
     }
 } // namespace tetramesh::optimize

@@ -1,6 +1,6 @@
 #pragma once
 
-#include "tetramesh/editing/working_mesh.hpp"
+#include "tetramesh/editing/constrained_mesh.hpp"
 #include "tetramesh/support/quad_set.hpp"
 
 #include <cstdint>

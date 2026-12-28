@@ -1,5 +1,4 @@
 #include "tetramesh/refine/constrained_editor.hpp"
-#include "tetramesh/delaunay/point_editor.hpp"
 
 #include "tetramesh/geometry/point_store.hpp"
 #include "tetramesh/geometry/predicates.hpp"
@@ -35,7 +34,7 @@ namespace tetramesh::refine
 
     insert_outcome constrained_editor::refuse( insert_outcome why )
     {
-        delaunay::point_editor( m_mesh.tr, context() ).remove_last();
+        m_mesh.points( context() ).remove_last();
         return why;
     }
 
@@ -82,8 +81,8 @@ namespace tetramesh::refine
         for ( std::size_t k = 0; k < created.size(); ++k )
         {
             earlier.insert( created[ k ] );
-            if ( m_mesh.tr.is_ghost( created[ k ] ) ) continue;
-            const auto& tet = m_mesh.tr.tet( created[ k ] );
+            if ( m_mesh.tr().is_ghost( created[ k ] ) ) continue;
+            const auto& tet = m_mesh.tr().tet( created[ k ] );
             std::uint32_t faces = 0;
             for ( std::size_t i = 0; i < 4; ++i )
             {
@@ -116,13 +115,13 @@ namespace tetramesh::refine
             return k != r.splitting_edge && m_constraints.has_edge( k );
         };
         if ( m_round == nullptr )
-            return m_mesh.tr.find_cavity( r.point, r.start, is_constraint, can_cross, is_constraint_edge );
+            return m_mesh.tr().find_cavity( r.point, r.start, is_constraint, can_cross, is_constraint_edge );
         const auto is_own = [ this ]( index_t t )
         {
             return owns( t );
         };
         const delaunay::triangulation::search_region region{ is_own, m_round->region.bounds };
-        return m_mesh.tr.find_cavity( r.point, r.start, is_constraint, can_cross, is_constraint_edge, &region );
+        return m_mesh.tr().find_cavity( r.point, r.start, is_constraint, can_cross, is_constraint_edge, &region );
     }
 
     void constrained_editor::find_encroached( const insert_request& r, const cavity& c )
@@ -141,7 +140,7 @@ namespace tetramesh::refine
         const vec p = m_mesh.position( r.point );
         for ( index_t t : c.tets )
         {
-            const tetrahedron_vertices& v = m_mesh.tr.tet( t ).v;
+            const tetrahedron_vertices& v = m_mesh.tr().tet( t ).v;
             if ( !m_constraints.may_have_edge( v ) ) continue;
             for_each_edge( v,
                            [ & ]( index_t a, index_t b )
@@ -186,7 +185,7 @@ namespace tetramesh::refine
         if ( m_feature_size == nullptr ) return !( nearest < floor.at( infinity ) );
         // If p keeps the distance for the upper bound, it also does for the exact size. Only
         // points on constraints need the exact size later.
-        const bool is_interior = m_mesh.tr.store().is_interior( r.point );
+        const bool is_interior = m_mesh.tr().store().is_interior( r.point );
         if ( !is_interior || nearest < floor.at( size ) )
         {
             size = std::min( size, m_feature_field->at( p, size, directions_into( p, c ) ) );
@@ -213,7 +212,7 @@ namespace tetramesh::refine
         std::vector<subfacet> inside;
         for ( index_t t : c.tets )
         {
-            const auto& tet = m_mesh.tr.tet( t );
+            const auto& tet = m_mesh.tr().tet( t );
             if ( !m_constraints.may_have_face( tet.v ) ) continue;
             for ( std::size_t i = 0; i < 4; ++i )
             {
@@ -232,20 +231,15 @@ namespace tetramesh::refine
     {
         const index_t p = r.point;
         const std::vector<subfacet> split = subfacets_inside( c );
-        std::vector<std::int32_t> regions;
-        regions.reserve( c.boundary.size() );
-        for ( const auto& b : c.boundary ) regions.push_back( m_mesh.region[ b.owner ] );
-        const auto created = m_mesh.tr.commit_cavity( p, c, context() );
+        const auto created = m_mesh.insert( p, c, context() );
         if ( !created ) return {};
-        m_mesh.ensure_slots();
-        for ( std::size_t k = 0; k < created->size(); ++k ) m_mesh.region[ ( *created )[ k ] ] = regions[ k ];
         for ( const auto& [ f, facet ] : split )
         {
             m_constraints.erase_face( f );
             for ( std::size_t e = 0; e < 3; ++e )
             {
                 const triple part = sorted( { p, f[ e ], f[ ( e + 1 ) % 3 ] } );
-                if ( m_mesh.tr.has_face( part[ 0 ], part[ 1 ], part[ 2 ] ) ) m_constraints.set_face( part, facet );
+                if ( m_mesh.tr().has_face( part[ 0 ], part[ 1 ], part[ 2 ] ) ) m_constraints.set_face( part, facet );
             }
         }
         // Before the flips, which must keep the halves.
@@ -262,13 +256,13 @@ namespace tetramesh::refine
 
     void constrained_editor::push_faces( index_t t )
     {
-        if ( is_live( t ) ) m_flip_stack.push_back( { t, m_mesh.tr.tet( t ).v, all_faces } );
+        if ( is_live( t ) ) m_flip_stack.push_back( { t, m_mesh.tr().tet( t ).v, all_faces } );
     }
 
     std::optional<delaunay::inner_face> constrained_editor::face_to_flip( index_t t, std::size_t i ) const
     {
-        const auto f = delaunay::inner_face_at( m_mesh.tr, t, i );
-        if ( !f || m_constraints.is_constraint( f->vertices ) || !delaunay::violates_delaunay( m_mesh.tr, *f ) )
+        const auto f = delaunay::inner_face_at( m_mesh.tr(), t, i );
+        if ( !f || m_constraints.is_constraint( f->vertices ) || !delaunay::violates_delaunay( m_mesh.tr(), *f ) )
             return std::nullopt;
         return f;
     }
@@ -287,13 +281,14 @@ namespace tetramesh::refine
                                                faces[ k ] = static_cast<std::uint8_t>( faces[ k ] | 1u << i );
                                } );
         for ( std::size_t k = 0; k < seeds.size(); ++k )
-            if ( faces[ k ] != 0 ) m_flip_stack.push_back( { seeds[ k ], m_mesh.tr.tet( seeds[ k ] ).v, faces[ k ] } );
+            if ( faces[ k ] != 0 )
+                m_flip_stack.push_back( { seeds[ k ], m_mesh.tr().tet( seeds[ k ] ).v, faces[ k ] } );
         flip_faces( on_created );
     }
 
     void constrained_editor::flip_faces( created_callback on_created )
     {
-        const delaunay::triangulation& tr = m_mesh.tr;
+        const delaunay::triangulation& tr = m_mesh.tr();
         std::vector<index_t> created;
         const std::size_t limit = delaunay::max_flip_checks( tr );
         for ( std::size_t checks = 0; !m_flip_stack.empty() && checks < limit; ++checks )
@@ -334,7 +329,7 @@ namespace tetramesh::refine
             const index_t* other = m_constraints.find_face( sorted( h ) );
             return one != nullptr && other != nullptr && *one == *other;
         };
-        const auto flip = delaunay::find_flip( m_mesh.tr, *f,
+        const auto flip = delaunay::find_flip( m_mesh.tr(), *f,
                                                { [ this ]( index_t a, index_t b )
                                                  {
                                                      return m_constraints.has_edge( edge_key( a, b ) );
@@ -354,14 +349,7 @@ namespace tetramesh::refine
 
     bool constrained_editor::replace( const delaunay::lawson_flip& flip, std::vector<index_t>& created )
     {
-        std::vector<std::int32_t> regions;
-        for ( const index_t parent : flip.parents() ) regions.push_back( m_mesh.region[ parent ] );
-        std::vector<index_t> new_tets;
-        if ( !m_mesh.tr.replace_tetrahedra( flip.old(), flip.now(), &new_tets, context() ) ) return false;
-        m_mesh.ensure_slots();
-        for ( std::size_t k = 0; k < new_tets.size(); ++k ) m_mesh.region[ new_tets[ k ] ] = regions[ k ];
-        created = std::move( new_tets );
-        return true;
+        return m_mesh.replace( flip.old(), flip.now(), flip.parents(), created, context() );
     }
 
     void constrained_editor::flip_in_facet( const std::array<index_t, 2>& before, const std::array<index_t, 2>& now )

@@ -76,12 +76,12 @@ namespace tetramesh::refine
             return length( cross( c.ab, c.ac ) ) / longest;
         }
 
-        bool is_narrow( double width, const input_triangles::corner& c, const working_mesh& mesh,
+        bool is_narrow( double width, const input_triangles::corner& c, const constrained_mesh& mesh,
                         const sizing::size_evaluator* size )
         {
             if ( size == nullptr ) return true;
             const vec centroid = add( mesh.position( c.a ), scale( add( c.ab, c.ac ), 1.0 / 3 ) );
-            const std::int32_t region = mesh.region[ mesh.tr.incident_tetrahedron( c.a ) ];
+            const std::int32_t region = mesh.region_of( mesh.tr().incident_tetrahedron( c.a ) );
             return !( width > narrow_width_ratio * size->graded( centroid, region ) );
         }
 
@@ -96,7 +96,7 @@ namespace tetramesh::refine
         }
     } // namespace
 
-    std::vector<edge_radius> narrow_triangle_radii( const input_triangles& input, const working_mesh& mesh,
+    std::vector<edge_radius> narrow_triangle_radii( const input_triangles& input, const constrained_mesh& mesh,
                                                     const sizing::size_evaluator* size, unsigned threads )
     {
         const std::vector<char> sharp = sharp_edges( input, threads );

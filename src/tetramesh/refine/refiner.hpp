@@ -6,7 +6,7 @@
 // constraint that keeps the circumcenter out.
 // It need not end near small input angles; a budget of points bounds it.
 
-#include "tetramesh/editing/working_mesh.hpp"
+#include "tetramesh/editing/constrained_mesh.hpp"
 #include "tetramesh/rounds/region_round.hpp"
 #include "tetramesh/sizing/size_evaluator.hpp"
 #include "tetramesh/support/run_monitor.hpp"
@@ -77,6 +77,6 @@ namespace tetramesh::refine
     };
 
     /// Changes the mesh in place. `triangles`: the input triangles.
-    [[nodiscard]] result<refine_statistics> refine( working_mesh& mesh, std::span<const index_t> triangles,
+    [[nodiscard]] result<refine_statistics> refine( constrained_mesh& mesh, std::span<const index_t> triangles,
                                                     const refine_options& options );
 } // namespace tetramesh::refine

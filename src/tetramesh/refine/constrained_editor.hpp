@@ -8,7 +8,7 @@
 #include "tetramesh/refine/feature_size.hpp"
 #include "tetramesh/refine/meshed_directions.hpp"
 #include "tetramesh/refine/splittable_constraints.hpp"
-#include "tetramesh/editing/working_mesh.hpp"
+#include "tetramesh/editing/constrained_mesh.hpp"
 #include "tetramesh/rounds/region_round.hpp"
 #include "tetramesh/support/function_ref.hpp"
 
@@ -63,8 +63,8 @@ namespace tetramesh::refine
         using created_callback = support::function_ref<void( index_t )>;
 
         /// round: nullptr outside rounds.
-        constrained_editor( working_mesh& mesh, constraint_table& constraints, const splittable_constraints& splittable,
-                            round_access* round )
+        constrained_editor( constrained_mesh& mesh, constraint_table& constraints,
+                            const splittable_constraints& splittable, round_access* round )
             : m_mesh( mesh ), m_constraints( constraints ), m_splittable( splittable ), m_round( round )
         {
         }
@@ -99,7 +99,7 @@ namespace tetramesh::refine
         // another region.
         [[nodiscard]] bool owns( index_t t ) const
         {
-            return m_round == nullptr || ( m_mesh.tr.alive( t ) && m_round->region.owns( m_mesh.tr.tet( t ).v ) );
+            return m_round == nullptr || ( m_mesh.tr().alive( t ) && m_round->region.owns( m_mesh.tr().tet( t ).v ) );
         }
         [[nodiscard]] delaunay::triangulation::region_context* context() const
         {
@@ -143,7 +143,7 @@ namespace tetramesh::refine
         // Whether t is a tetrahedron of the mesh, and no ghost.
         [[nodiscard]] bool is_live( index_t t ) const
         {
-            return t < m_mesh.tr.slot_count() && m_mesh.tr.alive( t ) && !m_mesh.tr.is_ghost( t );
+            return t < m_mesh.tr().slot_count() && m_mesh.tr().alive( t ) && !m_mesh.tr().is_ghost( t );
         }
         // Face i of t if it is no constraint and not locally Delaunay.
         [[nodiscard]] std::optional<delaunay::inner_face> face_to_flip( index_t t, std::size_t i ) const;
@@ -158,7 +158,7 @@ namespace tetramesh::refine
         // The subfacets at an edge that was replaced by another one, if there are any.
         void flip_in_facet( const std::array<index_t, 2>& before, const std::array<index_t, 2>& now );
 
-        working_mesh& m_mesh;
+        constrained_mesh& m_mesh;
         constraint_table& m_constraints;
         const splittable_constraints& m_splittable;
         round_access* m_round;

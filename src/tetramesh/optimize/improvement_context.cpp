@@ -15,7 +15,7 @@ namespace tetramesh::optimize
         return *this;
     }
 
-    improvement_context::improvement_context( working_mesh& working, const optimize_options& opt )
+    improvement_context::improvement_context( constrained_mesh& working, const optimize_options& opt )
         : mesh( working ), options( opt ), constraints( working ), measure( working, opt ),
           threshold( std::sin( opt.min_dihedral_deg * std::numbers::pi / 180.0 ) )
     {
@@ -30,7 +30,7 @@ namespace tetramesh::optimize
     void improvement_context::touch( std::span<const index_t> tets )
     {
         for ( index_t t : tets )
-            for ( index_t v : mesh.tr.tet( t ).v )
+            for ( index_t v : mesh.tr().tet( t ).v )
                 if ( v != delaunay::infinite_vertex ) attempts.touch( v );
     }
 
@@ -43,14 +43,11 @@ namespace tetramesh::optimize
             foreign = true; // no slots left: the next round
             return false;
         }
-        const std::int32_t in_region = mesh.region[ old.front() ];
+        const std::vector<index_t> parents( tets.size(), old.front() );
         std::vector<index_t> created;
-        if ( !mesh.tr.replace_tetrahedra( old, tets, &created, region != nullptr ? region->context : nullptr ) )
-            return false;
+        if ( !mesh.replace( old, tets, parents, created, region != nullptr ? region->context : nullptr ) ) return false;
         // These include all vertices of the old ones.
         touch( created );
-        mesh.ensure_slots();
-        for ( index_t t : created ) mesh.region[ t ] = in_region;
         return true;
     }
 } // namespace tetramesh::optimize

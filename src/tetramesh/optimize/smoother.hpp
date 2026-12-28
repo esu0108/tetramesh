@@ -52,7 +52,7 @@ namespace tetramesh::optimize
         bool star_is_positive() const;
 
         improvement_context& m_context;
-        working_mesh& m_mesh;
+        constrained_mesh& m_mesh;
         const constraint_table& m_constraints;
         const quality_measure& m_measure;
         std::vector<index_t> m_star; ///< the tetrahedra around the vertex being smoothed

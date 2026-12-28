@@ -20,7 +20,7 @@ namespace tetramesh::refine
     result<void> tetrahedron_steps::refine( index_t t )
     {
         m_inserter.set_refined( m_state.sized( t ) );
-        auto r = insert_circumcenter( { t, m_state.mesh.tr.tet( t ).v } );
+        auto r = insert_circumcenter( { t, m_state.mesh.tr().tet( t ).v } );
         m_inserter.set_refined( std::nullopt );
         return r;
     }
@@ -97,7 +97,7 @@ namespace tetramesh::refine
         if ( const std::uint64_t k = edge_key( a, b ); m_context.constraints.has_edge( k ) )
             return m_constraints.split_subsegment( k );
         const vec midpoint = scale( add( m_state.mesh.position( a ), m_state.mesh.position( b ) ), 0.5 );
-        const geometry::point_store& store = m_state.mesh.tr.store();
+        const geometry::point_store& store = m_state.mesh.tr().store();
         if ( store.is_interior( a ) || store.is_interior( b ) ) return insert_midpoint( q, midpoint );
         if ( !m_region.owns( a ) || !m_region.owns( b ) )
         {
@@ -118,7 +118,7 @@ namespace tetramesh::refine
     {
         m_state.mesh.finite_edge_star( a, b, m_around );
         for ( index_t t : m_around )
-            for ( index_t w : opposite_edge( m_state.mesh.tr.tet( t ).v, a, b ) )
+            for ( index_t w : opposite_edge( m_state.mesh.tr().tet( t ).v, a, b ) )
                 if ( const triple f = sorted( { a, b, w } ); m_context.constraints.has_face( f ) ) return f;
         return std::nullopt;
     }

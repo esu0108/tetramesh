@@ -4,7 +4,7 @@
 // and around the long edges of narrow triangles. Inside, nothing is split for the shape
 // alone.
 
-#include "tetramesh/editing/working_mesh.hpp"
+#include "tetramesh/editing/constrained_mesh.hpp"
 #include "tetramesh/refine/capsule_set.hpp"
 #include "tetramesh/refine/geometry.hpp"
 #include "tetramesh/sizing/size_evaluator.hpp"
@@ -26,7 +26,7 @@ namespace tetramesh::refine
 
         /// facets: facet of each triangle (empty: each its own). segments: the constraint
         /// segments given with the input (vertex pairs). size: nullptr if there is none.
-        static protection_regions build( const working_mesh& mesh, std::span<const index_t> triangles,
+        static protection_regions build( const constrained_mesh& mesh, std::span<const index_t> triangles,
                                          std::span<const index_t> facets, std::span<const index_t> segments,
                                          const sizing::size_evaluator* size, unsigned threads );
 
@@ -55,7 +55,7 @@ namespace tetramesh::refine
     {
     public:
         /// The arguments must outlive this.
-        vertex_protection( const working_mesh& mesh, const protection_regions& regions )
+        vertex_protection( const constrained_mesh& mesh, const protection_regions& regions )
             : m_mesh( &mesh ), m_regions( &regions )
         {
         }
@@ -73,7 +73,7 @@ namespace tetramesh::refine
     private:
         static constexpr double unknown = -1;
 
-        const working_mesh* m_mesh;
+        const constrained_mesh* m_mesh;
         const protection_regions* m_regions;
         std::vector<double> m_radii;
     };

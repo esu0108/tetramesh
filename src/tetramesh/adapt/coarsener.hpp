@@ -6,7 +6,7 @@
 #include <tetramesh/generate.hpp>
 
 #include "tetramesh/editing/measure.hpp"
-#include "tetramesh/editing/working_mesh.hpp"
+#include "tetramesh/editing/constrained_mesh.hpp"
 #include "tetramesh/rounds/region_round.hpp"
 #include "tetramesh/support/run_monitor.hpp"
 
@@ -35,6 +35,6 @@ namespace tetramesh::remesh
     using coarsen_statistics = coarsening_statistics;
 
     /// Changes the mesh in place. Removed points stay in the store until
-    /// working_mesh::compact().
-    [[nodiscard]] result<coarsen_statistics> coarsen( working_mesh& mesh, const coarsen_options& options );
+    /// constrained_mesh::compact().
+    [[nodiscard]] result<coarsen_statistics> coarsen( constrained_mesh& mesh, const coarsen_options& options );
 } // namespace tetramesh::remesh

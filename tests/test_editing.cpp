@@ -3,6 +3,8 @@
 
 #include <gtest/gtest.h>
 
+#include <array>
+#include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <utility>
@@ -21,21 +23,19 @@ namespace tetramesh::editing
                     { 0, 0, 0 }, { 1, 0, 0 }, { 0, 1, 0 }, { 0, 0, 1 }, { 1, 1, 1 } };
                 auto built = delaunay::triangulation::build( points );
                 ASSERT_TRUE( built.has_value() );
-                m_tr.emplace( std::move( *built ) );
-                m_faces[ { 0, 1, 2 } ] = 5;
-                m_edges[ support::edge_key( 0, 1 ) ] = input_segment{ 0, 1 };
+                face_map faces;
+                faces[ { 0, 1, 2 } ] = 5;
+                edge_map edges;
+                edges[ support::edge_key( 0, 1 ) ] = input_segment{ 0, 1 };
+                m_mesh.emplace( std::move( *built ), std::move( faces ), std::move( edges ),
+                                std::vector<std::int32_t>() );
             }
-            [[nodiscard]] working_mesh mesh() { return { *m_tr, m_faces, m_edges, m_region }; }
-
-            std::optional<delaunay::triangulation> m_tr;
-            face_map m_faces;
-            edge_map m_edges;
-            std::vector<std::int32_t> m_region;
+            std::optional<constrained_mesh> m_mesh;
         };
 
         TEST_F( ConstraintTable, WithoutChangesWritesTheMaps )
         {
-            working_mesh m = mesh();
+            constrained_mesh& m = *m_mesh;
             constraint_table table( m );
             ASSERT_NE( table.find_face( { 0, 1, 2 } ), nullptr );
             EXPECT_EQ( *table.find_face( { 0, 1, 2 } ), 5u );
@@ -44,14 +44,14 @@ namespace tetramesh::editing
             table.set_face( { 0, 1, 3 }, 6 );
             table.erase_face( { 0, 1, 2 } );
             table.erase_edge( support::edge_key( 0, 1 ) );
-            EXPECT_EQ( m_faces.size(), 1u );
-            EXPECT_NE( m_faces.find( support::triple{ 0, 1, 3 } ), m_faces.end() );
-            EXPECT_TRUE( m_edges.empty() );
+            EXPECT_EQ( m.faces().size(), 1u );
+            EXPECT_TRUE( table.has_face( { 0, 1, 3 } ) );
+            EXPECT_TRUE( m.edges().empty() );
         }
 
         TEST_F( ConstraintTable, ChangesOfARegionStayApartUntilTheyAreApplied )
         {
-            working_mesh m = mesh();
+            constrained_mesh& m = *m_mesh;
             constraint_changes changes;
             constraint_table region( m, &changes );
             const constraint_table shared( m );
@@ -72,6 +72,73 @@ namespace tetramesh::editing
             EXPECT_EQ( *shared.find_face( { 0, 1, 3 } ), 6u );
             EXPECT_FALSE( shared.has_edge( support::edge_key( 0, 1 ) ) );
             EXPECT_TRUE( shared.has_edge( support::edge_key( 1, 2 ) ) );
+        }
+
+        // One tetrahedron above the triangle 012, in region 7, and one below, in region 8. Its
+        // tetrahedra keep to one side of the triangle.
+        class ConstrainedMesh : public ::testing::Test
+        {
+        protected:
+            void expect_regions( std::size_t tetrahedra ) const
+            {
+                std::size_t found = 0;
+                for ( index_t t = 0; t < m_mesh.tr().slot_count(); ++t )
+                {
+                    if ( !m_mesh.is_tetrahedron( t ) ) continue;
+                    ++found;
+                    double height = 0;
+                    for ( const vec& p : m_mesh.corners( m_mesh.tr().tet( t ).v ) ) height += p[ 2 ];
+                    EXPECT_EQ( m_mesh.region_of( t ), height > 0 ? 7 : 8 );
+                }
+                EXPECT_EQ( found, tetrahedra );
+            }
+
+            constrained_mesh m_mesh{ delaunay::triangulation::from_tetrahedra(
+                                         geometry::point_store( std::vector<geometry::point3d>{
+                                             { 0, 0, 0 }, { 4, 0, 0 }, { 0, 4, 0 }, { 0, 0, 4 }, { 0, 0, -4 } } ),
+                                         std::vector<tetrahedron_vertices>{ { 0, 1, 2, 3 }, { 1, 0, 2, 4 } } )
+                                         .value(),
+                                     {},
+                                     {},
+                                     { 7, 8 } };
+            std::vector<index_t> m_created;
+        };
+
+        TEST_F( ConstrainedMesh, NewTetrahedraInheritTheRegion )
+        {
+            const auto triangle = []( const std::array<index_t, 3>& f )
+            {
+                return support::sorted( f ) == support::triple{ 0, 1, 2 };
+            };
+            const index_t above = m_mesh.points().add_interior( { 1, 1, 1 } );
+            const auto cavity = m_mesh.tr().find_cavity( above, 0, triangle );
+            ASSERT_TRUE( cavity );
+            const auto star = m_mesh.insert( above, *cavity );
+            ASSERT_TRUE( star );
+            expect_regions( 5 );
+
+            const index_t below = m_mesh.points().add_interior( { 1, 1, -1 } );
+            const std::vector<tetrahedron_vertices> four{
+                { below, 0, 2, 4 }, { 1, below, 2, 4 }, { 1, 0, below, 4 }, { 1, 0, 2, below } };
+            ASSERT_TRUE( m_mesh.insert( below, std::array<index_t, 1>{ 1 }, four, std::array<index_t, 4>{ 1, 1, 1, 1 },
+                                        m_created ) );
+            expect_regions( 8 );
+
+            // Slots freed on one side can be used on the other.
+            const std::vector<index_t> old = m_created;
+            const std::vector<tetrahedron_vertices> one{ { 1, 0, 2, 4 } };
+            ASSERT_TRUE( m_mesh.replace( old, one, std::array{ old[ 0 ] }, m_created, nullptr, below ) );
+            const std::vector<tetrahedron_vertices> other{ { 0, 1, 2, 3 } };
+            ASSERT_TRUE( m_mesh.replace( *star, other, std::array{ star->front() }, m_created, nullptr, above ) );
+            expect_regions( 2 );
+        }
+
+        TEST_F( ConstrainedMesh, ARefusedChangeLeavesTheRegions )
+        {
+            const std::vector<tetrahedron_vertices> inverted{ { 1, 0, 2, 3 } };
+            EXPECT_FALSE(
+                m_mesh.replace( std::array<index_t, 1>{ 0 }, inverted, std::array<index_t, 1>{ 1 }, m_created ) );
+            expect_regions( 2 );
         }
 
         TEST( TriangleChart, ProjectsOntoThePlane )

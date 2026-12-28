@@ -22,7 +22,7 @@ namespace tetramesh::refine
         class refinement
         {
         public:
-            refinement( working_mesh& mesh, std::span<const index_t> triangles, const refine_options& options )
+            refinement( constrained_mesh& mesh, std::span<const index_t> triangles, const refine_options& options )
                 : m_mesh( mesh ), m_state( mesh, triangles, options ), m_steps( m_state ), m_runner( m_state, m_steps ),
                   m_constraints( m_state, m_steps, m_runner ), m_tetrahedra( m_state, m_steps, m_runner ),
                   m_triangles( triangles )
@@ -42,13 +42,13 @@ namespace tetramesh::refine
             template <typename F>
             void for_each_tetrahedron( F&& f ) const
             {
-                for ( index_t t = 0; t < m_mesh.tr.slot_count(); ++t )
+                for ( index_t t = 0; t < m_mesh.tr().slot_count(); ++t )
                     if ( m_mesh.is_tetrahedron( t ) ) f( t );
             }
 
             refine_statistics finish();
 
-            working_mesh& m_mesh;
+            constrained_mesh& m_mesh;
             refinement_state m_state;
             refinement_steps m_steps;
             region_runner m_runner;
@@ -65,7 +65,7 @@ namespace tetramesh::refine
             for_each_tetrahedron(
                 [ & ]( index_t t )
                 {
-                    m_steps.queue().push( queued_tetrahedron{ t, m_mesh.tr.tet( t ).v } );
+                    m_steps.queue().push( queued_tetrahedron{ t, m_mesh.tr().tet( t ).v } );
                 } );
             if ( auto r = drain(); !r ) return std::unexpected( r.error() );
             if ( !m_stats.budget_exhausted )
@@ -82,7 +82,7 @@ namespace tetramesh::refine
                     [ & ]( index_t t )
                     {
                         if ( m_state.too_large( t ) )
-                            m_steps.queue().push( queued_tetrahedron{ t, m_mesh.tr.tet( t ).v } );
+                            m_steps.queue().push( queued_tetrahedron{ t, m_mesh.tr().tet( t ).v } );
                     } );
                 m_stats.size_after_protection_pass = m_steps.queue().tetrahedron_count();
                 if ( auto r = drain(); !r ) return std::unexpected( r.error() );
@@ -92,11 +92,11 @@ namespace tetramesh::refine
 
         result<void> refinement::prepare()
         {
-            m_steps.ensure_slots();
+            m_steps.extend_point_data();
             if ( auto r = m_state.init_chains(); !r ) return r;
             std::vector<index_t> all;
-            for ( index_t t = 0; t < m_mesh.tr.slot_count(); ++t )
-                if ( m_mesh.tr.alive( t ) && !m_mesh.tr.is_ghost( t ) ) all.push_back( t );
+            for ( index_t t = 0; t < m_mesh.tr().slot_count(); ++t )
+                if ( m_mesh.tr().alive( t ) && !m_mesh.tr().is_ghost( t ) ) all.push_back( t );
             m_steps.restore_delaunay( all );
             m_steps.queue().clear();
             m_state.options.progress.check();
@@ -164,13 +164,13 @@ namespace tetramesh::refine
             if ( m_state.floor.has_local() )
             {
                 m_stats.feature_size = std::move( m_state.floor.feature_size() );
-                m_stats.feature_size.resize( m_mesh.tr.store().size(), std::numeric_limits<double>::infinity() );
+                m_stats.feature_size.resize( m_mesh.tr().store().size(), std::numeric_limits<double>::infinity() );
             }
             return std::move( m_stats );
         }
     } // namespace
 
-    result<refine_statistics> refine( working_mesh& mesh, std::span<const index_t> triangles,
+    result<refine_statistics> refine( constrained_mesh& mesh, std::span<const index_t> triangles,
                                       const refine_options& options )
     {
         return refinement( mesh, triangles, options ).run();

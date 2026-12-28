@@ -45,7 +45,7 @@ namespace tetramesh::refine
         bool face_pair( const triple& f, index_t t, std::vector<index_t>& out ) const;
 
         const refinement_state& m_state;
-        const working_mesh& m_mesh;
+        const constrained_mesh& m_mesh;
         const constraint_table& m_constraints;
         std::vector<index_t> m_around;
     };

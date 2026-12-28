@@ -31,7 +31,7 @@ namespace tetramesh::refine
         // The mean of 1 / h^3 at n random points.
         double mean_density( const refinement_state& state, index_t t, std::size_t n )
         {
-            const auto& v = state.mesh.tr.tet( t ).v;
+            const auto& v = state.mesh.tr().tet( t ).v;
             support::splitmix64 random( 0x9E3779B97F4A7C15ull * ( std::uint64_t{ t } + 1 ) );
             double sum = 0;
             for ( std::size_t k = 0; k < n; ++k )
@@ -43,7 +43,7 @@ namespace tetramesh::refine
                 const std::array<double, 4> weight{ u[ 0 ], u[ 1 ] - u[ 0 ], u[ 2 ] - u[ 1 ], 1.0 - u[ 2 ] };
                 vec x{ 0, 0, 0 };
                 for ( std::size_t i = 0; i < 4; ++i ) x = add( x, scale( state.mesh.position( v[ i ] ), weight[ i ] ) );
-                const double h = state.options.size->at( x, state.mesh.region[ t ] );
+                const double h = state.options.size->at( x, state.mesh.region_of( t ) );
                 if ( h > 0 && std::isfinite( h ) ) sum += 1.0 / ( h * h * h );
             }
             return sum / static_cast<double>( n );
@@ -52,7 +52,7 @@ namespace tetramesh::refine
 
     point_forecast forecast_points( const refinement_state& state )
     {
-        const delaunay::triangulation& tr = state.mesh.tr;
+        const delaunay::triangulation& tr = state.mesh.tr();
         const auto forecast = [ inputs = static_cast<double>( tr.store().input_count() ) ]( double integral )
         {
             // A tiny h must not overflow.

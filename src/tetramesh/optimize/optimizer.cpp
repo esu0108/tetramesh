@@ -23,7 +23,7 @@ namespace tetramesh::optimize
         class improver
         {
         public:
-            improver( working_mesh& mesh, const optimize_options& options )
+            improver( constrained_mesh& mesh, const optimize_options& options )
                 : m_context( mesh, options ), m_flipper( m_context ), m_smoother( m_context )
             {
             }
@@ -52,10 +52,9 @@ namespace tetramesh::optimize
         class optimizer
         {
         public:
-            optimizer( working_mesh& mesh, const optimize_options& options )
+            optimizer( constrained_mesh& mesh, const optimize_options& options )
                 : m_mesh( mesh ), m_options( options ), m_improver( mesh, options ), m_context( m_improver.context() )
             {
-                m_mesh.ensure_slots();
             }
 
             optimize_statistics run();
@@ -77,13 +76,13 @@ namespace tetramesh::optimize
             std::vector<char> vertices_to_repair() const;
             [[nodiscard]] bool is_inverted( index_t t ) const
             {
-                return m_mesh.is_tetrahedron( t ) && !m_mesh.is_positive_rounded( m_mesh.tr.tet( t ).v );
+                return m_mesh.is_tetrahedron( t ) && !m_mesh.is_positive_rounded( m_mesh.tr().tet( t ).v );
             }
             // In the order of the slots.
             std::vector<index_t> inverted_tetrahedra() const;
             double min_dihedral() const;
 
-            working_mesh& m_mesh;
+            constrained_mesh& m_mesh;
             const optimize_options& m_options;
             improver m_improver;
             improvement_context& m_context;
@@ -125,7 +124,7 @@ namespace tetramesh::optimize
             const std::size_t before = m_stats.round_changes;
             for ( std::size_t round = 0; round < m_options.max_rounds && !m_options.repair_only; ++round )
             {
-                const std::size_t regions = m_options.regions.count( pending.size(), m_mesh.tr.store().size() );
+                const std::size_t regions = m_options.regions.count( pending.size(), m_mesh.tr().store().size() );
                 if ( regions < 2 ) break;
                 pending = run_round( work, pending, regions );
             }
@@ -142,15 +141,15 @@ namespace tetramesh::optimize
             centers.reserve( items.size() );
             for ( const std::size_t j : items )
             {
-                const auto p = m_mesh.corners( m_mesh.tr.tet( work[ j ].t ).v );
+                const auto p = m_mesh.corners( m_mesh.tr().tet( work[ j ].t ).v );
                 centers.push_back( scale( add( add( p[ 0 ], p[ 1 ] ), add( p[ 2 ], p[ 3 ] ) ), 0.25 ) );
             }
-            rounds::region_round round( m_mesh.tr, centers, regions, m_stats.parallel_rounds++, m_options.threads );
+            rounds::region_round round( m_mesh, centers, regions, m_stats.parallel_rounds++, m_options.threads );
             std::vector<rounds::work_share> shares =
                 rounds::share_work( round, items, centers,
                                     [ & ]( const rounds::round_region& region, std::size_t j )
                                     {
-                                        return region.owns( m_mesh.tr.tet( work[ j ].t ).v );
+                                        return region.owns( m_mesh.tr().tet( work[ j ].t ).v );
                                     } );
 
             // Released slots are used again, so the need is small. An operation without slots
@@ -158,8 +157,7 @@ namespace tetramesh::optimize
             std::vector<std::size_t> slots;
             for ( const rounds::work_share& share : shares ) slots.push_back( share.size() / 2 + 256 );
             round.begin( slots, std::vector<std::size_t>( regions, 0 ) );
-            m_mesh.ensure_slots();
-            m_context.attempts.reserve( m_mesh.tr.store().size() );
+            m_context.attempts.reserve( m_mesh.tr().store().size() );
 
             struct region_part
             {
@@ -203,9 +201,9 @@ namespace tetramesh::optimize
 
         std::vector<char> optimizer::vertices_to_repair() const
         {
-            std::vector<char> near( m_mesh.tr.store().size(), 0 );
+            std::vector<char> near( m_mesh.tr().store().size(), 0 );
             for ( const index_t t : inverted_tetrahedra() )
-                for ( const index_t v : m_mesh.tr.tet( t ).v ) near[ v ] = 1;
+                for ( const index_t v : m_mesh.tr().tet( t ).v ) near[ v ] = 1;
             return near;
         }
 
@@ -214,14 +212,14 @@ namespace tetramesh::optimize
             const std::vector<char> near = m_options.repair_only ? vertices_to_repair() : std::vector<char>();
             // In the order of the slots.
             const auto parts = support::map_chunks<std::vector<rated_tetrahedron>>(
-                m_mesh.tr.slot_count(), 4096, m_options.threads,
+                m_mesh.tr().slot_count(), 4096, m_options.threads,
                 [ & ]( std::size_t begin, std::size_t end )
                 {
                     std::vector<rated_tetrahedron> part;
                     for ( auto t = static_cast<index_t>( begin ); t < end; ++t )
                     {
                         if ( !m_mesh.is_tetrahedron( t ) ) continue;
-                        const auto& v = m_mesh.tr.tet( t ).v;
+                        const auto& v = m_mesh.tr().tet( t ).v;
                         if ( m_options.repair_only && !near[ v[ 0 ] ] && !near[ v[ 1 ] ] && !near[ v[ 2 ] ] &&
                              !near[ v[ 3 ] ] )
                             continue;
@@ -240,13 +238,13 @@ namespace tetramesh::optimize
         {
             const auto on_surface = [ & ]( index_t v )
             {
-                return !m_mesh.tr.store().is_interior( v );
+                return !m_mesh.tr().store().is_interior( v );
             };
             std::vector<rated_tetrahedron> work = poor_tetrahedra();
             std::erase_if( work,
                            [ & ]( const rated_tetrahedron& w )
                            {
-                               const auto& v = m_mesh.tr.tet( w.t ).v;
+                               const auto& v = m_mesh.tr().tet( w.t ).v;
                                return !std::all_of( v.begin(), v.end(), on_surface );
                            } );
             inserter insertion( m_context );
@@ -278,7 +276,7 @@ namespace tetramesh::optimize
         std::vector<index_t> optimizer::inverted_tetrahedra() const
         {
             const auto parts = support::map_chunks<std::vector<index_t>>(
-                m_mesh.tr.slot_count(), 4096, m_options.threads,
+                m_mesh.tr().slot_count(), 4096, m_options.threads,
                 [ & ]( std::size_t begin, std::size_t end )
                 {
                     std::vector<index_t> part;
@@ -294,13 +292,13 @@ namespace tetramesh::optimize
         double optimizer::min_dihedral() const
         {
             const std::vector<double> parts =
-                support::map_chunks<double>( m_mesh.tr.slot_count(), 4096, m_options.threads,
+                support::map_chunks<double>( m_mesh.tr().slot_count(), 4096, m_options.threads,
                                              [ & ]( std::size_t begin, std::size_t end )
                                              {
                                                  geometry::smallest_dihedral smallest;
                                                  for ( auto t = static_cast<index_t>( begin ); t < end; ++t )
                                                      if ( m_mesh.is_tetrahedron( t ) )
-                                                         smallest.include( m_mesh.corners( m_mesh.tr.tet( t ).v ) );
+                                                         smallest.include( m_mesh.corners( m_mesh.tr().tet( t ).v ) );
                                                  return smallest.degrees();
                                              } );
             double smallest = 180;
@@ -309,7 +307,7 @@ namespace tetramesh::optimize
         }
     } // namespace
 
-    result<optimize_statistics> optimize( working_mesh& mesh, const optimize_options& options )
+    result<optimize_statistics> optimize( constrained_mesh& mesh, const optimize_options& options )
     {
         return optimizer( mesh, options ).run();
     }

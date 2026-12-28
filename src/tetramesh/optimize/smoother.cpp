@@ -26,14 +26,14 @@ namespace tetramesh::optimize
 
     bool smoother::movable( index_t v ) const
     {
-        const point_kind k = m_mesh.tr.store().kind( v );
+        const point_kind k = m_mesh.tr().store().kind( v );
         return k == point_kind::interior ||
                ( m_context.options.boundary_smoothing && ( k == point_kind::segment || k == point_kind::facet ) );
     }
 
     bool smoother::smooth( index_t t )
     {
-        const tetrahedron_vertices v = m_mesh.tr.tet( t ).v;
+        const tetrahedron_vertices v = m_mesh.tr().tet( t ).v;
         return std::any_of( v.begin(), v.end(),
                             [ & ]( index_t x )
                             {
@@ -47,7 +47,7 @@ namespace tetramesh::optimize
         return m_context.try_once(
             [ & ]
             {
-                return m_mesh.tr.store().is_interior( v ) ? smooth_interior( v ) : smooth_on_boundary( v );
+                return m_mesh.tr().store().is_interior( v ) ? smooth_interior( v ) : smooth_on_boundary( v );
             },
             [ & ]
             {
@@ -60,7 +60,7 @@ namespace tetramesh::optimize
         m_rated.clear();
         for ( index_t t : m_star )
         {
-            const tetrahedron_vertices& tet = m_mesh.tr.tet( t ).v;
+            const tetrahedron_vertices& tet = m_mesh.tr().tet( t ).v;
             const std::array<vec, 4> corners = m_mesh.corners( tet );
             m_rated.push_back( { m_measure.quality( corners ), t, corners, support::place_of( tet, v ) } );
         }
@@ -85,7 +85,7 @@ namespace tetramesh::optimize
         limit_budget after;
         for ( const star_member& s : m_rated )
         {
-            after.add( m_measure.excess( s.corners, m_mesh.region[ s.t ] ) );
+            after.add( m_measure.excess( s.corners, m_mesh.region_of( s.t ) ) );
             if ( after.nothing_over() ) continue;
             if ( !m_allowed ) m_allowed = m_measure.allowed_for( m_star );
             if ( !after.within( *m_allowed ) ) return -1;
@@ -98,7 +98,7 @@ namespace tetramesh::optimize
         vec sum{ 0, 0, 0 };
         std::size_t count = 0;
         for ( index_t t : m_star )
-            for ( index_t x : m_mesh.tr.tet( t ).v )
+            for ( index_t x : m_mesh.tr().tet( t ).v )
                 if ( x != v )
                 {
                     sum = add( sum, m_mesh.position( x ) );
@@ -109,7 +109,7 @@ namespace tetramesh::optimize
         // The apex of the regular tetrahedron on the face opposite v.
         std::array<vec, 3> f{};
         std::size_t k = 0;
-        for ( index_t x : m_mesh.tr.tet( m_rated.front().t ).v )
+        for ( index_t x : m_mesh.tr().tet( m_rated.front().t ).v )
             if ( x != v ) f[ k++ ] = m_mesh.position( x );
         const vec centroid = scale( add( add( f[ 0 ], f[ 1 ] ), f[ 2 ] ), 1.0 / 3.0 );
         const vec normal = geometry::triangle_normal( f[ 0 ], f[ 1 ], f[ 2 ] );
@@ -128,14 +128,14 @@ namespace tetramesh::optimize
     {
         const auto positive = [ & ]( index_t t )
         {
-            return m_mesh.is_positive( m_mesh.tr.tet( t ).v );
+            return m_mesh.is_positive( m_mesh.tr().tet( t ).v );
         };
         return std::all_of( m_star.begin(), m_star.end(), positive );
     }
 
     bool smoother::interior_star( index_t v )
     {
-        m_mesh.tr.star_with_ghosts( v, m_star );
+        m_mesh.tr().star_with_ghosts( v, m_star );
         return std::all_of( m_star.begin(), m_star.end(),
                             [ & ]( index_t t )
                             {
@@ -166,7 +166,7 @@ namespace tetramesh::optimize
         if ( !( best_quality > before ) ) return false;
         const auto move = [ & ]( const vec& p )
         {
-            return delaunay::point_editor( m_mesh.tr ).move_interior( v, p );
+            return m_mesh.points().move_interior( v, p );
         };
         if ( !move( best ) ) return false;
         if ( !star_is_positive() )
@@ -209,7 +209,7 @@ namespace tetramesh::optimize
 
     bool smoother::boundary_star( index_t v )
     {
-        m_mesh.tr.star( v, m_star );
+        m_mesh.tr().star( v, m_star );
         // Empty for a point of the boundary recovery outside the meshed spaces.
         return !m_star.empty() && std::all_of( m_star.begin(), m_star.end(),
                                                [ & ]( index_t t )
@@ -220,7 +220,7 @@ namespace tetramesh::optimize
 
     std::optional<smoother::boundary_chart> smoother::segment_chart_of( index_t v ) const
     {
-        const geometry::point_store& store = m_mesh.tr.store();
+        const geometry::point_store& store = m_mesh.tr().store();
         const auto q = store.segment_point( v );
         const input_segment segment{ q.a, q.b };
         boundary_chart c;
@@ -231,7 +231,7 @@ namespace tetramesh::optimize
         c.low = -1;
         c.high = 2;
         for ( index_t t : m_star )
-            for ( index_t x : m_mesh.tr.tet( t ).v )
+            for ( index_t x : m_mesh.tr().tet( t ).v )
             {
                 if ( x == v || !m_constraints.has_edge( edge_key( v, x ) ) ) continue;
                 const double u = segment_parameter( store, x, segment );
@@ -245,7 +245,7 @@ namespace tetramesh::optimize
 
     std::optional<smoother::boundary_chart> smoother::chart_of( index_t v ) const
     {
-        const geometry::point_store& store = m_mesh.tr.store();
+        const geometry::point_store& store = m_mesh.tr().store();
         if ( store.kind( v ) == point_kind::segment ) return segment_chart_of( v );
         const auto& q = store.facet_point_of( v );
         boundary_chart c;
@@ -281,7 +281,7 @@ namespace tetramesh::optimize
             }
         }
         if ( !( best_quality > before ) ) return false;
-        delaunay::point_editor points( m_mesh.tr );
+        delaunay::point_editor points = m_mesh.points();
         if ( !chart->move( points, v, best ) ) return false;
         if ( !star_is_positive() )
         {

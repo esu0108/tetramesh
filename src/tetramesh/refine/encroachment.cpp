@@ -13,7 +13,7 @@ namespace tetramesh::refine
 {
     bool encroachment::counts_for_edge( index_t w ) const
     {
-        return w >= m_state.options.given_points && m_mesh.tr.store().is_interior( w );
+        return w >= m_state.options.given_points && m_mesh.tr().store().is_interior( w );
     }
 
     bool encroachment::counts_for_face( index_t w, const triple& f ) const
@@ -48,7 +48,7 @@ namespace tetramesh::refine
 
     index_t encroachment::tetrahedron_at( index_t u, index_t v, index_t near ) const
     {
-        const delaunay::triangulation& tr = m_mesh.tr;
+        const delaunay::triangulation& tr = m_mesh.tr();
         const bool contains_edge = near < tr.slot_count() && tr.alive( near ) && has_vertex( tr.tet( near ).v, u ) &&
                                    has_vertex( tr.tet( near ).v, v );
         return contains_edge ? near : tr.tetrahedron_at_edge( u, v );
@@ -56,7 +56,7 @@ namespace tetramesh::refine
 
     bool encroachment::face_pair( const triple& f, index_t t, std::vector<index_t>& out ) const
     {
-        const delaunay::triangulation& tr = m_mesh.tr;
+        const delaunay::triangulation& tr = m_mesh.tr();
         if ( t >= tr.slot_count() || !tr.alive( t ) ) return false;
         const auto& tet = tr.tet( t );
         if ( !has_vertex( tet.v, f[ 0 ] ) || !has_vertex( tet.v, f[ 1 ] ) || !has_vertex( tet.v, f[ 2 ] ) )
@@ -71,7 +71,7 @@ namespace tetramesh::refine
 
     bool encroachment::blocks_delaunay( index_t start, index_t u, index_t v ) const
     {
-        const delaunay::triangulation& tr = m_mesh.tr;
+        const delaunay::triangulation& tr = m_mesh.tr();
         // Whether the face uvw needs no flip, or one that keeps uv.
         const auto is_free = [ & ]( index_t t, index_t w )
         {
@@ -94,22 +94,22 @@ namespace tetramesh::refine
         if ( blocks_delaunay( start, u, v ) ) return true;
         if ( m_state.is_protected( u ) && m_state.is_protected( v ) ) return false;
         // Stops at the first one.
-        return !m_mesh.tr.walk_around_edge( start, u, v,
-                                            [ & ]( index_t, index_t w )
-                                            {
-                                                return w == delaunay::infinite_vertex || !counts_for_edge( w ) ||
-                                                       !encroaches( m_mesh.position( w ), u, v );
-                                            } );
+        return !m_mesh.tr().walk_around_edge( start, u, v,
+                                              [ & ]( index_t, index_t w )
+                                              {
+                                                  return w == delaunay::infinite_vertex || !counts_for_edge( w ) ||
+                                                         !encroaches( m_mesh.position( w ), u, v );
+                                              } );
     }
 
     bool encroachment::face_encroached( const triple& f, index_t near )
     {
         const auto [ a, b, c ] = f;
         if ( m_state.is_protected( a ) && m_state.is_protected( b ) && m_state.is_protected( c ) ) return false;
-        if ( !face_pair( f, near, m_around ) ) m_mesh.tr.star( a, m_around );
+        if ( !face_pair( f, near, m_around ) ) m_mesh.tr().star( a, m_around );
         for ( index_t t : m_around )
         {
-            const auto& tv = m_mesh.tr.tet( t ).v;
+            const auto& tv = m_mesh.tr().tet( t ).v;
             if ( !has_vertex( tv, b ) || !has_vertex( tv, c ) ) continue;
             const index_t w = other_vertex( tv, a, b, c );
             if ( counts_for_face( w, f ) && encroaches_triangle( m_mesh.position( w ), m_mesh.position( a ),

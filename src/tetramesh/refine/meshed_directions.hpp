@@ -1,6 +1,6 @@
 #pragma once
 
-#include "tetramesh/editing/working_mesh.hpp"
+#include "tetramesh/editing/constrained_mesh.hpp"
 #include "tetramesh/refine/geometry.hpp"
 
 #include <array>
@@ -16,7 +16,7 @@ namespace tetramesh::refine
         /// None until tetrahedra are added.
         explicit meshed_directions( const vec& from ) : m_from( from ) {}
         /// Those at a vertex.
-        [[nodiscard]] static meshed_directions at_vertex( const working_mesh& mesh, index_t v );
+        [[nodiscard]] static meshed_directions at_vertex( const constrained_mesh& mesh, index_t v );
 
         /// Adds the tetrahedron of the point and these corners. A flat one adds nothing.
         void add( const vec& a, const vec& b, const vec& c );

@@ -4,7 +4,7 @@
 
 #include "tetramesh/delaunay/point_editor.hpp"
 #include "tetramesh/delaunay/triangulation.hpp"
-#include "tetramesh/editing/working_mesh.hpp"
+#include "tetramesh/editing/constrained_mesh.hpp"
 #include "tetramesh/geometry/common_planes.hpp"
 #include "tetramesh/geometry/point_store.hpp"
 #include "tetramesh/geometry/vec3.hpp"

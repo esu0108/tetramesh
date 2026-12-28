@@ -1,7 +1,7 @@
 #pragma once
 
 #include "tetramesh/editing/constraint_table.hpp"
-#include "tetramesh/editing/working_mesh.hpp"
+#include "tetramesh/editing/constrained_mesh.hpp"
 #include "tetramesh/optimize/attempt_memory.hpp"
 #include "tetramesh/optimize/optimizer.hpp"
 #include "tetramesh/optimize/quality_limits.hpp"
@@ -36,7 +36,7 @@ namespace tetramesh::optimize
     /// region of a parallel round.
     struct improvement_context
     {
-        working_mesh& mesh;
+        constrained_mesh& mesh;
         const optimize_options& options;
         constraint_table constraints;
         quality_measure measure;
@@ -47,7 +47,7 @@ namespace tetramesh::optimize
         bool foreign = false;                         ///< the current operation needs another region
 
         /// For the main loop.
-        improvement_context( working_mesh& working, const optimize_options& opt );
+        improvement_context( constrained_mesh& working, const optimize_options& opt );
         /// For a region.
         improvement_context( improvement_context& main, const rounds::round_region& own );
         improvement_context( const improvement_context& ) = delete;
@@ -55,13 +55,13 @@ namespace tetramesh::optimize
 
         [[nodiscard]] bool is_poor( index_t t ) const
         {
-            return mesh.is_tetrahedron( t ) && measure.quality( mesh.tr.tet( t ).v ) < threshold;
+            return mesh.is_tetrahedron( t ) && measure.quality( mesh.tr().tet( t ).v ) < threshold;
         }
 
         /// Whether t may be changed. If not, sets `foreign`.
         [[nodiscard]] bool owns( index_t t )
         {
-            if ( region == nullptr || region->owns( mesh.tr.tet( t ).v ) ) return true;
+            if ( region == nullptr || region->owns( mesh.tr().tet( t ).v ) ) return true;
             foreign = true;
             return false;
         }

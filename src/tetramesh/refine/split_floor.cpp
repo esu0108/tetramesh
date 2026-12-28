@@ -23,8 +23,8 @@ namespace tetramesh::refine
         class vertex_neighbors
         {
         public:
-            vertex_neighbors( const working_mesh& mesh, unsigned threads )
-                : m_parts( support::map_chunks<part>( mesh.tr.store().size(), grain, threads,
+            vertex_neighbors( const constrained_mesh& mesh, unsigned threads )
+                : m_parts( support::map_chunks<part>( mesh.tr().store().size(), grain, threads,
                                                       [ & ]( std::size_t begin, std::size_t end )
                                                       {
                                                           return find( mesh, begin, end );
@@ -47,7 +47,7 @@ namespace tetramesh::refine
                 std::vector<index_t> neighbors;
             };
 
-            static part find( const working_mesh& mesh, std::size_t begin, std::size_t end )
+            static part find( const constrained_mesh& mesh, std::size_t begin, std::size_t end )
             {
                 part p;
                 std::vector<index_t> star, around;
@@ -55,10 +55,10 @@ namespace tetramesh::refine
                 {
                     p.start.push_back( p.neighbors.size() );
                     around.clear();
-                    mesh.tr.star( v, star );
+                    mesh.tr().star( v, star );
                     for ( const index_t t : star )
                         if ( mesh.is_tetrahedron( t ) )
-                            for ( const index_t x : mesh.tr.tet( t ).v )
+                            for ( const index_t x : mesh.tr().tet( t ).v )
                                 if ( x != v ) around.push_back( x );
                     std::sort( around.begin(), around.end() );
                     around.erase( std::unique( around.begin(), around.end() ), around.end() );
@@ -74,7 +74,8 @@ namespace tetramesh::refine
 
     edge_floor split_floor::at( const vec& x, index_t t, const purpose& why ) const
     {
-        const double h = m_size == nullptr ? infinity : std::min( why.size, m_size->graded( x, m_mesh.region[ t ] ) );
+        const double h =
+            m_size == nullptr ? infinity : std::min( why.size, m_size->graded( x, m_mesh.region_of( t ) ) );
         return edge_floor( m_global, m_local_factor, h ).with_local_scaled( why.ratio );
     }
 
@@ -87,12 +88,12 @@ namespace tetramesh::refine
             if ( has_local() ) feature_size = std::min( feature_size, m_feature_size[ v ] );
             centroid = add( centroid, scale( m_mesh.position( v ), 1.0 / static_cast<double>( vertices.size() ) ) );
         }
-        return at( centroid, m_mesh.tr.incident_tetrahedron( *vertices.begin() ), why ).at( feature_size );
+        return at( centroid, m_mesh.tr().incident_tetrahedron( *vertices.begin() ), why ).at( feature_size );
     }
 
     void split_floor::init_feature_size( const feature_field& field, unsigned threads )
     {
-        const geometry::point_store& store = m_mesh.tr.store();
+        const geometry::point_store& store = m_mesh.tr().store();
         m_feature_size.assign( store.size(), infinity );
         const auto directions = [ & ]( index_t v )
         {
@@ -133,7 +134,7 @@ namespace tetramesh::refine
 
     void split_floor::rename_vertices( const std::vector<index_t>& new_id )
     {
-        std::vector<double> renamed( m_mesh.tr.store().size(), infinity );
+        std::vector<double> renamed( m_mesh.tr().store().size(), infinity );
         for ( std::size_t v = 0; v < new_id.size() && v < m_feature_size.size(); ++v )
             if ( new_id[ v ] != invalid_index ) renamed[ new_id[ v ] ] = m_feature_size[ v ];
         m_feature_size = std::move( renamed );

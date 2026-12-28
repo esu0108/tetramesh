@@ -6,7 +6,7 @@
 
 #include "tetramesh/adapt/tet_locator.hpp"
 #include "tetramesh/delaunay/triangulation.hpp"
-#include "tetramesh/editing/working_mesh.hpp"
+#include "tetramesh/editing/constrained_mesh.hpp"
 #include "tetramesh/improvement.hpp"
 #include "tetramesh/support/run_monitor.hpp"
 
@@ -21,14 +21,10 @@
 
 namespace tetramesh::remesh
 {
-    /// The internal state of a generated mesh. Tetrahedron t of the mesh is slot t of the
-    /// triangulation.
+    /// The internal state of a generated mesh. Its tetrahedron t is slot t of the triangulation.
     struct domain_state
     {
-        std::optional<delaunay::triangulation> tr;
-        editing::face_map constraint_faces;
-        editing::edge_map constraint_edges;
-        std::vector<std::int32_t> region; ///< per tetrahedron slot
+        std::optional<editing::constrained_mesh> mesh; ///< set by rebuild(), until finish()
 
         bool merged = false;                                       ///< with merged coplanar groups
         std::span<const index_t> triangles;                        ///< what was meshed: the input or its merged groups
@@ -37,8 +33,6 @@ namespace tetramesh::remesh
         std::unordered_map<std::uint64_t, index_t> given_segments; ///< edge key -> first input segment
         std::vector<index_t> segment_list;                         ///< their vertex pairs
         bool uncovered = false;                                    ///< part of the input is not in the given mesh
-
-        [[nodiscard]] editing::working_mesh mesh() { return { *tr, constraint_faces, constraint_edges, region }; }
     };
 
     [[nodiscard]] result<domain_state> rebuild( const tet_mesh& mesh, const surface_mesh_view& input, unsigned threads,

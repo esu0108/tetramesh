@@ -100,7 +100,7 @@ namespace tetramesh::refine
         index_t tetrahedron_with( std::initializer_list<index_t> vertices );
 
         refinement_state& m_state;
-        working_mesh& m_mesh;
+        constrained_mesh& m_mesh;
         work_queue& m_created;
         current_region m_region;
         constrained_editor m_editor;

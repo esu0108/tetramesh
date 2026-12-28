@@ -11,8 +11,8 @@ namespace tetramesh::refine
     {
     public:
         /// region: nullptr outside rounds.
-        point_source( delaunay::triangulation& tr, refinement_region* region )
-            : m_points( tr, region != nullptr ? region->access.region.context : nullptr ), m_region( region )
+        point_source( constrained_mesh& mesh, refinement_region* region )
+            : m_points( mesh.points( region != nullptr ? region->access.region.context : nullptr ) ), m_region( region )
         {
         }
 

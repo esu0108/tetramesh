@@ -43,7 +43,7 @@ namespace tetramesh::optimize
         bool commit( index_t p, const star_region& region );
 
         improvement_context& m_context;
-        working_mesh& m_mesh;
+        constrained_mesh& m_mesh;
         const constraint_table& m_constraints;
         const quality_measure& m_measure;
     };

@@ -1,6 +1,6 @@
 #pragma once
 
-#include "tetramesh/editing/working_mesh.hpp"
+#include "tetramesh/editing/constrained_mesh.hpp"
 #include "tetramesh/refine/geometry.hpp"
 
 #include <algorithm>
@@ -25,7 +25,7 @@ namespace tetramesh::refine
         };
 
         /// inner_edges: the edges inside of a facet of several triangles.
-        input_triangles( const working_mesh& mesh, std::span<const index_t> triangles,
+        input_triangles( const constrained_mesh& mesh, std::span<const index_t> triangles,
                          std::unordered_set<std::uint64_t> inner_edges )
             : m_mesh( mesh ), m_vertices( triangles ), m_inner_edges( std::move( inner_edges ) )
         {
@@ -80,7 +80,7 @@ namespace tetramesh::refine
         }
 
     private:
-        const working_mesh& m_mesh;
+        const constrained_mesh& m_mesh;
         std::span<const index_t> m_vertices;
         std::unordered_set<std::uint64_t> m_inner_edges;
     };

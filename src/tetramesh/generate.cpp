@@ -4,14 +4,13 @@
 #include "tetramesh/delaunay/triangulation.hpp"
 #include "tetramesh/delaunay/validate.hpp"
 #include "tetramesh/geometry/point_store.hpp"
-#include "tetramesh/geometry/predicates.hpp"
 #include "tetramesh/improvement.hpp"
 #include "tetramesh/mesh_output.hpp"
 #include "tetramesh/surface_facets.hpp"
 #include "tetramesh/internal_options.hpp"
 #include "tetramesh/option_checks.hpp"
 #include "tetramesh/refine/refiner.hpp"
-#include "tetramesh/editing/working_mesh.hpp"
+#include "tetramesh/editing/constrained_mesh.hpp"
 #include "tetramesh/sizing/size_evaluator.hpp"
 #include "tetramesh/spaces.hpp"
 #include "tetramesh/support/guard.hpp"
@@ -199,13 +198,14 @@ namespace tetramesh
             // Refinement, optimization and the repair of rounding.
             [[nodiscard]] result<void> refine_and_optimize();
             // The part of it that changes the tetrahedra.
-            [[nodiscard]] result<void> change_tetrahedra( editing::working_mesh mesh );
+            [[nodiscard]] result<void> change_tetrahedra( editing::constrained_mesh& mesh );
             [[nodiscard]] result<generate_result> output();
 
             [[nodiscard]] bool has_rounding_inversions() const;
             // Finds errors of a stage early. That no tetrahedra overlap is confirmed at the end, by
             // validate_mesh().
-            [[nodiscard]] result<void> check_structure( delaunay::check_level level, const char* after );
+            [[nodiscard]] result<void> check_structure( const triangulation& tr, delaunay::check_level level,
+                                                        const char* after );
 
             const surface_mesh_view& m_surface;
             const generate_options& m_options;
@@ -217,11 +217,13 @@ namespace tetramesh
             const geometry::point_store& m_input;
             detail::surface_facets m_facets;
 
+            // Until the outside is removed.
             std::optional<triangulation> m_tr;
             editing::face_map m_faces;
             editing::edge_map m_edges;
+            // From then on.
+            std::optional<editing::constrained_mesh> m_mesh;
             std::unordered_map<std::uint64_t, index_t> m_given_segments; // edge key -> first input segment
-            std::vector<std::int32_t> m_region; // per tetrahedron slot, once only meshed spaces are left
             std::size_t m_hole_spaces = 0;
 
             generate_statistics m_recovered;
@@ -241,7 +243,7 @@ namespace tetramesh
             m_tr.emplace( std::move( *built ) );
             // Only signs that are not exact can contradict each other.
             return m_input.has_planes()
-                       ? check_structure( delaunay::check_level::structure, "the first tetrahedralization" )
+                       ? check_structure( *m_tr, delaunay::check_level::structure, "the first tetrahedralization" )
                        : result<void>();
         }
 
@@ -265,7 +267,8 @@ namespace tetramesh
                                                        *segments, facet_options );
             if ( !facets ) return with_stage( facets.error(), failure_stage::facet_recovery );
             m_watch.lap( m_times.facet_recovery );
-            if ( auto r = check_structure( delaunay::check_level::neighbors, "boundary recovery" ); !r ) return r;
+            if ( auto r = check_structure( *m_tr, delaunay::check_level::neighbors, "boundary recovery" ); !r )
+                return r;
 
             m_recovered.recovery.missing_segments = segments->statistics.initially_missing;
             m_recovered.recovery.missing_facets = facets->statistics.initially_missing;
@@ -276,10 +279,11 @@ namespace tetramesh
             return {};
         }
 
-        result<void> generation::check_structure( delaunay::check_level level, const char* after )
+        result<void> generation::check_structure( const triangulation& tr, delaunay::check_level level,
+                                                  const char* after )
         {
             m_monitor.check();
-            const auto check = delaunay::check_triangulation( *m_tr, level, m_options.threads );
+            const auto check = delaunay::check_triangulation( tr, level, m_options.threads );
             if ( !check.ok ) return invalid_after( after, check.message );
             return {};
         }
@@ -292,9 +296,9 @@ namespace tetramesh
             if ( !spaces ) return std::unexpected( spaces.error() );
             for ( std::uint32_t c = detail::outside_component + 1; c < spaces->count; ++c )
                 m_hole_spaces += spaces->meshed[ c ] ? 0u : 1u;
-            m_region.assign( m_tr->slot_count(), 0 );
+            std::vector<std::int32_t> regions( m_tr->slot_count(), 0 );
             for ( index_t t = 0; t < m_tr->slot_count(); ++t )
-                if ( m_tr->alive( t ) ) m_region[ t ] = spaces->region[ spaces->component[ t ] ];
+                if ( m_tr->alive( t ) ) regions[ t ] = spaces->region[ spaces->component[ t ] ];
             const auto is_meshed = [ & ]( index_t t )
             {
                 return spaces->meshed[ spaces->component[ t ] ] != 0;
@@ -305,6 +309,8 @@ namespace tetramesh
             if ( m_options.region_seeds.empty() && !edges.empty() ) return segment_outside( edges.front() );
             for ( const support::triple& f : spaces->left_out ) m_faces.erase( f );
             for ( const std::uint64_t k : edges ) m_edges.erase( k );
+            m_mesh.emplace( std::move( *m_tr ), std::move( m_faces ), std::move( m_edges ), std::move( regions ) );
+            m_tr.reset();
             m_watch.lap( m_times.regions );
             return {};
         }
@@ -342,15 +348,9 @@ namespace tetramesh
 
         bool generation::has_rounding_inversions() const
         {
-            const geometry::point_store& s = m_tr->store();
-            for ( index_t t = 0; t < m_tr->slot_count(); ++t )
-            {
-                if ( !m_tr->alive( t ) || m_tr->is_ghost( t ) ) continue;
-                const auto& v = m_tr->tet( t ).v;
-                if ( geometry::orient3d( s.approx( v[ 0 ] ), s.approx( v[ 1 ] ), s.approx( v[ 2 ] ),
-                                         s.approx( v[ 3 ] ) ) != geometry::sign::positive )
-                    return true;
-            }
+            const triangulation& tr = m_mesh->tr();
+            for ( index_t t = 0; t < tr.slot_count(); ++t )
+                if ( m_mesh->is_tetrahedron( t ) && !m_mesh->is_positive_rounded( tr.tet( t ).v ) ) return true;
             return false;
         }
 
@@ -359,15 +359,13 @@ namespace tetramesh
             if ( !m_options.refinement.enabled && !m_options.optimization.enabled &&
                  !( m_options.repair_rounding && has_rounding_inversions() ) )
                 return {};
-            editing::working_mesh mesh{ *m_tr, m_faces, m_edges, m_region };
-            mesh.ensure_slots();
             m_monitor.check();
-            if ( auto r = change_tetrahedra( mesh ); !r )
+            if ( auto r = change_tetrahedra( *m_mesh ); !r )
                 return with_stage( r.error(), failure_stage::output_validation );
-            return check_structure( delaunay::check_level::neighbors, "refinement or optimization" );
+            return check_structure( m_mesh->tr(), delaunay::check_level::neighbors, "refinement or optimization" );
         }
 
-        result<void> generation::change_tetrahedra( editing::working_mesh mesh )
+        result<void> generation::change_tetrahedra( editing::constrained_mesh& mesh )
         {
             const refinement_options& refinement = m_options.refinement;
             const sizing::size_evaluator size( refinement.size, mesh.region_borders() );
@@ -402,15 +400,15 @@ namespace tetramesh
         result<generate_result> generation::output()
         {
             m_monitor.begin( progress_stage::output );
-            auto built = detail::build_tet_mesh( *m_tr, m_surface.coordinates, m_region, m_faces,
-                                                 m_facets.surface_ids(), m_options.plc );
+            auto built =
+                detail::build_tet_mesh( *m_mesh, m_surface.coordinates, m_facets.surface_ids(), m_options.plc );
             if ( !built )
                 return std::unexpected( error{ error_code::internal_error,
                                                "generate: " + built.error().message,
                                                failure_stage::output_validation,
                                                {} } );
             generate_result out = std::move( *built );
-            detail::store_segment_edges( out.mesh, m_edges, m_given_segments );
+            detail::store_segment_edges( out.mesh, m_mesh->edges(), m_given_segments );
             m_facets.store( out.mesh );
             if ( m_input.has_planes() ) out.mesh.coplanar_tolerance = m_merge_distance;
             out.statistics.recovery = m_recovered.recovery;
@@ -418,8 +416,7 @@ namespace tetramesh
             detail::store_refinement_results( out.statistics.refinement, out.mesh.diagnostics, m_refined );
             detail::store_optimization_results( out.statistics, m_improved );
             // Free the memory before the check of the output.
-            m_tr.reset();
-            m_faces = {};
+            m_mesh.reset();
             m_watch.lap( m_times.output );
             m_monitor.check();
             auto checked = detail::check_output( out.mesh, m_surface, m_options.threads,

@@ -38,11 +38,10 @@ namespace tetramesh::refine
         return c;
     }
 
-    void refinement_steps::ensure_slots()
+    void refinement_steps::extend_point_data()
     {
         refinement_state& state = m_context.state;
-        state.mesh.ensure_slots();
-        if ( state.floor.has_local() ) state.floor.feature_size().resize( state.mesh.tr.store().size(), 0.0 );
+        if ( state.floor.has_local() ) state.floor.feature_size().resize( state.mesh.tr().store().size(), 0.0 );
     }
 
     void refinement_steps::merge( const refinement_steps& region )

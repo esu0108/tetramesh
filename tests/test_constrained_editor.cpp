@@ -1,6 +1,5 @@
 #include "triangulations.hpp"
 
-#include "tetramesh/delaunay/point_editor.hpp"
 #include "tetramesh/refine/constrained_editor.hpp"
 
 #include <gtest/gtest.h>
@@ -8,6 +7,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <utility>
 #include <vector>
 
 namespace tetramesh::refine
@@ -36,19 +36,19 @@ namespace tetramesh::refine
                 tets.push_back( { a + 1, a, a + 2, a + 4 } );
                 if ( constrained ) faces[ { a, a + 1, a + 2 } ] = 0;
             }
-            auto tr = triangulation::from_tetrahedra( geometry::point_store( points ), tets );
-            EXPECT_TRUE( tr );
-            if ( !tr ) return 0;
-            std::vector<std::int32_t> region( tr->slot_count(), 0 );
-            working_mesh mesh{ *tr, faces, edges, region };
+            auto built = triangulation::from_tetrahedra( geometry::point_store( points ), tets );
+            EXPECT_TRUE( built );
+            if ( !built ) return 0;
+            constrained_mesh mesh( std::move( *built ), faces, edges, {} );
+            const triangulation& tr = mesh.tr();
             constraint_table table( mesh );
             std::vector<index_t> all;
-            for ( index_t t = 0; t < tr->slot_count(); ++t )
-                if ( tr->alive( t ) && !tr->is_ghost( t ) ) all.push_back( t );
+            for ( index_t t = 0; t < tr.slot_count(); ++t )
+                if ( tr.alive( t ) && !tr.is_ghost( t ) ) all.push_back( t );
             const given_up skipped;
             const splittable_constraints splittable( table, skipped );
             constrained_editor( mesh, table, splittable, nullptr ).restore_delaunay( all, []( index_t ) {}, threads );
-            return tr->finite_tetrahedra().size();
+            return tr.finite_tetrahedra().size();
         }
 
         TEST( ConstrainedEditor, RestoresTheDelaunayProperty )
@@ -74,15 +74,15 @@ namespace tetramesh::refine
             {
                 const std::uint64_t between = edge_key( 0, 1 );
                 const test::faces_in_a_plane shape( true );
-                auto tr =
+                auto built =
                     triangulation::from_tetrahedra( geometry::point_store( shape.points ), shape.tetrahedra ).value();
                 face_map faces;
                 faces[ { 0, 1, 2 } ] = 0;
                 faces[ { 0, 1, 3 } ] = 1;
                 edge_map edges;
                 edges[ between ] = { 0, 1 };
-                std::vector<std::int32_t> region( tr.slot_count(), 0 );
-                working_mesh mesh{ tr, faces, edges, region };
+                constrained_mesh mesh( std::move( built ), faces, edges, {} );
+                const triangulation& tr = mesh.tr();
                 constraint_table table( mesh );
                 given_up skipped;
                 if ( is_given_up ) skipped.insert( between );
@@ -98,7 +98,7 @@ namespace tetramesh::refine
                     return edge_floor();
                 };
                 insert_request r;
-                r.point = delaunay::point_editor( tr ).add_interior( shape.point );
+                r.point = mesh.points().add_interior( shape.point );
                 r.start = around.front();
                 r.check_encroachment = false;
                 r.crossable_facets = facets;
@@ -135,8 +135,7 @@ namespace tetramesh::refine
             const std::uint64_t a = edge_key( 0, 1 ), b = edge_key( 1, 2 );
             edges[ a ] = { 0, 1 };
             edges[ b ] = { 1, 2 };
-            std::vector<std::int32_t> region( tr.slot_count(), 0 );
-            working_mesh mesh{ tr, faces, edges, region };
+            constrained_mesh mesh( std::move( tr ), faces, edges, {} );
             const constraint_table table( mesh );
             const given_up skipped;
             splittable_constraints splittable( table, skipped );

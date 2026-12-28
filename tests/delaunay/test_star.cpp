@@ -5,14 +5,13 @@
 #include "tetramesh/delaunay/point_editor.hpp"
 #include "tetramesh/delaunay/triangulation.hpp"
 #include "tetramesh/delaunay/validate.hpp"
-#include "tetramesh/editing/working_mesh.hpp"
+#include "tetramesh/editing/constrained_mesh.hpp"
 
 #include <gtest/gtest.h>
 
 #include <algorithm>
 #include <array>
 #include <cstddef>
-#include <cstdint>
 #include <set>
 #include <vector>
 
@@ -95,10 +94,7 @@ namespace tetramesh::delaunay
                                         {
                                             edges.insert( { a, b } );
                                         } );
-            editing::face_map faces;
-            editing::edge_map segments;
-            std::vector<std::int32_t> region;
-            const editing::working_mesh mesh{ m_tr, faces, segments, region };
+            const editing::constrained_mesh mesh( m_tr, {}, {}, {} );
             std::vector<index_t> ring;
             for ( const auto& [ a, b ] : edges )
             {

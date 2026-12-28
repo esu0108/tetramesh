@@ -26,7 +26,7 @@ namespace tetramesh::refine
                                     current_region region )
         : m_state( state ), m_mesh( state.mesh ), m_created( created ), m_region( region ),
           m_editor( m_mesh, constraints, splittable, region.in_round() ? &region.get()->access : nullptr ),
-          m_points( m_mesh.tr, region.get() )
+          m_points( m_mesh, region.get() )
     {
         if ( state.floor.has_local() ) m_editor.set_feature_size( &state.floor.feature_size(), &state.field );
     }
@@ -79,7 +79,7 @@ namespace tetramesh::refine
     point_inserter::attempt point_inserter::insert( index_t p, index_t start, const checks& how, std::size_t& counter )
     {
         m_state.options.progress.check();
-        const bool interior = m_mesh.tr.store().is_interior( p );
+        const bool interior = m_mesh.tr().store().is_interior( p );
         insert_request r;
         r.point = p;
         r.start = start;
@@ -115,10 +115,10 @@ namespace tetramesh::refine
 
     index_t point_inserter::tetrahedron_with( std::initializer_list<index_t> vertices )
     {
-        m_mesh.tr.star( *vertices.begin(), m_around );
+        m_mesh.tr().star( *vertices.begin(), m_around );
         for ( index_t t : m_around )
         {
-            const auto& tv = m_mesh.tr.tet( t ).v;
+            const auto& tv = m_mesh.tr().tet( t ).v;
             if ( std::all_of( vertices.begin(), vertices.end(),
                               [ & ]( index_t x )
                               {

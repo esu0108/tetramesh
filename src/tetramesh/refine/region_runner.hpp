@@ -45,7 +45,7 @@ namespace tetramesh::refine
         /// round before, 0 for the first one.
         [[nodiscard]] std::size_t region_count( std::size_t work, std::size_t previous = 0 ) const
         {
-            return m_state.options.regions.count( work, m_state.mesh.tr.store().size(), previous );
+            return m_state.options.regions.count( work, m_state.mesh.tr().store().size(), previous );
         }
 
         /// Prepares a round. The regions are chosen so that each contains about the same number

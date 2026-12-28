@@ -10,7 +10,7 @@
 #include "tetramesh/refine/segment_chains.hpp"
 #include "tetramesh/refine/split_floor.hpp"
 #include "tetramesh/refine/geometry.hpp"
-#include "tetramesh/editing/working_mesh.hpp"
+#include "tetramesh/editing/constrained_mesh.hpp"
 
 #include <array>
 #include <cstdint>
@@ -38,7 +38,7 @@ namespace tetramesh::refine
 
     struct refinement_state
     {
-        working_mesh& mesh;
+        constrained_mesh& mesh;
         const refine_options& options;
 
         /// The triangles, and each given segment as a triangle ( a, b, b ).
@@ -52,7 +52,7 @@ namespace tetramesh::refine
         segment_chains chains;
         bool size_only = false; ///< is_bad() looks only at the size
 
-        refinement_state( working_mesh& working, std::span<const index_t> triangles, const refine_options& opt );
+        refinement_state( constrained_mesh& working, std::span<const index_t> triangles, const refine_options& opt );
         refinement_state( const refinement_state& ) = delete;
         refinement_state& operator=( const refinement_state& ) = delete;
 
@@ -88,9 +88,12 @@ namespace tetramesh::refine
         /// Whether q is still in the mesh.
         [[nodiscard]] bool is_current( const queued_tetrahedron& q ) const
         {
-            return mesh.is_tetrahedron( q.id ) && mesh.tr.tet( q.id ).v == q.v;
+            return mesh.is_tetrahedron( q.id ) && mesh.tr().tet( q.id ).v == q.v;
         }
-        [[nodiscard]] sized_tetrahedron sized( index_t t ) const { return { mesh.tr.tet( t ).v, mesh.region[ t ] }; }
+        [[nodiscard]] sized_tetrahedron sized( index_t t ) const
+        {
+            return { mesh.tr().tet( t ).v, mesh.region_of( t ) };
+        }
         /// The longest edge allowed for a tetrahedron.
         [[nodiscard]] double size_of( const sized_tetrahedron& t ) const;
         /// Whether the longest edge is above size_of().

@@ -4,6 +4,7 @@
 // borders are left alone. The borders differ from round to round.
 
 #include "tetramesh/delaunay/triangulation.hpp"
+#include "tetramesh/editing/constrained_mesh.hpp"
 #include "tetramesh/geometry/bounding_box.hpp"
 #include "tetramesh/geometry/point_store.hpp"
 #include "tetramesh/rounds/spatial_regions.hpp"
@@ -78,12 +79,12 @@ namespace tetramesh::rounds
     public:
         /// places: where the work is. Each region gets about the same number of them.
         /// number: that of the round, which decides about the borders.
-        region_round( delaunay::triangulation& tr, std::span<const geometry::point3d> places, std::size_t regions,
+        region_round( editing::constrained_mesh& mesh, std::span<const geometry::point3d> places, std::size_t regions,
                       std::size_t number, unsigned threads )
-            : m_tr( tr ), m_split( places, regions, number % 3, threads ),
-              m_vertex_region( tr.store().size(), no_region ), m_context( regions ), m_threads( threads )
+            : m_mesh( mesh ), m_split( places, regions, number % 3, threads ),
+              m_vertex_region( mesh.tr().store().size(), no_region ), m_context( regions ), m_threads( threads )
         {
-            const geometry::point_store& store = tr.store();
+            const geometry::point_store& store = mesh.tr().store();
             support::parallel_for( store.size(), std::size_t{ 1 } << 14, threads,
                                    [ & ]( std::size_t begin, std::size_t end )
                                    {
@@ -110,8 +111,8 @@ namespace tetramesh::rounds
         void begin( std::span<const std::size_t> tetrahedra, std::span<const std::size_t> points,
                     std::span<const std::size_t> segment_points = {}, std::span<const std::size_t> facet_points = {} )
         {
-            m_tr.begin_round( m_context, tetrahedra, points, segment_points, facet_points );
-            m_vertex_region.resize( m_tr.store().size(), no_region );
+            m_mesh.begin_round( m_context, tetrahedra, points, segment_points, facet_points );
+            m_vertex_region.resize( m_mesh.tr().store().size(), no_region );
         }
         /// Calls task( k ) for every region k, in parallel.
         template <typename F>
@@ -123,10 +124,10 @@ namespace tetramesh::rounds
                                        for ( std::size_t k = begin; k < end; ++k ) task( k );
                                    } );
         }
-        void end() { m_tr.end_round( m_context ); }
+        void end() { m_mesh.end_round( m_context ); }
 
     private:
-        delaunay::triangulation& m_tr;
+        editing::constrained_mesh& m_mesh;
         spatial_regions m_split;
         std::vector<region_id> m_vertex_region;
         std::vector<delaunay::triangulation::region_context> m_context;

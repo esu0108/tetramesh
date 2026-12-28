@@ -78,7 +78,7 @@ namespace tetramesh::optimize
     double quality_measure::worst_quality( std::span<const index_t> tets ) const
     {
         double worst = std::numeric_limits<double>::infinity();
-        for ( const index_t t : tets ) worst = std::min( worst, quality( m_mesh.tr.tet( t ).v ) );
+        for ( const index_t t : tets ) worst = std::min( worst, quality( m_mesh.tr().tet( t ).v ) );
         return worst;
     }
 
@@ -102,7 +102,8 @@ namespace tetramesh::optimize
     {
         limit_budget b;
         if ( !has_limits() ) return b;
-        for ( const index_t t : tets ) b.add( excess( m_mesh.corners( m_mesh.tr.tet( t ).v ), m_mesh.region[ t ] ) );
+        for ( const index_t t : tets )
+            b.add( excess( m_mesh.corners( m_mesh.tr().tet( t ).v ), m_mesh.region_of( t ) ) );
         if ( worst_quality( tets ) < flat_quality )
         {
             b.max_ratio = std::max( b.max_ratio, max_ratio_for_flat );
@@ -116,7 +117,7 @@ namespace tetramesh::optimize
         if ( !has_limits() ) return true;
         limit_budget after;
         for ( const tetrahedron_vertices& v : tets )
-            after.add( excess( m_mesh.corners( v ), m_mesh.region[ old.front() ] ) );
+            after.add( excess( m_mesh.corners( v ), m_mesh.region_of( old.front() ) ) );
         return after.nothing_over() || after.within( allowed_for( old ) );
     }
 } // namespace tetramesh::optimize

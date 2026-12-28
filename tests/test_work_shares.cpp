@@ -1,4 +1,5 @@
 #include "tetramesh/delaunay/triangulation.hpp"
+#include "tetramesh/editing/constrained_mesh.hpp"
 #include "tetramesh/rounds/region_round.hpp"
 #include "tetramesh/rounds/work_shares.hpp"
 
@@ -59,7 +60,8 @@ namespace tetramesh::rounds
             std::vector<geometry::point3d> places;
             for ( const auto& t : tets ) places.push_back( points[ t[ 0 ] ] );
 
-            region_round round( *built, places, 4, 0, 2 );
+            editing::constrained_mesh mesh( std::move( *built ), {}, {}, {} );
+            region_round round( mesh, places, 4, 0, 2 );
             std::vector<work_share> shares = share_work( round, items, places,
                                                          [ & ]( const round_region& region, std::size_t j )
                                                          {

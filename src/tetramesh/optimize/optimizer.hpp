@@ -5,7 +5,7 @@
 // or -1 if the tetrahedron is inverted by the rounding of the output coordinates.
 
 #include "tetramesh/editing/measure.hpp"
-#include "tetramesh/editing/working_mesh.hpp"
+#include "tetramesh/editing/constrained_mesh.hpp"
 #include "tetramesh/rounds/region_round.hpp"
 #include "tetramesh/support/run_monitor.hpp"
 
@@ -59,5 +59,5 @@ namespace tetramesh::optimize
     };
 
     /// Changes the mesh in place.
-    [[nodiscard]] result<optimize_statistics> optimize( working_mesh& mesh, const optimize_options& options );
+    [[nodiscard]] result<optimize_statistics> optimize( constrained_mesh& mesh, const optimize_options& options );
 } // namespace tetramesh::optimize

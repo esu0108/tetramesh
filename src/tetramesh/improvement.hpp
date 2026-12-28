@@ -5,7 +5,7 @@
 #include <tetramesh/generate.hpp>
 
 #include "tetramesh/editing/measure.hpp"
-#include "tetramesh/editing/working_mesh.hpp"
+#include "tetramesh/editing/constrained_mesh.hpp"
 #include "tetramesh/optimize/optimizer.hpp"
 #include "tetramesh/support/run_monitor.hpp"
 
@@ -36,6 +36,6 @@ namespace tetramesh::detail
         double repair_seconds = 0;
     };
 
-    [[nodiscard]] result<improvement> improve( editing::working_mesh mesh, improvement_options options,
+    [[nodiscard]] result<improvement> improve( editing::constrained_mesh& mesh, improvement_options options,
                                                const support::progress_scope& progress );
 } // namespace tetramesh::detail

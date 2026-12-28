@@ -86,21 +86,56 @@ namespace tetramesh::geometry
     }
 
     point_store::point_store( std::span<const point3d> input_points, std::shared_ptr<const common_planes> planes )
-        : m_approx( input_points.begin(), input_points.end() ), m_kind( input_points.size(), point_kind::input ),
-          m_slot( input_points.size(), invalid_index ), m_input_count( input_points.size() ),
-          m_planes( std::move( planes ) )
+        : m_input_count( input_points.size() ), m_planes( std::move( planes ) )
     {
+        resize( m_input_count );
+        for ( std::size_t i = 0; i < m_input_count; ++i )
+        {
+            const auto v = static_cast<index_t>( i );
+            set( v, { .kind = point_kind::input,
+                      .approx = input_points[ i ],
+                      .uncertainty = has_planes() ? m_planes->error( v ) : 0.0 } );
+        }
     }
 
-    index_t point_store::push( point_kind k, index_t slot, const point3d& approx )
+    point_store::point_record point_store::record( index_t v ) const noexcept
     {
-        const auto id = checked_index( m_approx.size() );
+        return { m_kind[ v ], m_slot[ v ], m_approx[ v ], m_approx_error[ v ], m_uncertainty[ v ] };
+    }
+
+    void point_store::set( index_t v, const point_record& p ) noexcept
+    {
+        m_kind[ v ] = p.kind;
+        m_slot[ v ] = p.slot;
+        m_approx[ v ] = p.approx;
+        m_approx_error[ v ] = p.approx_error;
+        m_uncertainty[ v ] = p.uncertainty;
+    }
+
+    void point_store::resize( std::size_t n )
+    {
+        const point_record unused;
+        m_kind.resize( n, unused.kind );
+        m_slot.resize( n, unused.slot );
+        m_approx.resize( n, unused.approx );
+        m_approx_error.resize( n, unused.approx_error );
+        m_uncertainty.resize( n, unused.uncertainty );
+    }
+
+    index_t point_store::push( const point_record& p )
+    {
+        const auto id = checked_index( size() );
         if ( !id ) return invalid_index;
-        m_approx.push_back( approx );
-        m_kind.push_back( k );
-        m_slot.push_back( slot );
-        m_error.push_back( 0.0 );
+        resize( size() + 1 );
+        set( *id, p );
         return *id;
+    }
+
+    double point_store::largest_uncertainty( std::initializer_list<index_t> points ) const noexcept
+    {
+        double largest = 0;
+        for ( const index_t v : points ) largest = std::max( largest, uncertainty( v ) );
+        return largest;
     }
 
     affine_form point_store::form( index_t v ) const noexcept
@@ -142,7 +177,7 @@ namespace tetramesh::geometry
     {
         const std::optional<point3d> q = storable( p );
         if ( !q ) return invalid_index;
-        return push( point_kind::interior, invalid_index, *q );
+        return push( { .kind = point_kind::interior, .approx = *q } );
     }
 
     bool point_store::move_interior( index_t v, const point3d& p ) noexcept
@@ -158,12 +193,11 @@ namespace tetramesh::geometry
     {
         if ( v >= size() || m_kind[ v ] != point_kind::segment ) return false;
         lnc_point& q = m_segment[ m_slot[ v ] ];
-        point3d approx{};
-        double error = 0;
-        if ( !implicit_approx( q.a, q.b, t, approx, error ) ) return false;
+        auto p = segment_record( q.a, q.b, t );
+        if ( !p ) return false;
         q.t = t;
-        m_approx[ v ] = approx;
-        m_error[ v - m_input_count ] = error;
+        p->slot = m_slot[ v ];
+        set( v, *p );
         return true;
     }
 
@@ -171,107 +205,92 @@ namespace tetramesh::geometry
     {
         if ( v >= size() || m_kind[ v ] != point_kind::facet ) return false;
         facet_point& q = m_facet[ m_slot[ v ] ];
-        point3d approx{};
-        double error = 0;
-        if ( !facet_approx( q.a, q.b, q.c, t, s, approx, error ) ) return false;
+        auto p = facet_record( q.a, q.b, q.c, t, s );
+        if ( !p ) return false;
         q.t = t;
         q.s = s;
-        m_approx[ v ] = approx;
-        m_error[ v - m_input_count ] = error;
+        p->slot = m_slot[ v ];
+        set( v, *p );
         return true;
     }
 
-    bool point_store::implicit_approx( index_t a, index_t b, double t, point3d& approx, double& error ) const
+    std::optional<point_store::point_record> point_store::segment_record( index_t a, index_t b, double t ) const
     {
         if ( a >= size() || b >= size() || !is_explicit( a ) || !is_explicit( b ) ||
              !is_valid_parameter( t, fine_lnc_parameter_step ) )
-            return false;
+            return std::nullopt;
         const point3d pa = m_approx[ a ];
         const point3d pb = m_approx[ b ];
-        if ( pa == pb ) return false;
-        approx = { pa[ 0 ] + t * ( pb[ 0 ] - pa[ 0 ] ), pa[ 1 ] + t * ( pb[ 1 ] - pa[ 1 ] ),
-                   pa[ 2 ] + t * ( pb[ 2 ] - pa[ 2 ] ) };
-        error = enclosure_error( pa, { { t, &pb } }, approx );
-        return true;
+        if ( pa == pb ) return std::nullopt;
+        const point3d approx{ pa[ 0 ] + t * ( pb[ 0 ] - pa[ 0 ] ), pa[ 1 ] + t * ( pb[ 1 ] - pa[ 1 ] ),
+                              pa[ 2 ] + t * ( pb[ 2 ] - pa[ 2 ] ) };
+        return point_record{ .kind = point_kind::segment,
+                             .approx = approx,
+                             .approx_error = enclosure_error( pa, { { t, &pb } }, approx ),
+                             .uncertainty = largest_uncertainty( { a, b } ) };
     }
 
-    bool point_store::facet_approx( index_t a, index_t b, index_t c, double t, double s, point3d& approx,
-                                    double& error ) const
+    std::optional<point_store::point_record> point_store::facet_record( index_t a, index_t b, index_t c, double t,
+                                                                        double s ) const
     {
         if ( a >= size() || b >= size() || c >= size() || !is_explicit( a ) || !is_explicit( b ) || !is_explicit( c ) )
-            return false;
+            return std::nullopt;
         if ( !is_valid_parameter( t, lnc_parameter_step ) || !is_valid_parameter( s, lnc_parameter_step ) ||
              !( t + s < 1.0 ) )
-            return false;
-        if ( projection_axis( *this, a, b, c ) < 0 ) return false;
+            return std::nullopt;
+        if ( projection_axis( *this, a, b, c ) < 0 ) return std::nullopt;
         const point3d pa = m_approx[ a ];
         const point3d pb = m_approx[ b ];
         const point3d pc = m_approx[ c ];
-        approx = { pa[ 0 ] + t * ( pb[ 0 ] - pa[ 0 ] ) + s * ( pc[ 0 ] - pa[ 0 ] ),
-                   pa[ 1 ] + t * ( pb[ 1 ] - pa[ 1 ] ) + s * ( pc[ 1 ] - pa[ 1 ] ),
-                   pa[ 2 ] + t * ( pb[ 2 ] - pa[ 2 ] ) + s * ( pc[ 2 ] - pa[ 2 ] ) };
-        error = enclosure_error( pa, { { t, &pb }, { s, &pc } }, approx );
-        return true;
+        const point3d approx{ pa[ 0 ] + t * ( pb[ 0 ] - pa[ 0 ] ) + s * ( pc[ 0 ] - pa[ 0 ] ),
+                              pa[ 1 ] + t * ( pb[ 1 ] - pa[ 1 ] ) + s * ( pc[ 1 ] - pa[ 1 ] ),
+                              pa[ 2 ] + t * ( pb[ 2 ] - pa[ 2 ] ) + s * ( pc[ 2 ] - pa[ 2 ] ) };
+        return point_record{ .kind = point_kind::facet,
+                             .approx = approx,
+                             .approx_error = enclosure_error( pa, { { t, &pb }, { s, &pc } }, approx ),
+                             .uncertainty = largest_uncertainty( { a, b, c } ) };
     }
 
     index_t point_store::add_implicit( index_t a, index_t b, double t )
     {
-        point3d approx{};
-        double error = 0;
-        if ( !implicit_approx( a, b, t, approx, error ) ) return invalid_index;
-        const index_t id = push( point_kind::segment, static_cast<index_t>( m_segment.size() ), approx );
-        if ( id != invalid_index )
-        {
-            m_segment.push_back( { a, b, t } );
-            m_error.back() = error;
-        }
+        auto p = segment_record( a, b, t );
+        if ( !p ) return invalid_index;
+        p->slot = static_cast<index_t>( m_segment.size() );
+        const index_t id = push( *p );
+        if ( id != invalid_index ) m_segment.push_back( { a, b, t } );
         return id;
     }
 
     index_t point_store::add_facet_point( index_t a, index_t b, index_t c, double t, double s )
     {
-        point3d approx{};
-        double error = 0;
-        if ( !facet_approx( a, b, c, t, s, approx, error ) ) return invalid_index;
-        const index_t id = push( point_kind::facet, static_cast<index_t>( m_facet.size() ), approx );
-        if ( id != invalid_index )
-        {
-            m_facet.push_back( { a, b, c, t, s } );
-            m_error.back() = error;
-        }
+        auto p = facet_record( a, b, c, t, s );
+        if ( !p ) return invalid_index;
+        p->slot = static_cast<index_t>( m_facet.size() );
+        const index_t id = push( *p );
+        if ( id != invalid_index ) m_facet.push_back( { a, b, c, t, s } );
         return id;
     }
 
     index_t point_store::add_implicit_in( point_block& blk, index_t a, index_t b, double t )
     {
         if ( blk.next >= blk.end || blk.segment_next >= blk.segment_end ) return invalid_index;
-        point3d approx{};
-        double error = 0;
-        if ( !implicit_approx( a, b, t, approx, error ) ) return invalid_index;
-        const index_t id = blk.next++;
-        const index_t slot = blk.segment_next++;
-        m_segment[ slot ] = { a, b, t };
-        m_approx[ id ] = approx;
-        m_kind[ id ] = point_kind::segment;
-        m_slot[ id ] = slot;
-        m_error[ id - m_input_count ] = error;
-        return id;
+        auto p = segment_record( a, b, t );
+        if ( !p ) return invalid_index;
+        p->slot = blk.segment_next++;
+        m_segment[ p->slot ] = { a, b, t };
+        set( blk.next, *p );
+        return blk.next++;
     }
 
     index_t point_store::add_facet_point_in( point_block& blk, index_t a, index_t b, index_t c, double t, double s )
     {
         if ( blk.next >= blk.end || blk.facet_next >= blk.facet_end ) return invalid_index;
-        point3d approx{};
-        double error = 0;
-        if ( !facet_approx( a, b, c, t, s, approx, error ) ) return invalid_index;
-        const index_t id = blk.next++;
-        const index_t slot = blk.facet_next++;
-        m_facet[ slot ] = { a, b, c, t, s };
-        m_approx[ id ] = approx;
-        m_kind[ id ] = point_kind::facet;
-        m_slot[ id ] = slot;
-        m_error[ id - m_input_count ] = error;
-        return id;
+        auto p = facet_record( a, b, c, t, s );
+        if ( !p ) return invalid_index;
+        p->slot = blk.facet_next++;
+        m_facet[ p->slot ] = { a, b, c, t, s };
+        set( blk.next, *p );
+        return blk.next++;
     }
 
     std::vector<point_block> point_store::reserve_blocks( std::span<const std::size_t> sizes,
@@ -280,14 +299,13 @@ namespace tetramesh::geometry
     {
         std::vector<point_block> out;
         out.reserve( sizes.size() );
-        std::size_t total = m_approx.size();
+        std::size_t total = size();
         for ( const std::size_t n : sizes ) total += n;
         if ( !checked_index( total ) || total >= invalid_index - 1 )
             throw std::length_error( "point_store: too many points for 32-bit indices" );
-        const point3d nowhere{ 0.0, 0.0, 0.0 };
         for ( const std::size_t n : sizes )
         {
-            const auto first = static_cast<index_t>( m_approx.size() );
+            const auto first = static_cast<index_t>( size() );
             out.push_back( { first, first, static_cast<index_t>( first + n ) } );
             const std::size_t k = out.size() - 1;
             const std::size_t ns = k < segment_sizes.size() ? segment_sizes[ k ] : 0;
@@ -298,10 +316,7 @@ namespace tetramesh::geometry
             out.back().facet_next = static_cast<index_t>( m_facet.size() );
             m_facet.resize( m_facet.size() + nf, facet_point{ 0, 0, 0, 0.25, 0.25 } );
             out.back().facet_end = static_cast<index_t>( m_facet.size() );
-            m_approx.resize( m_approx.size() + n, nowhere );
-            m_kind.resize( m_kind.size() + n, point_kind::unused );
-            m_slot.resize( m_slot.size() + n, invalid_index );
-            m_error.resize( m_error.size() + n, 0.0 );
+            resize( size() + n );
         }
         return out;
     }
@@ -311,12 +326,8 @@ namespace tetramesh::geometry
         if ( b.next >= b.end ) return invalid_index;
         const std::optional<point3d> q = storable( p );
         if ( !q ) return invalid_index;
-        const index_t id = b.next++;
-        m_approx[ id ] = *q;
-        m_kind[ id ] = point_kind::interior;
-        m_slot[ id ] = invalid_index;
-        m_error[ id - m_input_count ] = 0.0;
-        return id;
+        set( b.next, { .kind = point_kind::interior, .approx = *q } );
+        return b.next++;
     }
 
     void point_store::remove_last_in( point_block& b ) noexcept
@@ -335,25 +346,16 @@ namespace tetramesh::geometry
 
     std::vector<index_t> point_store::compact()
     {
-        std::vector<index_t> map( m_approx.size(), invalid_index );
+        std::vector<index_t> map( size(), invalid_index );
         std::size_t out = 0;
-        for ( std::size_t v = 0; v < m_approx.size(); ++v )
+        for ( std::size_t v = 0; v < size(); ++v )
         {
             if ( m_kind[ v ] == point_kind::unused ) continue;
             map[ v ] = static_cast<index_t>( out );
-            if ( out != v )
-            {
-                m_approx[ out ] = m_approx[ v ];
-                m_kind[ out ] = m_kind[ v ];
-                m_slot[ out ] = m_slot[ v ];
-                m_error[ out - m_input_count ] = m_error[ v - m_input_count ];
-            }
+            if ( out != v ) set( static_cast<index_t>( out ), record( static_cast<index_t>( v ) ) );
             ++out;
         }
-        m_approx.resize( out );
-        m_kind.resize( out );
-        m_slot.resize( out );
-        m_error.resize( out - m_input_count );
+        resize( out );
         // Blocks can leave unused records.
         std::vector<lnc_point> segment;
         std::vector<facet_point> facet;
@@ -388,13 +390,10 @@ namespace tetramesh::geometry
 
     void point_store::pop_back() noexcept
     {
-        if ( m_approx.size() <= m_input_count ) return;
+        if ( size() <= m_input_count ) return;
         const point_kind k = m_kind.back();
         if ( k == point_kind::segment ) m_segment.pop_back();
         if ( k == point_kind::facet ) m_facet.pop_back();
-        m_approx.pop_back();
-        m_kind.pop_back();
-        m_slot.pop_back();
-        m_error.pop_back();
+        resize( size() - 1 );
     }
 } // namespace tetramesh::geometry

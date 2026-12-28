@@ -8,6 +8,7 @@
 
 #include <array>
 #include <cmath>
+#include <cstddef>
 #include <memory>
 #include <vector>
 
@@ -43,6 +44,29 @@ namespace tetramesh::geometry
             EXPECT_TRUE( share_plane( s, 0, 3, on_segment, in_triangle ) );
             EXPECT_EQ( orient3d( s, 0, 3, on_segment, in_triangle ), sign::zero );
             EXPECT_FALSE( share_plane( s, 0, 3, on_segment, above ) );
+        }
+
+        TEST( CommonPlanes, AddedPointsAreAsUncertainAsTheirVertices )
+        {
+            point_store s = with_planes();
+            EXPECT_EQ( s.uncertainty( 0 ), noise );
+            EXPECT_EQ( s.uncertainty( 4 ), 0 );
+            EXPECT_EQ( s.uncertainty( invalid_index ), 0 );
+            const std::array<std::size_t, 1> four{ 4 }, one{ 1 };
+            point_block block = s.reserve_blocks( four, one, one )[ 0 ];
+            const std::array<index_t, 2> interior{ s.add_explicit( { 0.5, 0.5, 0.1 } ),
+                                                   s.add_explicit_in( block, { 0.5, 0.5, 0.2 } ) };
+            const std::array<index_t, 4> on_input{
+                s.add_implicit( 4, 0, 0.5 ), s.add_facet_point( 4, 5, 0, 0.25, 0.25 ),
+                s.add_implicit_in( block, 4, 0, 0.5 ), s.add_facet_point_in( block, 4, 5, 0, 0.25, 0.25 ) };
+            const index_t off = s.add_implicit( 4, 5, 0.25 );
+            const std::vector<index_t> renamed = s.compact(); // One point of the block was not used.
+            EXPECT_NE( renamed[ off ], off );
+            for ( const index_t v : interior ) EXPECT_EQ( s.uncertainty( renamed[ v ] ), 0 );
+            for ( const index_t v : on_input ) EXPECT_EQ( s.uncertainty( renamed[ v ] ), noise );
+            EXPECT_EQ( s.uncertainty( renamed[ off ] ), 0 );
+            EXPECT_FALSE( s.any_uncertain( std::array{ renamed[ off ], renamed[ interior[ 0 ] ], invalid_index } ) );
+            EXPECT_TRUE( s.any_uncertain( std::array{ renamed[ off ], renamed[ on_input[ 0 ] ] } ) );
         }
 
         TEST( CommonPlanes, OnlyTrianglesOfOnePlaneAreGrouped )

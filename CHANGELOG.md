@@ -4,6 +4,14 @@
 
 Version numbers have the form `major.minor.patch`. While the version is 0.x, a new minor version may change the public API. In that case, this file describes how to migrate.
 
+## Unreleased
+
+The public API and the generated meshes are those of 0.10.0.
+
+**Changes**
+
+- Large meshes of shapes with a few flat faces are generated slightly faster (about 3 % in an example with 1.3 million tetrahedra).
+
 ## 0.10.0 (2026-12-28)
 
 Flat faces are now merged by default even if the coordinates were rounded to float, as in binary STL files. This avoids flat tetrahedra. The public API has the same form as that of 0.9.0, but the default and the meaning of `coplanar_tolerance` have changed. The meshes of many shapes with tilted flat faces or curved surfaces differ from those of 0.9.0.

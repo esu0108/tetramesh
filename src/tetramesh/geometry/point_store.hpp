@@ -15,7 +15,9 @@
 #include <algorithm>
 #include <array>
 #include <cstddef>
+#include <initializer_list>
 #include <memory>
+#include <optional>
 #include <span>
 #include <vector>
 
@@ -92,25 +94,18 @@ namespace tetramesh::geometry
         /// Only if has_planes().
         [[nodiscard]] const common_planes& planes() const noexcept { return *m_planes; }
         /// How far point v can be from where it should be. A point on a segment or in a triangle is
-        /// as uncertain as its vertices are. 0 for a point inside the volume and the infinite vertex.
-        [[nodiscard]] double uncertainty( index_t v ) const noexcept
-        {
-            if ( m_planes == nullptr || v >= size() || m_kind[ v ] == point_kind::interior ) return 0;
-            if ( v < m_input_count ) return m_planes->error( v );
-            const affine_form f = form( v );
-            double largest = m_planes->error( f.base );
-            for ( std::size_t k = 0; k < f.terms; ++k ) largest = std::max( largest, m_planes->error( f.to[ k ] ) );
-            return largest;
-        }
+        /// as uncertain as its vertices are, wherever it is moved. 0 for a point inside the volume and
+        /// the infinite vertex.
+        [[nodiscard]] double uncertainty( index_t v ) const noexcept { return v < size() ? m_uncertainty[ v ] : 0.0; }
         /// If not, their signs are exact.
         template <std::size_t N>
         [[nodiscard]] bool any_uncertain( const std::array<index_t, N>& points ) const noexcept
         {
-            return std::any_of( points.begin(), points.end(),
-                                [ this ]( index_t v )
-                                {
-                                    return uncertainty( v ) > 0;
-                                } );
+            return has_planes() && std::any_of( points.begin(), points.end(),
+                                                [ this ]( index_t v )
+                                                {
+                                                    return uncertainty( v ) > 0;
+                                                } );
         }
         [[nodiscard]] const std::shared_ptr<const common_planes>& shared_planes() const noexcept { return m_planes; }
         [[nodiscard]] point_kind kind( index_t v ) const noexcept { return m_kind[ v ]; }
@@ -136,10 +131,7 @@ namespace tetramesh::geometry
         /// Rounded for segment and facet points.
         [[nodiscard]] const point3d& approx( index_t v ) const noexcept { return m_approx[ v ]; }
         /// Bound of |approx( v ) - exact| on every axis.
-        [[nodiscard]] double approx_error( index_t v ) const noexcept
-        {
-            return v < m_input_count ? 0.0 : m_error[ v - m_input_count ];
-        }
+        [[nodiscard]] double approx_error( index_t v ) const noexcept { return m_approx_error[ v ]; }
         /// v must be of this kind.
         [[nodiscard]] const lnc_point& segment_point( index_t v ) const noexcept { return m_segment[ m_slot[ v ] ]; }
         /// v must be of this kind.
@@ -185,15 +177,34 @@ namespace tetramesh::geometry
         [[nodiscard]] std::vector<index_t> compact();
 
     private:
-        index_t push( point_kind k, index_t slot, const point3d& approx );
-        [[nodiscard]] bool implicit_approx( index_t a, index_t b, double t, point3d& approx, double& error ) const;
-        [[nodiscard]] bool facet_approx( index_t a, index_t b, index_t c, double t, double s, point3d& approx,
-                                         double& error ) const;
+        // What is stored of every point. The defaults are those of an unused one.
+        struct point_record
+        {
+            point_kind kind = point_kind::unused;
+            index_t slot = invalid_index; ///< index into m_segment or m_facet
+            point3d approx{};
+            double approx_error = 0;
+            double uncertainty = 0;
+        };
+        // The slot is left open. nullopt if the point is not valid.
+        [[nodiscard]] std::optional<point_record> segment_record( index_t a, index_t b, double t ) const;
+        [[nodiscard]] std::optional<point_record> facet_record( index_t a, index_t b, index_t c, double t,
+                                                                double s ) const;
+        [[nodiscard]] double largest_uncertainty( std::initializer_list<index_t> points ) const noexcept;
 
-        std::vector<point3d> m_approx;
-        std::vector<double> m_error; ///< for ids from m_input_count
+        [[nodiscard]] point_record record( index_t v ) const noexcept;
+        void set( index_t v, const point_record& p ) noexcept;
+        // New points are unused.
+        void resize( std::size_t n );
+        index_t push( const point_record& p );
+
+        // The entries of point_record.
         std::vector<point_kind> m_kind;
-        std::vector<index_t> m_slot; ///< index into m_segment or m_facet
+        std::vector<index_t> m_slot;
+        std::vector<point3d> m_approx;
+        std::vector<double> m_approx_error;
+        std::vector<double> m_uncertainty;
+
         std::vector<lnc_point> m_segment;
         std::vector<facet_point> m_facet;
         std::size_t m_input_count = 0;

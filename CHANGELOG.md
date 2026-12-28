@@ -11,6 +11,7 @@ The public API and the generated meshes are those of 0.10.0.
 **Changes**
 
 - Large meshes of shapes with a few flat faces are generated slightly faster (about 3 % in an example with 1.3 million tetrahedra).
+- Shapes with many points on flat faces, such as cylinders, are generated slightly faster.
 
 ## 0.10.0 (2026-12-28)
 

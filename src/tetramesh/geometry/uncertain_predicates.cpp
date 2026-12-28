@@ -44,6 +44,26 @@ namespace tetramesh::geometry
                                 } );
         }
 
+        // The first vertex of the tetrahedron whose other three lie in a plane with p; 4 if there is
+        // none.
+        std::size_t vertex_off_plane( const point_store& s, const std::array<index_t, 4>& t, index_t p )
+        {
+            std::size_t first = 4;
+            for ( const index_t plane : s.planes().at( s.form( p ).base ) )
+            {
+                if ( !lies_in( s, p, plane ) ) continue;
+                std::size_t count = 0, off = 0; // of those not in the plane; the last one
+                for ( std::size_t i = 0; i < 4 && count < 2; ++i )
+                    if ( !lies_in( s, t[ i ], plane ) )
+                    {
+                        ++count;
+                        off = i;
+                    }
+                if ( count < 2 ) first = std::min( first, off );
+            }
+            return first;
+        }
+
         // Whether moving each point by its error can change the sign of a determinant of the
         // points relative to the last one. gradients(): those with respect to the points.
         // gradient_bound: not below the sum of their lengths, and faster to compute;
@@ -189,10 +209,9 @@ namespace tetramesh::geometry
         {
             const std::array<index_t, 4> t{ a, b, c, d };
             // A plane cuts the sphere in the circle of its three vertices.
-            for ( std::size_t i = 0; i < 4; ++i )
+            if ( const std::size_t i = vertex_off_plane( s, t, e ); i < 4 )
             {
                 const index_t x = t[ ( i + 1 ) % 4 ], y = t[ ( i + 2 ) % 4 ], z = t[ ( i + 3 ) % 4 ];
-                if ( !share_plane( s, e, x, y, z ) ) continue;
                 const int inside = to_int( incircle_coplanar( s, x, y, z, e ) );
                 return static_cast<sign>( to_int( orient3d( s, a, b, c, d ) ) * inside );
             }

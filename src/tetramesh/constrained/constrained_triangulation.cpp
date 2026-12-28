@@ -32,6 +32,12 @@ namespace tetramesh::constrained
         return geometry::orient3d( m_tr.store(), v[ 0 ], v[ 1 ], v[ 2 ], v[ 3 ] ) == sign::positive;
     }
 
+    bool constrained_triangulation::is_crossed( missing_constraint& c, const tetrahedron_face& f ) const
+    {
+        return !m_tr.is_ghost( m_tr.tet( f.t ).neighbor( f.i ) ) &&
+               c.crosses( support::inward_face( vertices_of( f.t ), f.i ) );
+    }
+
     std::vector<tetrahedron_face> constrained_triangulation::crossed_faces( missing_constraint& c )
     {
         std::vector<tetrahedron_face> crossed;
@@ -50,7 +56,7 @@ namespace tetramesh::constrained
             for ( std::size_t i = 0; i < 4; ++i )
             {
                 const index_t t = found[ k ], neighbor = m_tr.tet( t ).neighbor( i );
-                if ( m_tr.is_ghost( neighbor ) || !c.crosses( support::inward_face( vertices_of( t ), i ) ) ) continue;
+                if ( !is_crossed( c, { t, i } ) ) continue;
                 // Both tetrahedra at the face are visited.
                 if ( t < neighbor ) crossed.push_back( { t, i } );
                 visit( neighbor );
@@ -63,20 +69,28 @@ namespace tetramesh::constrained
         m_replacements.clear();
         m_stuck.clear();
         const std::size_t changed_before = m_changed.size();
-        const auto remove = [ & ]( const tetrahedron_face& f )
-        {
-            const auto [ a, b, d ] = support::inward_face( vertices_of( f.t ), f.i );
-            return remove_face( c, f ) || remove_edge( c, f.t, a, b ) || remove_edge( c, f.t, b, d ) ||
-                   remove_edge( c, f.t, d, a );
-        };
         while ( true )
         {
             const std::vector<tetrahedron_face> crossed = crossed_faces( c );
             if ( crossed.empty() ) return true;
-            if ( std::any_of( crossed.begin(), crossed.end(), remove ) ) continue;
+            if ( remove_some( c, crossed ) ) continue;
             if ( undo() ) m_changed.resize( changed_before );
             return false;
         }
+    }
+
+    bool constrained_triangulation::remove_some( missing_constraint& c, std::span<const tetrahedron_face> faces )
+    {
+        bool any = false;
+        for ( const tetrahedron_face& f : faces )
+        {
+            if ( !m_tr.alive( f.t ) || !is_crossed( c, f ) ) continue;
+            const auto [ x, y, z ] = support::inward_face( vertices_of( f.t ), f.i );
+            if ( remove_face( c, f ) || remove_edge( c, f.t, x, y ) || remove_edge( c, f.t, y, z ) ||
+                 remove_edge( c, f.t, z, x ) )
+                any = true;
+        }
+        return any;
     }
 
     bool constrained_triangulation::remove_face( missing_constraint& c, const tetrahedron_face& face )

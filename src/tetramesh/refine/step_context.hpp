@@ -29,7 +29,7 @@ namespace tetramesh::refine
         /// region: nullptr for the main loop. main: that of the main loop, for a region.
         step_context( refinement_state& s, refinement_region* r, const step_context* main )
             : state( s ), region( r ), constraints( s.mesh, r != nullptr ? &r->changes : nullptr ),
-              encroached( s, constraints ), queue( s.mesh, constraints, encroached ),
+              encroached( s, constraints ), queue( s.mesh, constraints ),
               skipped( main != nullptr ? &main->skipped : nullptr ), splittable( constraints, skipped ),
               inserter( s, constraints, splittable, queue, region )
         {

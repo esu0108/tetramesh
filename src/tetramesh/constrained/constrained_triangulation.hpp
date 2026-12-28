@@ -81,6 +81,10 @@ namespace tetramesh::constrained
 
         [[nodiscard]] bool is_positive( const tetrahedron_vertices& v ) const;
         [[nodiscard]] tetrahedron_vertices vertices_of( index_t t ) const { return m_tr.tet( t ).v; }
+        [[nodiscard]] bool is_crossed( missing_constraint& c, const tetrahedron_face& f ) const;
+        // Tries each of the faces. The flips for one of them can replace the tetrahedra of others:
+        // what is no longer a crossed face is left out. False if none could be removed.
+        bool remove_some( missing_constraint& c, std::span<const tetrahedron_face> faces );
         // Replaces a face by the edge between the vertices opposite it, or an edge by a
         // triangulation of its ring, if c then crosses fewer faces.
         bool remove_face( missing_constraint& c, const tetrahedron_face& f );

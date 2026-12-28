@@ -3,8 +3,9 @@
 // round.
 
 #include "tetramesh/editing/constraint_table.hpp"
-#include "tetramesh/refine/encroachment.hpp"
+#include "tetramesh/refine/distinct_queue.hpp"
 #include "tetramesh/refine/refinement_state.hpp"
+#include "tetramesh/support/mesh_keys.hpp"
 
 #include <cstddef>
 #include <cstdint>
@@ -23,9 +24,7 @@ namespace tetramesh::refine
         std::deque<triple> faces;
 
         [[nodiscard]] std::size_t size() const noexcept { return edges.size() + faces.size(); }
-        [[nodiscard]] bool empty() const noexcept { return edges.empty() && faces.empty(); }
-        void append( const constraint_list& other );
-        void sort_unique();
+        void sort();
     };
 
     /// Constraints that may be encroached, and tetrahedra that may be bad. An entry can be
@@ -33,50 +32,43 @@ namespace tetramesh::refine
     class work_queue
     {
     public:
-        /// hints: told in which tetrahedron a queued constraint lies.
-        work_queue( const working_mesh& mesh, const constraint_table& constraints, encroachment& hints )
-            : m_mesh( mesh ), m_constraints( constraints ), m_hints( hints )
+        using edge_queue = distinct_queue<std::uint64_t, support::mix_hash>;
+        using face_queue = distinct_queue<triple, support::triple_hash>;
+
+        work_queue( const working_mesh& mesh, const constraint_table& constraints )
+            : m_mesh( mesh ), m_constraints( constraints )
         {
         }
 
-        void push( std::uint64_t edge ) { m_waiting.edges.push_back( edge ); }
-        void push( const triple& face ) { m_waiting.faces.push_back( face ); }
+        void push( std::uint64_t edge ) { m_edges.push( edge ); }
+        void push( const triple& face ) { m_faces.push( face ); }
         void push( const queued_tetrahedron& q ) { m_tetrahedra.push_back( q ); }
-        void push( const constraint_list& constraints ) { m_waiting.append( constraints ); }
+        void push( const constraint_list& constraints );
         void append_tetrahedra( const work_queue& other );
         /// A new tetrahedron, and the constraints among its faces and edges.
         void push_created( index_t t );
         /// Every constraint of the mesh, in a fixed order.
         void push_all_constraints();
 
-        [[nodiscard]] std::size_t constraint_count() const noexcept { return m_waiting.size(); }
+        [[nodiscard]] std::size_t constraint_count() const noexcept { return m_edges.size() + m_faces.size(); }
         [[nodiscard]] std::size_t tetrahedron_count() const noexcept { return m_tetrahedra.size(); }
 
         // These take out the first entry, if there is one.
-        [[nodiscard]] std::optional<std::uint64_t> pop_edge() { return pop( m_waiting.edges ); }
-        [[nodiscard]] std::optional<triple> pop_face() { return pop( m_waiting.faces ); }
-        [[nodiscard]] std::optional<queued_tetrahedron> pop_tetrahedron() { return pop( m_tetrahedra ); }
+        [[nodiscard]] std::optional<edge_queue::entry> pop_edge() { return m_edges.pop(); }
+        [[nodiscard]] std::optional<face_queue::entry> pop_face() { return m_faces.pop(); }
+        [[nodiscard]] std::optional<queued_tetrahedron> pop_tetrahedron();
         // These take out all entries.
-        [[nodiscard]] constraint_list take_constraints() { return std::exchange( m_waiting, {} ); }
+        [[nodiscard]] constraint_list take_constraints() { return { m_edges.take(), m_faces.take() }; }
         [[nodiscard]] std::deque<queued_tetrahedron> take_tetrahedra() { return std::exchange( m_tetrahedra, {} ); }
 
-        void clear_constraints() { m_waiting = {}; }
+        void clear_constraints();
         void clear();
 
     private:
-        template <typename T>
-        static std::optional<T> pop( std::deque<T>& queue )
-        {
-            if ( queue.empty() ) return std::nullopt;
-            const T first = queue.front();
-            queue.pop_front();
-            return first;
-        }
-
         const working_mesh& m_mesh;
         const constraint_table& m_constraints;
-        encroachment& m_hints;
-        constraint_list m_waiting;
+        edge_queue m_edges;
+        face_queue m_faces;
         std::deque<queued_tetrahedron> m_tetrahedra;
     };
 } // namespace tetramesh::refine

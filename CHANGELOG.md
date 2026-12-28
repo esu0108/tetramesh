@@ -6,12 +6,14 @@ Version numbers have the form `major.minor.patch`. While the version is 0.x, a n
 
 ## Unreleased
 
-The public API and the generated meshes are those of 0.10.0.
+The public API is that of 0.10.0. The meshes of many shapes differ slightly from those of 0.10.0, with about the same quality.
 
 **Changes**
 
 - Large meshes of shapes with a few flat faces are generated slightly faster (about 3 % in an example with 1.3 million tetrahedra).
-- Shapes with many points on flat faces, such as cylinders, are generated slightly faster.
+- Shapes with many points on flat faces, such as cylinders, are generated faster.
+- The edges of the input are recovered faster if it has many narrow triangles. For cylinders with electrodes, the generation takes about 15 % less time together with the change above.
+- The refinement is slightly faster for shapes with a fine surface.
 
 ## 0.10.0 (2026-12-28)
 

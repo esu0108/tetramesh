@@ -16,12 +16,12 @@ namespace tetramesh::refine
 
     result<void> constraint_steps::split_next()
     {
-        if ( const auto k = m_context.queue.pop_edge() ) return visit_subsegment( *k );
-        if ( const auto f = m_context.queue.pop_face() ) return visit_subfacet( *f );
+        if ( const auto k = m_context.queue.pop_edge() ) return visit_subsegment( k->key, k->tetrahedron );
+        if ( const auto f = m_context.queue.pop_face() ) return visit_subfacet( f->key, f->tetrahedron );
         return {};
     }
 
-    result<void> constraint_steps::visit_subsegment( std::uint64_t k )
+    result<void> constraint_steps::visit_subsegment( std::uint64_t k, index_t near )
     {
         if ( !m_context.splittable( k ) ) return {};
         const auto [ u, v ] = edge_vertices( k );
@@ -30,13 +30,13 @@ namespace tetramesh::refine
             m_left.edges.push_back( k );
             return {};
         }
-        if ( !m_context.encroached.edge_encroached( u, v ) ) return {};
+        if ( !m_context.encroached.edge_encroached( u, v, near ) ) return {};
         if ( auto r = split_subsegment( k ); !r ) return r;
         if ( m_region.take_deferral() != deferral::none ) m_left.edges.push_back( k );
         return {};
     }
 
-    result<void> constraint_steps::visit_subfacet( const triple& f )
+    result<void> constraint_steps::visit_subfacet( const triple& f, index_t near )
     {
         if ( !m_context.splittable( f ) ) return {};
         if ( !m_region.owns( f ) || m_inserter.budget() == 0 )
@@ -44,7 +44,7 @@ namespace tetramesh::refine
             m_left.faces.push_back( f );
             return {};
         }
-        if ( !m_context.encroached.face_encroached( f ) ) return {};
+        if ( !m_context.encroached.face_encroached( f, near ) ) return {};
         if ( auto r = split_subfacet( f ); !r ) return r;
         if ( m_region.take_deferral() != deferral::none ) m_left.faces.push_back( f );
         return {};

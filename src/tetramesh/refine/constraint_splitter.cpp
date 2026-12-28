@@ -47,7 +47,7 @@ namespace tetramesh::refine
     result<void> constraint_splitter::run_round( std::size_t regions )
     {
         constraint_list constraints = m_steps.queue().take_constraints();
-        constraints.sort_unique();
+        constraints.sort();
         const auto middle = [ & ]( const auto& vertices )
         {
             vec sum{ 0, 0, 0 };

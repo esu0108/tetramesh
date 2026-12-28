@@ -11,28 +11,6 @@
 
 namespace tetramesh::refine
 {
-    namespace
-    {
-        // Drops the hints of constraints that were split.
-        template <typename Hints>
-        void limit( Hints& hints, std::size_t live )
-        {
-            if ( hints.size() > 2 * live + 1024 ) hints = {};
-        }
-    } // namespace
-
-    void encroachment::hint( std::uint64_t edge, index_t t )
-    {
-        limit( m_edge_hint, m_mesh.edges.size() );
-        m_edge_hint[ edge ] = t;
-    }
-
-    void encroachment::hint( const triple& face, index_t t )
-    {
-        limit( m_face_hint, m_mesh.faces.size() );
-        m_face_hint[ face ] = t;
-    }
-
     bool encroachment::counts_for_edge( index_t w ) const
     {
         return w >= m_state.options.given_points && m_mesh.tr.store().is_interior( w );
@@ -68,25 +46,17 @@ namespace tetramesh::refine
         return std::acos( std::clamp( dot( u, v ) / ( nu * nv ), -1.0, 1.0 ) ) * 180.0 / std::numbers::pi;
     }
 
-    index_t encroachment::tetrahedron_at( index_t u, index_t v ) const
+    index_t encroachment::tetrahedron_at( index_t u, index_t v, index_t near ) const
     {
         const delaunay::triangulation& tr = m_mesh.tr;
-        if ( const auto it = m_edge_hint.find( edge_key( u, v ) ); it != m_edge_hint.end() )
-        {
-            const index_t t = it->second;
-            if ( t < tr.slot_count() && tr.alive( t ) && has_vertex( tr.tet( t ).v, u ) &&
-                 has_vertex( tr.tet( t ).v, v ) )
-                return t;
-        }
-        return tr.tetrahedron_at_edge( u, v );
+        const bool contains_edge = near < tr.slot_count() && tr.alive( near ) && has_vertex( tr.tet( near ).v, u ) &&
+                                   has_vertex( tr.tet( near ).v, v );
+        return contains_edge ? near : tr.tetrahedron_at_edge( u, v );
     }
 
-    bool encroachment::face_pair( const triple& f, std::vector<index_t>& out ) const
+    bool encroachment::face_pair( const triple& f, index_t t, std::vector<index_t>& out ) const
     {
         const delaunay::triangulation& tr = m_mesh.tr;
-        const auto it = m_face_hint.find( f );
-        if ( it == m_face_hint.end() ) return false;
-        const index_t t = it->second;
         if ( t >= tr.slot_count() || !tr.alive( t ) ) return false;
         const auto& tet = tr.tet( t );
         if ( !has_vertex( tet.v, f[ 0 ] ) || !has_vertex( tet.v, f[ 1 ] ) || !has_vertex( tet.v, f[ 2 ] ) )
@@ -116,9 +86,9 @@ namespace tetramesh::refine
         return !tr.walk_around_edge( start, u, v, is_free );
     }
 
-    bool encroachment::edge_encroached( index_t u, index_t v )
+    bool encroachment::edge_encroached( index_t u, index_t v, index_t near )
     {
-        const index_t start = tetrahedron_at( u, v );
+        const index_t start = tetrahedron_at( u, v, near );
         if ( start == invalid_index ) return false;
         // Protected edges too: every insertion relies on a mesh that is Delaunay.
         if ( blocks_delaunay( start, u, v ) ) return true;
@@ -132,11 +102,11 @@ namespace tetramesh::refine
                                             } );
     }
 
-    bool encroachment::face_encroached( const triple& f )
+    bool encroachment::face_encroached( const triple& f, index_t near )
     {
         const auto [ a, b, c ] = f;
         if ( m_state.is_protected( a ) && m_state.is_protected( b ) && m_state.is_protected( c ) ) return false;
-        if ( !face_pair( f, m_around ) ) m_mesh.tr.star( a, m_around );
+        if ( !face_pair( f, near, m_around ) ) m_mesh.tr.star( a, m_around );
         for ( index_t t : m_around )
         {
             const auto& tv = m_mesh.tr.tet( t ).v;

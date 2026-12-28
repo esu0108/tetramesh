@@ -37,8 +37,8 @@ namespace tetramesh::refine
         [[nodiscard]] const step_counts& counts() const noexcept { return m_counts; }
 
     private:
-        [[nodiscard]] result<void> visit_subsegment( std::uint64_t k );
-        [[nodiscard]] result<void> visit_subfacet( const triple& f );
+        [[nodiscard]] result<void> visit_subsegment( std::uint64_t k, index_t near );
+        [[nodiscard]] result<void> visit_subfacet( const triple& f, index_t near );
         // Splits the subsegments on which the point encroaches first.
         result<void> insert_in_subsegment( std::uint64_t k, const input_segment& segment, double t );
         // The input facets that contain subsegment k and have the segment as a side.

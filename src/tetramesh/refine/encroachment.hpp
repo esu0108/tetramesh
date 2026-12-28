@@ -4,7 +4,6 @@
 
 #include "tetramesh/editing/constraint_table.hpp"
 #include "tetramesh/refine/refinement_state.hpp"
-#include "tetramesh/support/mesh_maps.hpp"
 
 #include <cstdint>
 #include <vector>
@@ -21,13 +20,11 @@ namespace tetramesh::refine
         {
         }
 
-        /// t contains it: where a query starts.
-        void hint( std::uint64_t edge, index_t t );
-        void hint( const triple& face, index_t t );
+        // near: a tetrahedron that may contain the constraint, which saves the search for one.
 
         /// Also if the subsegment keeps the mesh from being Delaunay.
-        [[nodiscard]] bool edge_encroached( index_t u, index_t v );
-        [[nodiscard]] bool face_encroached( const triple& f );
+        [[nodiscard]] bool edge_encroached( index_t u, index_t v, index_t near );
+        [[nodiscard]] bool face_encroached( const triple& f, index_t near );
         [[nodiscard]] bool encroaches( const vec& w, index_t u, index_t v ) const
         {
             return encroaches_segment( w, m_mesh.position( u ), m_mesh.position( v ) );
@@ -43,16 +40,13 @@ namespace tetramesh::refine
         bool counts_for_face( index_t w, const triple& f ) const;
         // Angle at ab between the half-planes through c and w.
         double wedge_angle_deg( index_t a, index_t b, index_t c, index_t w ) const;
-        // By the hint if possible.
-        index_t tetrahedron_at( index_t u, index_t v ) const;
-        // The finite tetrahedra at face f.
-        bool face_pair( const triple& f, std::vector<index_t>& out ) const;
+        index_t tetrahedron_at( index_t u, index_t v, index_t near ) const;
+        // The finite tetrahedra at face f; false if t does not contain it.
+        bool face_pair( const triple& f, index_t t, std::vector<index_t>& out ) const;
 
         const refinement_state& m_state;
         const working_mesh& m_mesh;
         const constraint_table& m_constraints;
-        support::edge_hash_map<index_t> m_edge_hint;
-        support::face_hash_map<index_t> m_face_hint;
         std::vector<index_t> m_around;
     };
 } // namespace tetramesh::refine

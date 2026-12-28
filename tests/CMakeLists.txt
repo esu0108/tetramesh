@@ -63,6 +63,7 @@ add_executable(tetramesh_tests
     test_candidate_lists.cpp
     test_refine_rounds.cpp
     test_attempt_memory.cpp
+    test_distinct_queue.cpp
     test_editing.cpp
     test_api.cpp
     test_progress.cpp

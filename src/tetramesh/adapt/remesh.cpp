@@ -1,4 +1,5 @@
 #include "tetramesh/adapt/remesh.hpp"
+#include "tetramesh/option_checks.hpp"
 
 #include <tetramesh/sizing.hpp>
 
@@ -25,12 +26,6 @@
 namespace tetramesh::remesh
 {
     using delaunay::triangulation;
-
-    std::unexpected<error> invalid( const std::string& who, std::string what )
-    {
-        return std::unexpected(
-            error{ error_code::invalid_input, who + ": " + std::move( what ), failure_stage::input_validation, {} } );
-    }
 
     namespace
     {
@@ -80,10 +75,10 @@ namespace tetramesh::remesh
         {
             const mesh_validation_report report = validate_mesh( m_mesh, m_input, m_threads );
             if ( !report.is_valid() )
-                return invalid( m_who,
-                                "the mesh does not validate against the input (" + report.issues.front().detail + ")" );
+                return detail::invalid_input( m_who, "the mesh does not validate against the input (" +
+                                                         report.issues.front().detail + ")" );
             if ( m_mesh.input_vertex_count != m_input.coordinates.size() / 3 )
-                return invalid( m_who, "the mesh was made from another input" );
+                return detail::invalid_input( m_who, "the mesh was made from another input" );
             m_out.uncovered = report.uncovered_facets != 0 || report.uncovered_segments != 0;
             return {};
         }
@@ -109,7 +104,8 @@ namespace tetramesh::remesh
                     break;
                 }
                 if ( id != v )
-                    return invalid( m_who, "Steiner point " + std::to_string( v ) + " cannot be represented" );
+                    return detail::invalid_input( m_who,
+                                                  "Steiner point " + std::to_string( v ) + " cannot be represented" );
             }
             return store;
         }
@@ -131,7 +127,8 @@ namespace tetramesh::remesh
             m_out.tr.emplace( std::move( *built ) );
             const auto check = delaunay::check_triangulation( *m_out.tr, delaunay::check_level::domain, m_threads );
             if ( !check.ok )
-                return invalid( m_who, "the tetrahedra do not form a valid domain (" + check.message + ")" );
+                return detail::invalid_input( m_who,
+                                              "the tetrahedra do not form a valid domain (" + check.message + ")" );
             return {};
         }
 

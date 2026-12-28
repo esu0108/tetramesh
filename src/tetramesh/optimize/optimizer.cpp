@@ -4,7 +4,7 @@
 #include "tetramesh/optimize/improvement_context.hpp"
 #include "tetramesh/optimize/inserter.hpp"
 #include "tetramesh/optimize/smoother.hpp"
-#include "tetramesh/quality_internal.hpp"
+#include "tetramesh/geometry/tetrahedron_shape.hpp"
 #include "tetramesh/rounds/work_shares.hpp"
 #include "tetramesh/support/parallel.hpp"
 
@@ -297,7 +297,7 @@ namespace tetramesh::optimize
                 support::map_chunks<double>( m_mesh.tr.slot_count(), 4096, m_options.threads,
                                              [ & ]( std::size_t begin, std::size_t end )
                                              {
-                                                 detail::smallest_dihedral smallest;
+                                                 geometry::smallest_dihedral smallest;
                                                  for ( auto t = static_cast<index_t>( begin ); t < end; ++t )
                                                      if ( m_mesh.is_tetrahedron( t ) )
                                                          smallest.include( m_mesh.corners( m_mesh.tr.tet( t ).v ) );

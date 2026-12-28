@@ -1,7 +1,7 @@
 #pragma once
 // Measures lengths and shapes against a target: none, a size field or a metric.
 
-#include "tetramesh/quality_internal.hpp"
+#include "tetramesh/geometry/tetrahedron_shape.hpp"
 #include "tetramesh/editing/metric.hpp"
 #include "tetramesh/editing/vectors.hpp"
 #include "tetramesh/sizing/size_evaluator.hpp"
@@ -58,7 +58,7 @@ namespace tetramesh::editing
         struct tetrahedron
         {
             std::array<vec, 4> space;
-            detail::size_shape shape; ///< of `space`
+            geometry::size_shape shape; ///< of `space`
             double size = 0;          ///< longest edge over the longest allowed (0: no target)
         };
 
@@ -71,14 +71,14 @@ namespace tetramesh::editing
                 if ( !m_metric->map( t.space ) )
                 {
                     t.space = c;
-                    t.shape = detail::size_shape_of( c[ 0 ], c[ 1 ], c[ 2 ], c[ 3 ] );
+                    t.shape = geometry::size_shape_of( c[ 0 ], c[ 1 ], c[ 2 ], c[ 3 ] );
                     return t;
                 }
-                t.shape = detail::size_shape_of( t.space[ 0 ], t.space[ 1 ], t.space[ 2 ], t.space[ 3 ] );
+                t.shape = geometry::size_shape_of( t.space[ 0 ], t.space[ 1 ], t.space[ 2 ], t.space[ 3 ] );
                 t.size = t.shape.longest_edge / m_max_length;
                 return t;
             }
-            t.shape = detail::size_shape_of( c[ 0 ], c[ 1 ], c[ 2 ], c[ 3 ] );
+            t.shape = geometry::size_shape_of( c[ 0 ], c[ 1 ], c[ 2 ], c[ 3 ] );
             if ( m_size != nullptr )
             {
                 const double h = m_size->of_tetrahedron( c, region );

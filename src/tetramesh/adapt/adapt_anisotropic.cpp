@@ -5,6 +5,7 @@
 #include "tetramesh/editing/metric.hpp"
 #include "tetramesh/optimize/optimizer.hpp"
 #include "tetramesh/internal_options.hpp"
+#include "tetramesh/option_checks.hpp"
 #include "tetramesh/adapt/splitter.hpp"
 #include "tetramesh/refine/geometry.hpp"
 #include "tetramesh/support/guard.hpp"
@@ -32,22 +33,21 @@ namespace tetramesh
         [[nodiscard]] result<void> check_options( const anisotropic_options& options, std::size_t tetrahedra )
         {
             if ( static_cast<bool>( options.metric.function ) == !options.element_metrics.empty() )
-                return remesh::invalid( who, "exactly one of metric.function and element_metrics must be given" );
-            if ( !options.element_metrics.empty() && options.element_metrics.size() != tetrahedra )
-                return remesh::invalid( who, "element_metrics must have one entry per tetrahedron" );
+                return detail::invalid_input( who, "exactly one of metric.function and element_metrics must be given" );
+            if ( auto r = detail::check_per_tetrahedron( who, "element_metrics", options.element_metrics.size(),
+                                                         tetrahedra );
+                 !r )
+                return r;
             for ( const metric_tensor& m : options.element_metrics )
                 if ( !is_metric( m ) )
-                    return remesh::invalid( who, "element_metrics must be symmetric positive definite" );
+                    return detail::invalid_input( who, "element_metrics must be symmetric positive definite" );
             if ( !( options.min_length > 0 && options.min_length < options.max_length &&
                     std::isfinite( options.max_length ) ) )
-                return remesh::invalid( who, "lengths must satisfy 0 < min_length < max_length < infinity" );
-            if ( !( options.max_radius_edge_ratio >= 0 ) )
-                return remesh::invalid( who, "max_radius_edge_ratio must not be negative" );
-            if ( !detail::is_dihedral_target( options.min_dihedral_deg ) )
-                return remesh::invalid( who, "min_dihedral_deg must be in [0, 90]" );
-            if ( !detail::is_dihedral_target( options.optimization.min_dihedral_deg ) )
-                return remesh::invalid( who, "optimization.min_dihedral_deg must be in [0, 90]" );
-            return {};
+                return detail::invalid_input( who, "lengths must satisfy 0 < min_length < max_length < infinity" );
+            if ( auto r = detail::check_shape_limits( who, options.max_radius_edge_ratio, options.min_dihedral_deg );
+                 !r )
+                return r;
+            return detail::check_optimization( who, options.optimization );
         }
 
         metric_field target_field( const anisotropic_options& options, const std::shared_ptr<tet_locator>& locator )
@@ -67,8 +67,8 @@ namespace tetramesh
         {
             for ( std::size_t v = 0; v < mesh.coordinates.size() / 3; ++v )
                 if ( !is_metric( field.function( geometry::point_at( mesh.coordinates, v ) ) ) )
-                    return remesh::invalid( who, "the metric is not symmetric positive definite at vertex " +
-                                                     std::to_string( v ) );
+                    return detail::invalid_input( who, "the metric is not symmetric positive definite at vertex " +
+                                                           std::to_string( v ) );
             return {};
         }
 

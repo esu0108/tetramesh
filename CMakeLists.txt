@@ -17,6 +17,7 @@ add_library(tetramesh STATIC
     src/tetramesh/version.cpp
     src/tetramesh/numeric/expansion.cpp
     src/tetramesh/geometry/predicates.cpp
+    src/tetramesh/geometry/tetrahedron_shape.cpp
     src/tetramesh/geometry/location.cpp
     src/tetramesh/geometry/distance.cpp
     src/tetramesh/geometry/intersection.cpp
@@ -77,6 +78,7 @@ add_library(tetramesh STATIC
     src/tetramesh/convex_volume.cpp
     src/tetramesh/imprint.cpp
     src/tetramesh/locate.cpp
+    src/tetramesh/option_checks.cpp
     src/tetramesh/quality.cpp
     src/tetramesh/repair.cpp
     src/tetramesh/repair/boundary.cpp

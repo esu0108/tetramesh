@@ -1,14 +1,13 @@
 #include "tetramesh/adapt/remesh.hpp"
 #include "tetramesh/mesh_output.hpp"
 #include "tetramesh/internal_options.hpp"
+#include "tetramesh/option_checks.hpp"
 #include "tetramesh/refine/refiner.hpp"
 #include "tetramesh/sizing/size_evaluator.hpp"
 #include "tetramesh/support/guard.hpp"
 
 #include <tetramesh/adapt.hpp>
-#include <tetramesh/sizing.hpp>
 
-#include <cmath>
 #include <cstddef>
 #include <memory>
 #include <utility>
@@ -24,18 +23,9 @@ namespace tetramesh
 
         [[nodiscard]] result<void> check_options( const adapt_options& options, std::size_t tetrahedra )
         {
-            const double factor = options.refinement.feature_size_factor;
-            if ( !( options.refinement.max_radius_edge_ratio >= 0 ) )
-                return remesh::invalid( who, "refinement.max_radius_edge_ratio must not be negative" );
-            if ( auto r = check_size_field( options.refinement.size ); !r )
-                return remesh::invalid( who, r.error().message );
-            if ( !( factor >= 0 ) || !std::isfinite( factor ) )
-                return remesh::invalid( who, "refinement.feature_size_factor must be finite and not negative" );
-            if ( !detail::is_dihedral_target( options.optimization.min_dihedral_deg ) )
-                return remesh::invalid( who, "optimization.min_dihedral_deg must be in [0, 90]" );
-            if ( !options.element_sizes.empty() && options.element_sizes.size() != tetrahedra )
-                return remesh::invalid( who, "element_sizes must have one entry per tetrahedron" );
-            return {};
+            if ( auto r = detail::check_refinement( who, options.refinement ); !r ) return r;
+            if ( auto r = detail::check_optimization( who, options.optimization ); !r ) return r;
+            return detail::check_per_tetrahedron( who, "element_sizes", options.element_sizes.size(), tetrahedra );
         }
 
         [[nodiscard]] result<refine_mesh_result>

@@ -1,6 +1,6 @@
 #include "tetramesh/refine/refinement_state.hpp"
 
-#include "tetramesh/quality_internal.hpp"
+#include "tetramesh/geometry/tetrahedron_shape.hpp"
 
 #include <algorithm>
 #include <array>
@@ -127,8 +127,8 @@ namespace tetramesh::refine
     {
         if ( size_only ) return too_large( t );
         const auto& v = mesh.tr.tet( t ).v;
-        const auto shape = detail::size_shape_of( mesh.position( v[ 0 ] ), mesh.position( v[ 1 ] ),
-                                                  mesh.position( v[ 2 ] ), mesh.position( v[ 3 ] ) );
+        const auto shape = geometry::size_shape_of( mesh.position( v[ 0 ] ), mesh.position( v[ 1 ] ),
+                                                    mesh.position( v[ 2 ] ), mesh.position( v[ 3 ] ) );
         if ( options.max_radius_edge_ratio > 0 && shape.radius_edge_ratio > options.max_radius_edge_ratio ) return true;
         return options.size != nullptr && shape.longest_edge > size_of( sized( t ) );
     }

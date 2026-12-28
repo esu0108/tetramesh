@@ -21,8 +21,6 @@
 
 namespace tetramesh::remesh
 {
-    [[nodiscard]] std::unexpected<error> invalid( const std::string& who, std::string what );
-
     /// The internal state of a generated mesh. Tetrahedron t of the mesh is slot t of the
     /// triangulation.
     struct domain_state

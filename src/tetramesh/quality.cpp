@@ -1,8 +1,8 @@
 #include <tetramesh/quality.hpp>
 
-#include "tetramesh/quality_internal.hpp"
 #include "tetramesh/geometry/point.hpp"
 #include "tetramesh/geometry/predicates.hpp"
+#include "tetramesh/geometry/tetrahedron_shape.hpp"
 #include "tetramesh/geometry/vec3.hpp"
 
 #include "tetramesh/support/parallel.hpp"
@@ -26,123 +26,24 @@ namespace tetramesh
 
         constexpr double rad_to_deg = 180.0 / std::numbers::pi;
 
-        // y and x of the angle at each edge, between the half-planes through the other two
-        // vertices.
-        std::array<std::array<double, 2>, 6> dihedral_directions( const std::array<vec, 4>& p )
-        {
-            static constexpr std::size_t edges[ 6 ][ 4 ] = { { 0, 1, 2, 3 }, { 0, 2, 1, 3 }, { 0, 3, 1, 2 },
-                                                             { 1, 2, 0, 3 }, { 1, 3, 0, 2 }, { 2, 3, 0, 1 } };
-            std::array<std::array<double, 2>, 6> out{};
-            for ( std::size_t k = 0; k < 6; ++k )
-            {
-                const auto& e = edges[ k ];
-                const vec ev = sub( p[ e[ 1 ] ], p[ e[ 0 ] ] );
-                const vec n1 = cross( ev, sub( p[ e[ 2 ] ], p[ e[ 0 ] ] ) );
-                const vec n2 = cross( ev, sub( p[ e[ 3 ] ], p[ e[ 0 ] ] ) );
-                out[ k ] = { length( cross( n1, n2 ) ), dot( n1, n2 ) };
-            }
-            return out;
-        }
-
         std::array<double, 6> dihedral_angles( const std::array<vec, 4>& p )
         {
             std::array<double, 6> out{};
-            const auto directions = dihedral_directions( p );
+            const auto directions = geometry::dihedral_directions( p );
             for ( std::size_t k = 0; k < 6; ++k )
                 out[ k ] = std::atan2( directions[ k ][ 0 ], directions[ k ][ 1 ] ) * rad_to_deg;
             return out;
         }
     } // namespace
 
-    namespace
-    {
-        struct basics
-        {
-            std::array<vec, 4> p;
-            vec ab, ac, ad;
-            vec ac_x_ad;
-            double volume;
-            double shortest_edge;
-            double longest_edge;
-        };
-        basics basics_of( const vec& a, const vec& b, const vec& c, const vec& d )
-        {
-            basics s{ { a, b, c, d }, sub( b, a ), sub( c, a ), sub( d, a ), {}, 0, 0, 0 };
-            s.ac_x_ad = cross( s.ac, s.ad );
-            s.volume = dot( s.ab, s.ac_x_ad ) / 6.0;
-            double shortest2 = std::numeric_limits<double>::infinity(), longest2 = 0;
-            for ( std::size_t i = 0; i < 4; ++i )
-                for ( std::size_t j = i + 1; j < 4; ++j )
-                {
-                    const vec e = sub( s.p[ j ], s.p[ i ] );
-                    const double l2 = dot( e, e );
-                    shortest2 = std::min( shortest2, l2 );
-                    longest2 = std::max( longest2, l2 );
-                }
-            s.shortest_edge = std::sqrt( shortest2 );
-            s.longest_edge = std::sqrt( longest2 );
-            return s;
-        }
-        // | |b|^2 ( c x d ) + |c|^2 ( d x b ) + |d|^2 ( b x c ) | / | 2 b . ( c x d ) |,
-        // relative to a.
-        double circumradius_of( const basics& s )
-        {
-            const vec &cd = s.ac_x_ad, db = cross( s.ad, s.ab ), bc = cross( s.ab, s.ac );
-            const double den = 2.0 * dot( s.ab, cd );
-            const double lb = dot( s.ab, s.ab ), lc = dot( s.ac, s.ac ), ld = dot( s.ad, s.ad );
-            const vec center{ ( lb * cd[ 0 ] + lc * db[ 0 ] + ld * bc[ 0 ] ) / den,
-                              ( lb * cd[ 1 ] + lc * db[ 1 ] + ld * bc[ 1 ] ) / den,
-                              ( lb * cd[ 2 ] + lc * db[ 2 ] + ld * bc[ 2 ] ) / den };
-            return length( center );
-        }
-    } // namespace
-
-    namespace detail
-    {
-        size_shape size_shape_of( const vec& a, const vec& b, const vec& c, const vec& d )
-        {
-            const basics s = basics_of( a, b, c, d );
-            if ( !( s.volume > 0 ) ) return { std::numeric_limits<double>::infinity(), s.longest_edge };
-            return { circumradius_of( s ) / s.shortest_edge, s.longest_edge };
-        }
-
-        double min_dihedral_of( const vec& a, const vec& b, const vec& c, const vec& d )
-        {
-            smallest_dihedral smallest;
-            smallest.include( { a, b, c, d } );
-            return smallest.degrees();
-        }
-
-        void smallest_dihedral::include( const std::array<vec, 4>& p )
-        {
-            const double volume =
-                dot( sub( p[ 1 ], p[ 0 ] ), geometry::triangle_normal( p[ 0 ], p[ 2 ], p[ 3 ] ) ) / 6.0;
-            if ( !( volume > 0 ) )
-            {
-                m_degrees = 0;
-                return;
-            }
-            for ( const auto& [ y, x ] : dihedral_directions( p ) )
-            {
-                // Most angles are clearly larger, which needs no arctangent.
-                if ( y * m_cos - x * m_sin > 1e-12 * ( y + std::fabs( x ) ) ) continue;
-                const double angle = std::atan2( y, x );
-                if ( !( angle * rad_to_deg < m_degrees ) ) continue;
-                m_degrees = angle * rad_to_deg;
-                m_cos = std::cos( angle );
-                m_sin = std::sin( angle );
-            }
-        }
-    } // namespace detail
-
     tetrahedron_quality evaluate_tetrahedron( const vec& a, const vec& b, const vec& c, const vec& d )
     {
         tetrahedron_quality q;
-        const basics s = basics_of( a, b, c, d );
-        const std::array<vec, 4>& p = s.p;
-        q.volume = s.volume;
-        q.shortest_edge = s.shortest_edge;
-        q.longest_edge = s.longest_edge;
+        const std::array<vec, 4> p{ a, b, c, d };
+        const geometry::tetrahedron_edges edges = geometry::edges_of( a, b, c, d );
+        q.volume = edges.volume;
+        q.shortest_edge = edges.shortest;
+        q.longest_edge = edges.longest;
 
         q.jacobian = 6.0 * q.volume;
         {
@@ -173,7 +74,7 @@ namespace tetramesh
         q.min_dihedral_deg = *std::min_element( angles.begin(), angles.end() );
         q.max_dihedral_deg = *std::max_element( angles.begin(), angles.end() );
 
-        const double circumradius = circumradius_of( s );
+        const double circumradius = geometry::circumradius_of( edges );
 
         // Inradius = 3 V / surface area.
         double area = 0;

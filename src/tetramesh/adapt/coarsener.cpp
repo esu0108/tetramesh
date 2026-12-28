@@ -1,7 +1,7 @@
 #include "tetramesh/adapt/coarsener.hpp"
 #include "tetramesh/delaunay/point_editor.hpp"
 
-#include "tetramesh/quality_internal.hpp"
+#include "tetramesh/geometry/tetrahedron_shape.hpp"
 #include "tetramesh/editing/constraint_table.hpp"
 #include "tetramesh/rounds/work_shares.hpp"
 
@@ -375,8 +375,8 @@ namespace tetramesh::remesh
         void coarsener::measure( const tetrahedron_vertices& v, std::int32_t region, worst_quality& q ) const
         {
             const auto m = m_options.target.measure( m_mesh.corners( v ), region );
-            q.dihedral = std::min( q.dihedral,
-                                   detail::min_dihedral_of( m.space[ 0 ], m.space[ 1 ], m.space[ 2 ], m.space[ 3 ] ) );
+            q.dihedral = std::min(
+                q.dihedral, geometry::min_dihedral_of( m.space[ 0 ], m.space[ 1 ], m.space[ 2 ], m.space[ 3 ] ) );
             q.ratio = std::max( q.ratio, m.shape.radius_edge_ratio );
             q.size = std::max( q.size, m.size );
         }

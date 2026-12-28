@@ -15,6 +15,7 @@
 #include <array>
 #include <cmath>
 #include <set>
+#include <string>
 
 namespace tetramesh
 {
@@ -392,6 +393,55 @@ namespace tetramesh
             r = refine_mesh( moved, m.view(), a );
             ASSERT_FALSE( r );
             EXPECT_EQ( r.error().code, error_code::invalid_input );
+        }
+
+        TEST( Adapt, GenerateAndRefineMeshRejectTheSameOptions )
+        {
+            const auto m = test::box_mesh();
+            const auto g = generate( m.view(), coarse( 0.5 ) );
+            ASSERT_TRUE( g );
+            const auto expect_rejected = [ & ]( const char* what, auto change )
+            {
+                generate_options o = coarse( 0.5 );
+                o.optimization.enabled = true;
+                change( o );
+                adapt_options a;
+                a.refinement = o.refinement;
+                a.optimization = o.optimization;
+                const auto made = generate( m.view(), o );
+                const auto refined = refine_mesh( g->mesh, m.view(), a );
+                ASSERT_FALSE( made ) << what;
+                ASSERT_FALSE( refined ) << what;
+                for ( const error& e : { made.error(), refined.error() } )
+                {
+                    EXPECT_EQ( e.code, error_code::invalid_input ) << what;
+                    EXPECT_EQ( e.stage, failure_stage::input_validation ) << what;
+                    EXPECT_NE( e.message.find( what ), std::string::npos ) << e.message;
+                }
+            };
+            for ( const double bad : { -1.0, std::nan( "" ) } )
+            {
+                expect_rejected( "max_radius_edge_ratio",
+                                 [ & ]( generate_options& o )
+                                 {
+                                     o.refinement.max_radius_edge_ratio = bad;
+                                 } );
+                expect_rejected( "feature_size_factor",
+                                 [ & ]( generate_options& o )
+                                 {
+                                     o.refinement.feature_size_factor = bad;
+                                 } );
+                expect_rejected( "global_size",
+                                 [ & ]( generate_options& o )
+                                 {
+                                     o.refinement.size.global_size = bad;
+                                 } );
+                expect_rejected( "min_dihedral_deg",
+                                 [ & ]( generate_options& o )
+                                 {
+                                     o.optimization.min_dihedral_deg = bad;
+                                 } );
+            }
         }
     } // namespace
 } // namespace tetramesh

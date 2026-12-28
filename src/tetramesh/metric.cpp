@@ -1,6 +1,6 @@
 #include <tetramesh/metric.hpp>
 
-#include "tetramesh/quality_internal.hpp"
+#include "tetramesh/geometry/tetrahedron_shape.hpp"
 #include "tetramesh/geometry/point.hpp"
 #include "tetramesh/editing/metric.hpp"
 #include "tetramesh/support/mesh_keys.hpp"
@@ -102,8 +102,8 @@ namespace tetramesh
                 continue;
             }
             ++r.tetrahedra;
-            const double dihedral = detail::min_dihedral_of( c[ 0 ], c[ 1 ], c[ 2 ], c[ 3 ] );
-            const double ratio = detail::size_shape_of( c[ 0 ], c[ 1 ], c[ 2 ], c[ 3 ] ).radius_edge_ratio;
+            const double dihedral = geometry::min_dihedral_of( c[ 0 ], c[ 1 ], c[ 2 ], c[ 3 ] );
+            const double ratio = geometry::size_shape_of( c[ 0 ], c[ 1 ], c[ 2 ], c[ 3 ] ).radius_edge_ratio;
             r.min_dihedral_deg = std::min( r.min_dihedral_deg, dihedral );
             r.max_radius_edge_ratio = std::max( r.max_radius_edge_ratio, ratio );
             sum_ratio += ratio;

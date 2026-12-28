@@ -9,6 +9,7 @@
 #include "tetramesh/mesh_output.hpp"
 #include "tetramesh/surface_facets.hpp"
 #include "tetramesh/internal_options.hpp"
+#include "tetramesh/option_checks.hpp"
 #include "tetramesh/refine/refiner.hpp"
 #include "tetramesh/editing/working_mesh.hpp"
 #include "tetramesh/sizing/size_evaluator.hpp"
@@ -20,11 +21,9 @@
 
 #include <tetramesh/generate.hpp>
 #include <tetramesh/mesh_validation.hpp>
-#include <tetramesh/sizing.hpp>
 #include <tetramesh/validation.hpp>
 
 #include <algorithm>
-#include <cmath>
 #include <cstdint>
 #include <optional>
 #include <span>
@@ -45,12 +44,6 @@ namespace tetramesh
         {
             if ( e.stage == failure_stage::unspecified ) e.stage = stage;
             return std::unexpected( std::move( e ) );
-        }
-
-        std::unexpected<error> invalid_options( const char* what )
-        {
-            return std::unexpected( error{
-                error_code::invalid_input, std::string( "generate: " ) + what, failure_stage::input_validation, {} } );
         }
 
         std::unexpected<error> invalid_after( const char* what, const std::string& message )
@@ -133,19 +126,15 @@ namespace tetramesh
             return faces;
         }
 
-        [[nodiscard]] result<void> check_step_options( const generate_options& options )
+        // Those of the steps that run.
+        [[nodiscard]] result<void> check_options( const generate_options& options )
         {
+            constexpr const char* who = "generate";
+            if ( !( options.coplanar_tolerance >= 0 && options.coplanar_tolerance <= 1e-3 ) )
+                return detail::invalid_input( who, "coplanar_tolerance must be in [0, 1e-3]" );
             if ( options.refinement.enabled )
-            {
-                if ( auto r = check_size_field( options.refinement.size ); !r )
-                    return with_stage( r.error(), failure_stage::input_validation );
-                if ( !( options.refinement.feature_size_factor >= 0 ) ||
-                     !std::isfinite( options.refinement.feature_size_factor ) )
-                    return invalid_options( "refinement.feature_size_factor must be finite and not negative" );
-            }
-            if ( !detail::is_dihedral_target( options.optimization.min_dihedral_deg ) )
-                return invalid_options( "optimization.min_dihedral_deg must be in [0, 90]" );
-            return {};
+                if ( auto r = detail::check_refinement( who, options.refinement ); !r ) return r;
+            return detail::check_optimization( who, options.optimization );
         }
 
         support::run_monitor::stages stages( const generate_options& options )
@@ -172,9 +161,7 @@ namespace tetramesh
         [[nodiscard]] result<void> validate_input( run_context& run )
         {
             run.monitor.begin( progress_stage::input_validation );
-            const double tolerance = run.options.coplanar_tolerance;
-            if ( !( tolerance >= 0 && tolerance <= 1e-3 ) )
-                return invalid_options( "coplanar_tolerance must be in [0, 1e-3]" );
+            if ( auto r = check_options( run.options ); !r ) return r;
             validation_options vo;
             vo.plc = run.options.plc;
             vo.threads = run.options.threads;
@@ -372,7 +359,6 @@ namespace tetramesh
             if ( !m_options.refinement.enabled && !m_options.optimization.enabled &&
                  !( m_options.repair_rounding && has_rounding_inversions() ) )
                 return {};
-            if ( auto r = check_step_options( m_options ); !r ) return r;
             editing::working_mesh mesh{ *m_tr, m_faces, m_edges, m_region };
             mesh.ensure_slots();
             m_monitor.check();

@@ -3,11 +3,11 @@
 #include "tetramesh/adapt/coarsener.hpp"
 #include "tetramesh/optimize/optimizer.hpp"
 #include "tetramesh/internal_options.hpp"
+#include "tetramesh/option_checks.hpp"
 #include "tetramesh/sizing/size_evaluator.hpp"
 #include "tetramesh/support/guard.hpp"
 
 #include <tetramesh/adapt.hpp>
-#include <tetramesh/sizing.hpp>
 
 #include <cstddef>
 #include <memory>
@@ -24,18 +24,14 @@ namespace tetramesh
 
         [[nodiscard]] result<void> check_options( const coarsen_options& options, std::size_t tetrahedra )
         {
-            if ( auto r = check_size_field( options.size ); !r ) return remesh::invalid( who, r.error().message );
-            if ( !options.element_sizes.empty() && options.element_sizes.size() != tetrahedra )
-                return remesh::invalid( who, "element_sizes must have one entry per tetrahedron" );
             if ( !( options.min_edge_ratio > 0 && options.min_edge_ratio < 1 ) )
-                return remesh::invalid( who, "min_edge_ratio must be in (0, 1)" );
-            if ( !( options.max_radius_edge_ratio >= 0 ) )
-                return remesh::invalid( who, "max_radius_edge_ratio must not be negative" );
-            if ( !detail::is_dihedral_target( options.min_dihedral_deg ) )
-                return remesh::invalid( who, "min_dihedral_deg must be in [0, 90]" );
-            if ( !detail::is_dihedral_target( options.optimization.min_dihedral_deg ) )
-                return remesh::invalid( who, "optimization.min_dihedral_deg must be in [0, 90]" );
-            return {};
+                return detail::invalid_input( who, "min_edge_ratio must be in (0, 1)" );
+            if ( auto r = detail::check_size( who, options.size ); !r ) return r;
+            if ( auto r = detail::check_shape_limits( who, options.max_radius_edge_ratio, options.min_dihedral_deg );
+                 !r )
+                return r;
+            if ( auto r = detail::check_optimization( who, options.optimization ); !r ) return r;
+            return detail::check_per_tetrahedron( who, "element_sizes", options.element_sizes.size(), tetrahedra );
         }
 
         [[nodiscard]] result<coarsening_statistics> contract( editing::working_mesh mesh,

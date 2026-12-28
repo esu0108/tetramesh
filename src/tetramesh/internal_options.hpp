@@ -9,12 +9,6 @@
 
 namespace tetramesh::detail
 {
-    /// In [ 0, 90 ]; false for NaN.
-    [[nodiscard]] inline bool is_dihedral_target( double degrees ) noexcept
-    {
-        return degrees >= 0 && degrees <= 90;
-    }
-
     /// The caller adds the facets, the segments and the given points.
     inline refine::refine_options refiner_options( const refinement_options& r, const sizing::size_evaluator* size,
                                                    unsigned threads )

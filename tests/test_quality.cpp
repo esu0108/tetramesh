@@ -1,5 +1,5 @@
 #include "meshes.hpp"
-#include "tetramesh/quality_internal.hpp"
+#include "tetramesh/geometry/tetrahedron_shape.hpp"
 
 #include <tetramesh/generate.hpp>
 #include <tetramesh/mesh_validation.hpp>
@@ -340,8 +340,8 @@ namespace tetramesh
                 if ( it % 10 == 0 ) p[ 3 ] = p[ 0 ]; // degenerate
                 if ( it % 10 == 1 ) std::swap( p[ 0 ], p[ 1 ] );
                 const auto q = evaluate_tetrahedron( p[ 0 ], p[ 1 ], p[ 2 ], p[ 3 ] );
-                const auto s = detail::size_shape_of( p[ 0 ], p[ 1 ], p[ 2 ], p[ 3 ] );
-                const double m = detail::min_dihedral_of( p[ 0 ], p[ 1 ], p[ 2 ], p[ 3 ] );
+                const auto s = geometry::size_shape_of( p[ 0 ], p[ 1 ], p[ 2 ], p[ 3 ] );
+                const double m = geometry::min_dihedral_of( p[ 0 ], p[ 1 ], p[ 2 ], p[ 3 ] );
                 EXPECT_EQ( std::memcmp( &s.radius_edge_ratio, &q.radius_edge_ratio, sizeof( double ) ), 0 ) << it;
                 EXPECT_EQ( std::memcmp( &s.longest_edge, &q.longest_edge, sizeof( double ) ), 0 ) << it;
                 EXPECT_EQ( std::memcmp( &m, &q.min_dihedral_deg, sizeof( double ) ), 0 ) << it;

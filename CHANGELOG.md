@@ -4,7 +4,7 @@
 
 Version numbers have the form `major.minor.patch`. While the version is 0.x, a new minor version may change the public API. In that case, this file describes how to migrate.
 
-## Unreleased
+## 0.11.0 (2026-12-29)
 
 tetramesh now requires C++23, and `result<T>` is `std::expected<T, error>`. The meshes of many shapes differ slightly from those of 0.10.0, with about the same quality.
 

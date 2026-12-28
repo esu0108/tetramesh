@@ -164,8 +164,8 @@ namespace tetramesh
             const generate_options& options;
             support::run_monitor monitor;
             support::stopwatch watch{};
-            double input_validation = 0;  // seconds
-            double coplanar_distance = 0; // the tolerance as a distance; 0 for exact signs
+            double input_validation = 0; // seconds
+            double merge_distance = 0;   // the tolerance as a distance; 0 for exact signs
         };
 
         result<void> validate_input( run_context& run )
@@ -191,7 +191,7 @@ namespace tetramesh
             // points: the input vertices.
             generation( run_context& run, const geometry::point_store& points )
                 : m_surface( run.surface ), m_options( run.options ), m_monitor( run.monitor ), m_watch( run.watch ),
-                  m_coplanar_distance( run.coplanar_distance ), m_input( points ),
+                  m_merge_distance( run.merge_distance ), m_input( points ),
                   m_facets( points, run.surface, run.options.merge_coplanar_facets )
             {
                 m_times.input_validation = run.input_validation;
@@ -223,7 +223,7 @@ namespace tetramesh
             const generate_options& m_options;
             support::run_monitor& m_monitor;
             support::stopwatch& m_watch;
-            double m_coplanar_distance;
+            double m_merge_distance;
             generate_timings m_times;
 
             const geometry::point_store& m_input;
@@ -424,7 +424,7 @@ namespace tetramesh
             generate_result out = std::move( *built );
             detail::store_segment_edges( out.mesh, m_edges, m_given_segments );
             m_facets.store( out.mesh );
-            if ( m_input.has_planes() ) out.mesh.coplanar_tolerance = m_coplanar_distance;
+            if ( m_input.has_planes() ) out.mesh.coplanar_tolerance = m_merge_distance;
             out.statistics.recovery = m_recovered.recovery;
             out.statistics.hole_spaces = m_hole_spaces;
             detail::store_refinement_results( out.statistics.refinement, out.mesh.diagnostics, m_refined );
@@ -456,21 +456,18 @@ namespace tetramesh
         }
 
         // The tolerance as a distance; 0 if exact signs are to be used.
-        double coplanar_distance( const surface_mesh_view& surface, const generate_options& options )
+        double merge_distance_for( const surface_mesh_view& surface, const generate_options& options )
         {
             if ( !options.merge_coplanar_facets ) return 0;
-            double largest = 0;
-            for ( const double x : surface.coordinates ) largest = std::max( largest, std::abs( x ) );
-            return options.coplanar_tolerance * largest;
+            return tetramesh::surface::to_merge_distance( surface.coordinates, options.coplanar_tolerance );
         }
 
         result<generate_result> generate_checked( const surface_mesh_view& surface, const generate_options& options )
         {
             run_context run{ surface, options, { options.on_progress, stages( options ) } };
             if ( auto r = validate_input( run ); !r ) return r.error();
-            run.coplanar_distance = coplanar_distance( surface, options );
-            const geometry::point_store points =
-                tetramesh::surface::points_with_planes( surface, run.coplanar_distance );
+            run.merge_distance = merge_distance_for( surface, options );
+            const geometry::point_store points = tetramesh::surface::points_with_planes( surface, run.merge_distance );
             if ( points.has_planes() )
             {
                 auto r = generation( run, points ).run();

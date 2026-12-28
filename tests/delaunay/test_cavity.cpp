@@ -29,6 +29,33 @@ namespace tetramesh::delaunay
         using geometry::point3d;
         using test::no_constraint;
 
+        // Four tetrahedra around the edge 01. Its position is so uncertain that each of the
+        // tetrahedra can contain the point, which is beside the edge.
+        TEST( Cavity, NoConstraintIsLostToUncertainSigns )
+        {
+            const std::vector<point3d> points{ { 0, 0, 0 },   { 0, 0, 1 },    { 1, 0, 0.5 },
+                                               { 0, 1, 0.5 }, { -1, 0, 0.5 }, { 0, -1, 0.5 } };
+            const std::vector<std::array<index_t, 4>> tetrahedra{
+                { 0, 2, 3, 1 }, { 0, 3, 4, 1 }, { 0, 4, 5, 1 }, { 0, 5, 2, 1 } };
+            const geometry::common_plane plane{ { 0, 1 }, 0.05, {} };
+            const auto planes =
+                std::make_shared<const geometry::common_planes>( points.size(), std::span( &plane, 1 ) );
+            auto built = triangulation::from_tetrahedra( geometry::point_store( points, planes ), tetrahedra );
+            ASSERT_TRUE( built ) << built.error().message;
+            triangulation& tr = built.value();
+            const index_t p = point_editor( tr ).add_interior( { 0.02, 0.01, 0.5 } );
+            const auto is_edge = []( index_t a, index_t b )
+            {
+                return a + b == 1;
+            };
+            const index_t start = tr.tetrahedron_at_edge( 0, 1 );
+            EXPECT_FALSE( tr.find_cavity( p, start, no_constraint, {}, is_edge ) );
+            // Without the constraint, all four are replaced.
+            const auto cavity = tr.find_cavity( p, start, no_constraint );
+            ASSERT_TRUE( cavity ) << cavity.error().message;
+            EXPECT_EQ( cavity->tets.size(), 4u );
+        }
+
         TEST( Cavity, LargeOneIsReducedStepByStep )
         {
             std::vector<point3d> points = test::random_points( 20000, 3 );

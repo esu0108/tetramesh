@@ -12,7 +12,9 @@
 
 #include <tetramesh/index.hpp>
 
+#include <algorithm>
 #include <array>
+#include <cstddef>
 #include <memory>
 #include <span>
 #include <vector>
@@ -89,6 +91,27 @@ namespace tetramesh::geometry
         [[nodiscard]] bool has_planes() const noexcept { return m_planes != nullptr; }
         /// Only if has_planes().
         [[nodiscard]] const common_planes& planes() const noexcept { return *m_planes; }
+        /// How far point v can be from where it should be. A point on a segment or in a triangle is
+        /// as uncertain as its vertices are. 0 for a point inside the volume and the infinite vertex.
+        [[nodiscard]] double uncertainty( index_t v ) const noexcept
+        {
+            if ( m_planes == nullptr || v >= size() || m_kind[ v ] == point_kind::interior ) return 0;
+            if ( v < m_input_count ) return m_planes->error( v );
+            const affine_form f = form( v );
+            double largest = m_planes->error( f.base );
+            for ( std::size_t k = 0; k < f.terms; ++k ) largest = std::max( largest, m_planes->error( f.to[ k ] ) );
+            return largest;
+        }
+        /// If not, their signs are exact.
+        template <std::size_t N>
+        [[nodiscard]] bool any_uncertain( const std::array<index_t, N>& points ) const noexcept
+        {
+            return std::any_of( points.begin(), points.end(),
+                                [ this ]( index_t v )
+                                {
+                                    return uncertainty( v ) > 0;
+                                } );
+        }
         [[nodiscard]] const std::shared_ptr<const common_planes>& shared_planes() const noexcept { return m_planes; }
         [[nodiscard]] point_kind kind( index_t v ) const noexcept { return m_kind[ v ]; }
         /// False for ids that are none of the store.

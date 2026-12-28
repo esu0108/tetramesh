@@ -5,6 +5,7 @@
 #include "tetramesh/support/guard.hpp"
 #include "tetramesh/surface/check_arrays.hpp"
 #include "tetramesh/surface/clip_by_volume.hpp"
+#include "tetramesh/surface/find_planes.hpp"
 #include "tetramesh/surface/mark_areas.hpp"
 #include "tetramesh/surface/split_surface.hpp"
 
@@ -72,7 +73,9 @@ namespace tetramesh
                     out.volumes.push_back( std::move( *sides ) );
                 }
             }
-            surface::split_surface split( input, generate_options{}.coplanar_tolerance );
+            // As generate() merges the faces by default.
+            surface::split_surface split(
+                input, surface::to_merge_distance( input.coordinates, generate_options{}.coplanar_tolerance ) );
             if ( const auto empty = surface::mark_areas( split, marked, options.tolerance ) )
                 return invalid( "imprint: no part of the surface is in area " + std::to_string( *empty ) );
             return imprint_result{ split.mesh(), split.sources() };

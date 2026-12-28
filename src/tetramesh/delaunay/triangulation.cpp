@@ -356,7 +356,7 @@ namespace tetramesh::delaunay
             }
         }
         grow_cavity( p, start );
-        if ( m_store.has_planes() ) make_star_shaped( p, start );
+        make_star_shaped( p, start );
         fill_cavity();
         m_vertex_of_point[ p ] = p;
         ++m_stats.inserted_points;

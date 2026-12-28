@@ -33,8 +33,7 @@ namespace tetramesh::geometry
             std::size_t m_count;
         };
 
-        // A point on a segment or in a triangle lies in the planes of all its vertices, and is as
-        // uncertain as they are.
+        // A point on a segment or in a triangle lies in the planes that all its vertices have in common.
         bool lies_in( const point_store& s, index_t v, index_t plane )
         {
             const defining_points d( s, v );
@@ -43,12 +42,6 @@ namespace tetramesh::geometry
                                 {
                                     return s.planes().contains( plane, x );
                                 } );
-        }
-        double error_of( const point_store& s, index_t v )
-        {
-            double largest = 0;
-            for ( const index_t x : defining_points( s, v ) ) largest = std::max( largest, s.planes().error( x ) );
-            return largest;
         }
 
         // Whether moving each point by its error can change the sign of a determinant of the
@@ -67,7 +60,7 @@ namespace tetramesh::geometry
             if ( value - error > s.planes().largest_error() * gradient_bound ) return false;
             const std::array<point3d, N> g = gradients();
             double change = 0;
-            for ( std::size_t i = 0; i < N; ++i ) change += error_of( s, points[ i ] ) * length( g[ i ] );
+            for ( std::size_t i = 0; i < N; ++i ) change += s.uncertainty( points[ i ] ) * length( g[ i ] );
             if ( std::abs( value - change ) > error ) return value <= change;
             // The rounding of the value would decide.
             std::array<std::array<numeric::double_double, 3>, N - 1> precise;

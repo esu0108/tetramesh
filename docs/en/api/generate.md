@@ -41,7 +41,7 @@ Generates a tetrahedral mesh from a triangle surface. The returned mesh has pass
 | `plc` | `bool` | `false` | Allows open surfaces and edges shared by three or more triangles, with any orientation of the triangles |
 | `threads` | `unsigned` | `0` | Number of threads; 0 uses all. Does not affect the output |
 | `on_progress` | [`progress_callback`](basics.md#progress) | none | Receives the progress; returns `false` to stop |
-| `coplanar_tolerance` | `double` | `1e-12` | For `merge_coplanar_facets`: how far vertices may be from a common plane, relative to the largest absolute coordinate, from 0 to 0.001. The default allows for the rounding of double. Use about `3e-7` for coordinates that were rounded to float, as in binary STL files. With 0, or if no valid mesh can be made with the tolerance, only triangles in exactly the same plane are merged |
+| `coplanar_tolerance` | `double` | `3e-7` | For `merge_coplanar_facets`: how far vertices may be from a common plane, relative to the longest side of the bounding box, from 0 to 0.001. With the default, tilted flat faces are merged even if the coordinates were rounded to float, as in binary STL files. For a shape of 1 m, it is 0.3 µm. Use a smaller value to keep smaller steps or bends (about `1e-12` allows for the rounding of double only), and a larger one for float coordinates that are far from the origin ([Usage](../usage.md) gives a formula). With 0, or if no valid mesh can be made with the tolerance, only triangles in exactly the same plane are merged |
 
 ## `region_seed`
 

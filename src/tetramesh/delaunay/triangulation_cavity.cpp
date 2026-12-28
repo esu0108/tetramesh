@@ -64,7 +64,6 @@ namespace tetramesh::delaunay
         bool retry_waiting( bool& progress );
         bool shrink();
         void collect_members();
-        void find_enclosed( std::vector<index_t>& drop );
         bool check_boundary_face( index_t x, std::size_t i, std::vector<index_t>& drop );
         void find_edges_between();
         bool remove( std::vector<index_t>& drop );
@@ -142,6 +141,14 @@ namespace tetramesh::delaunay
             index_t t;
             std::array<bool, 4> joined;
         };
+        // For encloses(): finds the vertices on the boundary of the cavity.
+        void mark_boundary();
+        [[nodiscard]] bool is_boundary_edge( std::uint64_t edge );
+        // Whether a vertex, constraint edge or constraint face of m would be lost: it is inside the
+        // cavity.
+        [[nodiscard]] bool encloses( const member& m );
+        [[nodiscard]] bool encloses_face( const member& m ) const;
+        [[nodiscard]] bool encloses_edge( const member& m );
 
         const triangulation& m_tr;
         const geometry::point_store& m_store;
@@ -169,7 +176,7 @@ namespace tetramesh::delaunay
         };
         std::vector<open_tetrahedron> m_open;
         std::vector<member> m_members;
-        std::vector<std::uint64_t> m_boundary_edges;
+        std::vector<std::uint64_t> m_boundary_edges; ///< sorted; empty until needed
         std::vector<tet_face> m_waiting;
         std::vector<std::uint64_t> m_removed_edges;
         std::vector<triple> m_removed_faces;
@@ -358,22 +365,35 @@ namespace tetramesh::delaunay
         return true;
     }
 
-    // 4. Removes tetrahedra until p sees every boundary face and no vertex is enclosed.
+    // 4. Removes tetrahedra until p sees every boundary face and nothing is enclosed.
     bool triangulation::cavity_search::shrink()
     {
         collect_members();
+        mark_boundary();
         std::vector<index_t> drop;
-        find_enclosed( drop );
+        for ( const member& m : m_members )
+            if ( !m_must.count( m.t ) && encloses( m ) ) drop.push_back( m.t );
         for ( const auto& [ x, joined ] : m_members )
             for ( std::size_t i = 0; i < 4; ++i )
                 if ( !joined[ i ] && !check_boundary_face( x, i, drop ) ) return false;
-        if ( drop.empty() ) return true;
-        find_edges_between();
-        // Removing tetrahedra encloses nothing new: those around a vertex or an edge are connected
-        // by faces, so that it is on the boundary once some of them are gone.
-        while ( !drop.empty() )
-            if ( !remove( drop ) ) return false;
-        collect_members();
+        if ( !drop.empty() )
+        {
+            find_edges_between();
+            // Removing tetrahedra encloses nothing new: those around a vertex or an edge are connected
+            // by faces, so that it is on the boundary once some of them are gone.
+            while ( !drop.empty() )
+                if ( !remove( drop ) ) return false;
+            collect_members();
+            mark_boundary();
+        }
+        // Those containing p cannot be left out. They enclose something only if too many seem to
+        // contain p because of uncertain signs.
+        const auto must_enclose = [ & ]( const member& m )
+        {
+            return m_must.count( m.t ) && encloses( m );
+        };
+        if ( m_store.has_planes() && std::ranges::any_of( m_members, must_enclose ) )
+            return fail( error_code::invalid_input, "find_cavity: the point would replace a vertex or a constraint" );
         return true;
     }
 
@@ -407,72 +427,71 @@ namespace tetramesh::delaunay
         }
     }
 
-    // Tetrahedra with a vertex, constraint edge or constraint face inside the cavity.
-    void triangulation::cavity_search::find_enclosed( std::vector<index_t>& drop )
+    void triangulation::cavity_search::mark_boundary()
     {
         m_on_boundary.reset();
         for ( const auto& [ x, joined ] : m_members )
             for ( std::size_t i = 0; i < 4; ++i )
                 if ( !joined[ i ] )
                     for ( index_t w : face( x, i ) ) m_on_boundary.add( w );
-
-        // Sorted once needed.
         m_boundary_edges.clear();
-        const auto on_boundary = [ & ]( std::uint64_t edge )
+    }
+
+    bool triangulation::cavity_search::is_boundary_edge( std::uint64_t edge )
+    {
+        if ( m_boundary_edges.empty() )
         {
-            if ( m_boundary_edges.empty() )
-            {
-                for ( const auto& [ x, joined ] : m_members )
-                    for ( std::size_t i = 0; i < 4; ++i )
-                    {
-                        if ( joined[ i ] ) continue;
-                        const triple f = face( x, i );
-                        for ( std::size_t e = 0; e < 3; ++e )
-                            if ( f[ e ] < f[ ( e + 1 ) % 3 ] )
-                                m_boundary_edges.push_back( edge_key( f[ e ], f[ ( e + 1 ) % 3 ] ) );
-                    }
-                std::sort( m_boundary_edges.begin(), m_boundary_edges.end() );
-            }
-            return std::binary_search( m_boundary_edges.begin(), m_boundary_edges.end(), edge );
-        };
-        // A constraint face with the cavity on both sides.
-        const auto encloses_face = [ & ]( const member& m )
-        {
-            for ( std::size_t i = 0; i < 4 && !m_tr.is_ghost( m.t ); ++i )
-            {
-                if ( !m.joined[ i ] ) continue;
-                const triple f = face( m.t, i );
-                if ( !is_infinite( f ) && m_is_constraint( f ) && !is_removed( f ) ) return true;
-            }
-            return false;
-        };
-        const auto encloses_edge = [ & ]( const member& m )
-        {
-            const auto& v = m_tr.m_tets[ m.t ].v;
-            for ( std::size_t i = 0; i < 4; ++i )
-                for ( std::size_t j = i + 1; j < 4; ++j )
+            for ( const auto& [ x, joined ] : m_members )
+                for ( std::size_t i = 0; i < 4; ++i )
                 {
-                    // The faces at the edge are opposite the other two vertices.
-                    const std::size_t k = first_other( i, j );
-                    if ( !m.joined[ k ] || !m.joined[ 6 - i - j - k ] ) continue;
-                    if ( v[ i ] != infinite_vertex && v[ j ] != infinite_vertex &&
-                         m_is_constraint_edge( v[ i ], v[ j ] ) && !on_boundary( edge_key( v[ i ], v[ j ] ) ) )
-                        return true;
+                    if ( joined[ i ] ) continue;
+                    const triple f = face( x, i );
+                    for ( std::size_t e = 0; e < 3; ++e )
+                        if ( f[ e ] < f[ ( e + 1 ) % 3 ] )
+                            m_boundary_edges.push_back( edge_key( f[ e ], f[ ( e + 1 ) % 3 ] ) );
                 }
-            return false;
-        };
-        for ( const member& m : m_members )
-        {
-            if ( m_must.count( m.t ) ) continue;
-            const auto& v = m_tr.m_tets[ m.t ].v;
-            const bool encloses_vertex = !m_on_boundary.count( v[ 0 ] ) || !m_on_boundary.count( v[ 1 ] ) ||
-                                         !m_on_boundary.count( v[ 2 ] ) || !m_on_boundary.count( v[ 3 ] );
-            // Most tetrahedra have too few for a constraint.
-            const std::size_t n = m_store.count_possibly_constrained( v );
-            if ( encloses_vertex || ( n >= 3 && encloses_face( m ) ) ||
-                 ( n >= 2 && m_is_constraint_edge && encloses_edge( m ) ) )
-                drop.push_back( m.t );
+            std::sort( m_boundary_edges.begin(), m_boundary_edges.end() );
         }
+        return std::binary_search( m_boundary_edges.begin(), m_boundary_edges.end(), edge );
+    }
+
+    bool triangulation::cavity_search::encloses( const member& m )
+    {
+        const auto& v = m_tr.m_tets[ m.t ].v;
+        for ( const index_t w : v )
+            if ( !m_on_boundary.count( w ) ) return true;
+        // Most tetrahedra have too few vertices for a constraint.
+        const std::size_t n = m_store.count_possibly_constrained( v );
+        return ( n >= 3 && encloses_face( m ) ) || ( n >= 2 && m_is_constraint_edge && encloses_edge( m ) );
+    }
+
+    // A constraint face with the cavity on both sides.
+    bool triangulation::cavity_search::encloses_face( const member& m ) const
+    {
+        if ( m_tr.is_ghost( m.t ) ) return false;
+        for ( std::size_t i = 0; i < 4; ++i )
+        {
+            if ( !m.joined[ i ] ) continue;
+            const triple f = face( m.t, i );
+            if ( !is_infinite( f ) && m_is_constraint( f ) && !is_removed( f ) ) return true;
+        }
+        return false;
+    }
+
+    bool triangulation::cavity_search::encloses_edge( const member& m )
+    {
+        const auto& v = m_tr.m_tets[ m.t ].v;
+        for ( std::size_t i = 0; i < 4; ++i )
+            for ( std::size_t j = i + 1; j < 4; ++j )
+            {
+                // The faces at the edge are opposite the other two vertices.
+                const std::size_t k = first_other( i, j );
+                if ( !m.joined[ k ] || !m.joined[ 6 - i - j - k ] ) continue;
+                if ( v[ i ] != infinite_vertex && v[ j ] != infinite_vertex && m_is_constraint_edge( v[ i ], v[ j ] ) &&
+                     !is_boundary_edge( edge_key( v[ i ], v[ j ] ) ) )
+                    return true;
+            }
+        return false;
     }
 
     // Adds x to the list if p does not see its boundary face i.

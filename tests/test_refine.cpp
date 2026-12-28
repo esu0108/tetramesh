@@ -1,5 +1,6 @@
 #include "meshes.hpp"
 #include "tetramesh/geometry/predicates.hpp"
+#include "tetramesh/geometry/vec3.hpp"
 
 #include <tetramesh/adapt.hpp>
 #include <tetramesh/generate.hpp>
@@ -303,8 +304,17 @@ namespace tetramesh
             const auto before = generate_ok( m, {} );
             const auto after = generate_ok( m, refined( 2.0, 0, 1500 ) );
             EXPECT_EQ( regions_of( before.mesh ), regions_of( after.mesh ) );
-            EXPECT_NEAR( analyze( after.mesh, {} ).total_volume, analyze( before.mesh, {} ).total_volume,
-                         1e-12 * analyze( before.mesh, {} ).total_volume );
+            // Each of the two can be off the faces by the tolerance.
+            const auto points = geometry::to_points( m.coords );
+            double area = 0;
+            for ( std::size_t t = 0; t < m.tris.size(); t += 3 )
+            {
+                const auto &a = points[ m.tris[ t ] ], &b = points[ m.tris[ t + 1 ] ], &c = points[ m.tris[ t + 2 ] ];
+                area += geometry::length( geometry::triangle_normal( a, b, c ) ) / 2;
+            }
+            const double volume = analyze( before.mesh, {} ).total_volume;
+            EXPECT_NEAR( analyze( after.mesh, {} ).total_volume, volume,
+                         1e-12 * volume + 2 * area * before.mesh.coplanar_tolerance );
         }
 
         TEST( Refine, BudgetIsReported )

@@ -86,11 +86,11 @@ namespace tetramesh
         /// Reports the progress, and can stop the run.
         progress_callback on_progress;
         /// For merge_coplanar_facets: triangles are coplanar if their vertices are not
-        /// farther from a plane than this, relative to the largest coordinate. The default
-        /// allows for the rounding of double; use about 3e-7 for coordinates that were
-        /// rounded to float, as in binary STL files. If a larger value does not give a valid
-        /// mesh, only exactly coplanar triangles are merged. 0: always do so.
-        double coplanar_tolerance = 1e-12;
+        /// farther from a plane than this, relative to the longest side of the bounding box.
+        /// The default allows for coordinates that were rounded to float, as in binary STL
+        /// files. If that gives no valid mesh, only exactly coplanar triangles are merged.
+        /// 0: always do so.
+        double coplanar_tolerance = 3e-7;
     };
 
     enum class steiner_kind : std::uint8_t

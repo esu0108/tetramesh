@@ -1,5 +1,6 @@
 #include "tetramesh/surface/find_planes.hpp"
 
+#include "tetramesh/geometry/bounding_box.hpp"
 #include "tetramesh/geometry/vec3.hpp"
 #include "tetramesh/support/mesh_maps.hpp"
 
@@ -35,8 +36,8 @@ namespace tetramesh::surface
         {
         public:
             plane_finder( const geometry::point_store& store, std::span<const index_t> triangles,
-                          double merge_tolerance )
-                : m_store( store ), m_triangles( triangles ), m_merge_tolerance( merge_tolerance )
+                          double merge_distance )
+                : m_store( store ), m_triangles( triangles ), m_merge_distance( merge_distance )
             {
                 prepare();
             }
@@ -46,6 +47,16 @@ namespace tetramesh::surface
 
         private:
             void prepare();
+            // The steps of run(). The first one gives every triangle a plane, except those without a
+            // normal that no other one takes.
+            std::vector<plane> find_groups();
+            // Moves each triangle to the plane of a neighbor if it is closer to that one: the first
+            // plane found takes all triangles within the merge distance, also small ones just beyond
+            // a fold. The planes stay as they are, and a group can fall apart.
+            void move_to_nearest( const std::vector<plane>& planes );
+            // Fits the planes to the triangles that they have now.
+            [[nodiscard]] std::vector<geometry::common_plane> measure_groups( std::size_t count ) const;
+
             [[nodiscard]] std::uint64_t edge_at( std::size_t e ) const
             {
                 return support::edge_key( m_triangles[ e ], m_triangles[ e % 3 == 2 ? e - 2 : e + 1 ] );
@@ -56,6 +67,15 @@ namespace tetramesh::surface
             // are left out.
             std::vector<index_t> find_group( index_t seed, const point3d& normal );
             std::vector<index_t> grow( index_t seed, const plane& p );
+            // Calls f for the triangles that share an edge with t.
+            template <typename F>
+            void for_each_neighbor( index_t t, F&& f ) const
+            {
+                for ( std::size_t k = 0; k < 3; ++k )
+                    for ( index_t e = m_first_at_edge.at( edge_at( 3 * std::size_t{ t } + k ) ); e != invalid_index;
+                          e = m_next_at_edge[ e ] )
+                        if ( e / 3 != t ) f( e / 3 );
+            }
             // The average plane of the triangles.
             [[nodiscard]] plane fit( const std::vector<index_t>& members ) const;
             // Of the farthest corner of the triangle.
@@ -64,14 +84,14 @@ namespace tetramesh::surface
 
             const geometry::point_store& m_store;
             std::span<const index_t> m_triangles;
-            double m_merge_tolerance;
+            double m_merge_distance;
             std::vector<point3d> m_areas; // normals as long as twice the area
             // The edges of the triangles, 3 each. The first one of each edge, and the next one of
             // the same edge (invalid_index: none), in the order of the triangles.
             support::edge_hash_map<index_t> m_first_at_edge;
             std::vector<index_t> m_next_at_edge;
-            std::vector<char> m_has_plane; // per triangle
-            std::vector<index_t> m_seen;   // per triangle: the last call of grow() that saw it
+            std::vector<index_t> m_plane_of; // per triangle; invalid_index: none yet
+            std::vector<index_t> m_seen;     // per triangle: the last call of grow() that saw it
             index_t m_call = 0;
         };
 
@@ -79,7 +99,7 @@ namespace tetramesh::surface
         {
             const std::size_t n = m_triangles.size() / 3;
             m_seen.assign( n, 0 );
-            m_has_plane.assign( n, 0 );
+            m_plane_of.assign( n, invalid_index );
             m_areas.reserve( n );
             m_first_at_edge.reserve( 2 * n );
             for ( std::size_t t = 0; t < n; ++t )
@@ -112,18 +132,15 @@ namespace tetramesh::surface
             std::vector<index_t> members{ seed };
             m_seen[ seed ] = m_call;
             for ( std::size_t i = 0; i < members.size(); ++i )
-                for ( std::size_t k = 0; k < 3; ++k )
-                {
-                    index_t e = m_first_at_edge.at( edge_at( 3 * std::size_t{ members[ i ] } + k ) );
-                    for ( ; e != invalid_index; e = m_next_at_edge[ e ] )
-                    {
-                        const index_t t = e / 3;
-                        if ( m_seen[ t ] == m_call || m_has_plane[ t ] ) continue;
-                        m_seen[ t ] = m_call;
-                        const bool folded_back = !( dot( m_areas[ t ], p.normal ) > 0 );
-                        if ( !folded_back && distance( t, p ) <= m_merge_tolerance ) members.push_back( t );
-                    }
-                }
+                for_each_neighbor( members[ i ],
+                                   [ & ]( index_t t )
+                                   {
+                                       if ( m_seen[ t ] == m_call || m_plane_of[ t ] != invalid_index ) return;
+                                       m_seen[ t ] = m_call;
+                                       const bool folded_back = !( dot( m_areas[ t ], p.normal ) > 0 );
+                                       if ( !folded_back && distance( t, p ) <= m_merge_distance )
+                                           members.push_back( t );
+                                   } );
             return members;
         }
 
@@ -180,14 +197,67 @@ namespace tetramesh::surface
 
         std::vector<geometry::common_plane> plane_finder::run()
         {
-            std::vector<geometry::common_plane> planes;
+            const std::vector<plane> planes = find_groups();
+            move_to_nearest( planes );
+            return measure_groups( planes.size() );
+        }
+
+        std::vector<plane> plane_finder::find_groups()
+        {
+            std::vector<plane> planes;
             for ( const index_t seed : by_area() )
             {
-                if ( m_has_plane[ seed ] ) continue;
                 const auto normal = geometry::unit_vector( m_areas[ seed ] );
-                if ( !normal ) continue;
-                std::vector<index_t> members = find_group( seed, *normal );
-                for ( const index_t t : members ) m_has_plane[ t ] = 1;
+                if ( m_plane_of[ seed ] != invalid_index || !normal ) continue;
+                const std::vector<index_t> members = find_group( seed, *normal );
+                for ( const index_t t : members ) m_plane_of[ t ] = static_cast<index_t>( planes.size() );
+                planes.push_back( fit( members ) );
+            }
+            return planes;
+        }
+
+        void plane_finder::move_to_nearest( const std::vector<plane>& planes )
+        {
+            std::vector<index_t> open( m_plane_of.size() );
+            std::iota( open.begin(), open.end(), index_t{ 0 } );
+            // Ends: every move brings a triangle closer to its plane.
+            while ( !open.empty() )
+            {
+                const index_t t = open.back();
+                open.pop_back();
+                if ( m_plane_of[ t ] == invalid_index ) continue;
+                double least = distance( t, planes[ m_plane_of[ t ] ] );
+                bool moved = false;
+                for_each_neighbor( t,
+                                   [ & ]( index_t other )
+                                   {
+                                       const index_t p = m_plane_of[ other ];
+                                       if ( p == invalid_index || p == m_plane_of[ t ] ||
+                                            !( dot( m_areas[ t ], planes[ p ].normal ) > 0 ) )
+                                           return;
+                                       const double d = distance( t, planes[ p ] );
+                                       if ( !( d < least ) ) return;
+                                       least = d;
+                                       m_plane_of[ t ] = p;
+                                       moved = true;
+                                   } );
+                if ( moved )
+                    for_each_neighbor( t,
+                                       [ & ]( index_t other )
+                                       {
+                                           open.push_back( other );
+                                       } );
+            }
+        }
+
+        std::vector<geometry::common_plane> plane_finder::measure_groups( std::size_t count ) const
+        {
+            std::vector<std::vector<index_t>> groups( count );
+            for ( index_t t = 0; t < m_plane_of.size(); ++t )
+                if ( m_plane_of[ t ] != invalid_index ) groups[ m_plane_of[ t ] ].push_back( t );
+            std::vector<geometry::common_plane> planes;
+            for ( std::vector<index_t>& members : groups )
+            {
                 if ( members.size() < 2 ) continue;
                 const plane p = fit( members );
                 double deviation = 0;
@@ -225,9 +295,9 @@ namespace tetramesh::surface
     } // namespace
 
     std::shared_ptr<const geometry::common_planes>
-    find_planes( const geometry::point_store& store, std::span<const index_t> triangles, double merge_tolerance )
+    find_planes( const geometry::point_store& store, std::span<const index_t> triangles, double merge_distance )
     {
-        std::vector<geometry::common_plane> planes = plane_finder( store, triangles, merge_tolerance ).run();
+        std::vector<geometry::common_plane> planes = plane_finder( store, triangles, merge_distance ).run();
         bool all_exact = true;
         for ( geometry::common_plane& p : planes )
             if ( exactly_coplanar( store, p.points ) )
@@ -238,11 +308,18 @@ namespace tetramesh::surface
         return std::make_shared<const geometry::common_planes>( store.input_count(), planes, rounding_error( store ) );
     }
 
-    geometry::point_store points_with_planes( const surface_mesh_view& input, double merge_tolerance )
+    double to_merge_distance( std::span<const double> coordinates, double coplanar_tolerance )
+    {
+        geometry::bounding_box box;
+        for ( const point3d& p : geometry::to_points( coordinates ) ) box.include( p );
+        return coplanar_tolerance * box.extent();
+    }
+
+    geometry::point_store points_with_planes( const surface_mesh_view& input, double merge_distance )
     {
         const std::vector<point3d> points = geometry::to_points( input.coordinates );
         geometry::point_store exact( points );
-        if ( !( merge_tolerance > 0 ) ) return exact;
-        return geometry::point_store( points, find_planes( exact, input.triangles, merge_tolerance ) );
+        if ( !( merge_distance > 0 ) ) return exact;
+        return geometry::point_store( points, find_planes( exact, input.triangles, merge_distance ) );
     }
 } // namespace tetramesh::surface

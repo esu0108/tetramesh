@@ -63,8 +63,8 @@ namespace tetramesh::surface
         return { at.s == 0, at.t + at.s == resolution, at.t == 0 };
     }
 
-    split_surface::split_surface( const surface_mesh_view& input, double coplanar_tolerance )
-        : m_largest( largest_of( input.coordinates ) ), m_coplanar_tolerance( coplanar_tolerance * m_largest ),
+    split_surface::split_surface( const surface_mesh_view& input, double merge_distance )
+        : m_largest( largest_of( input.coordinates ) ), m_merge_distance( merge_distance ),
           m_input( input.triangles.size() / 3 ), m_input_segments( input.segments.begin(), input.segments.end() ),
           m_points( geometry::to_points( input.coordinates ) )
     {
@@ -104,7 +104,7 @@ namespace tetramesh::surface
                                                            vertices.begin() ) );
         split_surface out( { coordinates, triangles }, 0 );
         out.m_largest = m_largest;
-        out.m_coplanar_tolerance = m_coplanar_tolerance;
+        out.m_merge_distance = m_merge_distance;
         return out;
     }
 
@@ -177,7 +177,7 @@ namespace tetramesh::surface
                 geometry::triangle_normal( corner, m_points[ plane[ 1 ] ], m_points[ plane[ 2 ] ] ) );
             const auto is_near = [ & ]( index_t v )
             {
-                return std::fabs( geometry::dot( *normal, sub( m_points[ v ], corner ) ) ) <= m_coplanar_tolerance;
+                return std::fabs( geometry::dot( *normal, sub( m_points[ v ], corner ) ) ) <= m_merge_distance;
             };
             return normal && std::ranges::all_of( other, is_near );
         };

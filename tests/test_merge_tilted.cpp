@@ -142,6 +142,33 @@ namespace tetramesh
             EXPECT_LT( merged->statistics.tetrahedra, 30000u );
         }
 
+        TEST( MergeTilted, CoordinatesRoundedToFloatAreMergedByDefault )
+        {
+            const auto m = test::tilted( test::box_mesh( 0, 0, 0, 1, 1, 0.05 ), true );
+            generate_options o = merging();
+            o.coplanar_tolerance = generate_options{}.coplanar_tolerance;
+            const auto r = generate( m.view(), o );
+            ASSERT_TRUE( r ) << r.error().message;
+            EXPECT_FALSE( r->statistics.exact_fallback );
+            EXPECT_EQ( group_count( r->mesh ), 6u );
+            EXPECT_EQ( flat_tetrahedra( r->mesh ), 0u );
+            EXPECT_TRUE( validate_mesh( r->mesh, m.view() ).is_valid() );
+        }
+
+        TEST( MergeTilted, TheToleranceDoesNotDependOnThePosition )
+        {
+            const auto sphere = test::uv_sphere_mesh( 12, 24 );
+            const auto at_origin = generate( sphere.view() );
+            ASSERT_TRUE( at_origin ) << at_origin.error().message;
+            auto far_away = sphere;
+            for ( double& x : far_away.coords ) x += 0x1p24;
+            const auto r = generate( far_away.view() );
+            ASSERT_TRUE( r ) << r.error().message;
+            EXPECT_FALSE( r->statistics.exact_fallback );
+            EXPECT_NEAR( r->mesh.coplanar_tolerance, at_origin->mesh.coplanar_tolerance, 1e-12 );
+            EXPECT_EQ( group_count( r->mesh ), group_count( at_origin->mesh ) );
+        }
+
         TEST( MergeTilted, FallbackIsReported )
         {
             const auto m = test::tilted( test::ellipsoid_mesh( 15, 30, 2, 1, 0.3 ) );

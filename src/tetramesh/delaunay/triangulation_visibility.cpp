@@ -22,6 +22,12 @@ namespace tetramesh::delaunay
 
     void triangulation::make_star_shaped( index_t p, index_t start )
     {
+        const auto has_uncertain_signs = [ & ]( index_t t )
+        {
+            return m_store.any_uncertain( m_tets[ t ].v );
+        };
+        if ( !( m_store.uncertainty( p ) > 0 ) && std::ranges::none_of( m_cavity, has_uncertain_signs ) ) return;
+
         m_removed.clear();
         for ( std::size_t changes = 0; fix_hidden_face( p, start ) || fix_enclosed_vertex( p ); ++changes )
         {

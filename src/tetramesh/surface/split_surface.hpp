@@ -42,10 +42,10 @@ namespace tetramesh::surface
     public:
         using triangle = std::array<index_t, 3>;
 
-        /// coplanar_tolerance: as in generate_options, for separates().
+        /// merge_distance: as for find_planes(), for separates().
         /// The coordinates must be finite and the indices in range. This and the splits throw
         /// std::length_error for too many elements.
-        split_surface( const surface_mesh_view& input, double coplanar_tolerance );
+        split_surface( const surface_mesh_view& input, double merge_distance );
 
         /// These input triangles, in ascending order, as they were, with the surface id 0. Their
         /// places in the list become their indices.
@@ -137,8 +137,8 @@ namespace tetramesh::surface
         void set_corners( index_t t, const triangle& corners );
         [[nodiscard]] std::vector<index_t> split_segments() const;
 
-        double m_largest;            ///< absolute coordinate
-        double m_coplanar_tolerance; ///< a distance
+        double m_largest; ///< absolute coordinate
+        double m_merge_distance;
 
         // Per input triangle.
         std::vector<triangle> m_input;

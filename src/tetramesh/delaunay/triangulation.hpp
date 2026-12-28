@@ -266,8 +266,8 @@ namespace tetramesh::delaunay
         void grow_cavity( index_t p, index_t start );
         // Joins p to every face of m_boundary.
         void fill_cavity();
-        // For signs with a tolerance: changes the cavity so that p sees all of its boundary
-        // and every vertex stays on it. Throws contradicting_signs if it cannot.
+        // Changes the cavity so that p sees all of its boundary and every vertex stays on it. Only
+        // uncertain signs can make that necessary. Throws contradicting_signs if it cannot.
         void make_star_shaped( index_t p, index_t start );
         // One change for a face that p does not see; false if there is none.
         bool fix_hidden_face( index_t p, index_t start );

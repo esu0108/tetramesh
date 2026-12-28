@@ -4,6 +4,26 @@
 
 Version numbers have the form `major.minor.patch`. While the version is 0.x, a new minor version may change the public API. In that case, this file describes how to migrate.
 
+## Unreleased
+
+The public API has the same form as that of 0.9.0, but the default and the meaning of `coplanar_tolerance` have changed.
+
+**Migration**
+
+- `generate_options::coplanar_tolerance` is now relative to the longest side of the bounding box, not to the largest absolute coordinate. Check the values you set: for a shape centered at the origin, the same value allows twice the distance.
+- For about the former default behavior, set it to `1e-12`.
+
+**Changes**
+
+- **Coordinates rounded to float**: The default of `coplanar_tolerance` is now `3e-7` instead of `1e-12`. Tilted flat faces are recognized as planes even if the coordinates were rounded to float, as in binary STL files. Such shapes get almost no flat tetrahedra, and fewer tetrahedra. In a shape of 1 m, steps and bends of up to 0.3 µm may be taken as flat. Set a smaller value to keep them.
+- The distance allowed no longer depends on how far the shape is from the origin. For float coordinates more than about three times the size of the shape away from it, the default may be too small; `docs/en/usage.md` describes what to do.
+
+**Fixes**
+
+- For shapes with faces at slightly different angles, the calculation with a tolerance could fail depending on the order of the input, and was repeated with exact signs (`statistics.exact_fallback`).
+- A tiny triangle right beside a fold could be merged into the plane beyond the fold. Triangles are now merged into the plane that fits them best.
+- Near almost flat faces, an edge that must be kept could be lost during the refinement. The mesh then failed the validation and was made again.
+
 ## 0.9.0 (2026-12-28)
 
 Meshes have fewer unnecessary tetrahedra and fewer flat ones, and tiny differences in the coordinates no longer make the generation extremely slow. The public API is that of 0.8.2, except for one member of `recovery_statistics`. The meshes of most shapes differ from those of 0.8.2.

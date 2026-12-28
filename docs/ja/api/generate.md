@@ -41,7 +41,7 @@ result<generate_result> generate( const surface_mesh_view& surface, const genera
 | `plc` | `bool` | `false` | 開いた面と、3 枚以上の三角形が共有する辺を許可する。三角形の向きは問わない |
 | `threads` | `unsigned` | `0` | スレッド数。0 ですべて使う。出力には影響しない |
 | `on_progress` | [`progress_callback`](basics.md#progress) | なし | 進み具合を受け取る関数。`false` を返すと中断する |
-| `coplanar_tolerance` | `double` | `1e-12` | `merge_coplanar_facets` で、同じ平面とみなす頂点のずれ。座標の絶対値の最大に対する比で、0〜0.001。既定値は double の丸めに合わせてある。float に丸めた座標（バイナリ STL など）では `3e-7` 程度にする。0 の場合と、許容誤差を使って正しいメッシュを作れなかった場合は、厳密に同じ平面にある三角形だけをまとめる |
+| `coplanar_tolerance` | `double` | `3e-7` | `merge_coplanar_facets` で、同じ平面とみなす頂点のずれ。外接直方体の最も長い辺に対する比で、0〜0.001。既定値は、float に丸めた座標（バイナリ STL など）でも傾いた平らな面をまとめられる大きさ。大きさ 1 m の形状では 0.3 µm にあたる。これより小さい段差や曲がりを残すには小さくする（double の丸めだけなら `1e-12` 程度）。float に丸めた座標で、形状が原点から離れている場合は、大きくする（[使い方](../usage.md)に式がある）。0 の場合と、許容誤差を使って正しいメッシュを作れなかった場合は、厳密に同じ平面にある三角形だけをまとめる |
 
 ## `region_seed`
 

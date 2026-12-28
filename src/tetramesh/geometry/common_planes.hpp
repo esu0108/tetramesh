@@ -17,16 +17,17 @@ namespace tetramesh::geometry
         std::vector<index_t> triangles; ///< the input triangles that make up the plane
     };
 
-    /// The common planes of input points. Where a point should be is only known up to the
+    /// The common planes of input points. Where a point in one should be is only known up to the
     /// deviation of its planes. With them, the predicates of a point_store take a sign as 0 if
     /// moving each point by its error can change it.
     class common_planes
     {
     public:
         common_planes() = default;
-        /// rounding: how far the rounding of its coordinates can move a point.
+        /// rounding: how far the rounding of its coordinates can move a point. A plane is not known
+        /// better than that.
         common_planes( std::size_t point_count, std::span<const common_plane> planes, double rounding = 0 )
-            : m_begin( point_count + 1, 0 ), m_errors( point_count, rounding ), m_largest_error( rounding )
+            : m_begin( point_count + 1, 0 ), m_errors( point_count, 0.0 ), m_largest_error( rounding )
         {
             for ( const common_plane& plane : planes )
             {
@@ -34,7 +35,7 @@ namespace tetramesh::geometry
                 for ( const index_t v : plane.points )
                 {
                     ++m_begin[ std::size_t{ v } + 1 ];
-                    m_errors[ v ] = std::max( m_errors[ v ], plane.deviation );
+                    m_errors[ v ] = std::max( { m_errors[ v ], plane.deviation, rounding } );
                 }
             }
             for ( std::size_t v = 0; v < point_count; ++v ) m_begin[ v + 1 ] += m_begin[ v ];
@@ -52,11 +53,10 @@ namespace tetramesh::geometry
             }
         }
 
-        // Points that were added have no planes here. Those inside the volume have no error: they
-        // should be where they are.
+        // Points that were added have no planes here.
 
         /// How far point v can be from where it should be: the largest deviation of its planes, but
-        /// not less than the rounding of coordinates.
+        /// not less than the rounding of coordinates. 0 without a plane: it should be where it is.
         [[nodiscard]] double error( index_t v ) const noexcept { return v < m_errors.size() ? m_errors[ v ] : 0.0; }
         [[nodiscard]] double largest_error() const noexcept { return m_largest_error; }
         /// The planes of point v, sorted.

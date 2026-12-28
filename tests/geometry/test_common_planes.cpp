@@ -116,10 +116,26 @@ namespace tetramesh::geometry
                     EXPECT_GT( planes->error( v ), noise / 10 );
                     EXPECT_LT( planes->error( v ), noise );
                 }
-                EXPECT_LT( planes->error( 4 ), rounding );
-                EXPECT_LT( planes->error( 6 ), rounding ); // a face of its own
+                EXPECT_EQ( planes->error( 4 ), 0 );
+                EXPECT_EQ( planes->error( 6 ), 0 ); // a face of its own
                 EXPECT_LT( planes->largest_error(), noise );
             }
+        }
+
+        // A square on the left of a fold, one on the right, and a strip of the right one so narrow that
+        // it is within the tolerance of the left one, too.
+        TEST( CommonPlanes, TrianglesBelongToTheNearestPlane )
+        {
+            const double strip = 1e-8;
+            const std::vector<point3d> p{ { -2, 0, 0 }, { 0, 0, 0 },         { 0, 1, 0 },         { -2, 1, 0 },
+                                          { 1, 0, 1 },  { 1, 1, 1 + 1e-12 }, { strip, 0, strip }, { strip, 1, strip } };
+            const std::vector<index_t> triangles{ 0, 1, 2, 0, 2, 3, 1, 6, 7, 1, 7, 2, 6, 4, 5, 6, 5, 7 };
+            const auto planes = surface::find_planes( point_store( p ), triangles, 3e-7 );
+            ASSERT_NE( planes, nullptr );
+            EXPECT_TRUE( planes->in_same_plane( 0, 1 ) );
+            EXPECT_FALSE( planes->in_same_plane( 1, 2 ) );
+            for ( const index_t t : { 2u, 3u, 5u } ) EXPECT_TRUE( planes->in_same_plane( 4, t ) ) << t;
+            EXPECT_LT( planes->largest_error(), 1e-11 );
         }
 
         TEST( CommonPlanes, ExactlyFlatFacesHaveOnlyTheErrorOfRounding )
@@ -149,7 +165,9 @@ namespace tetramesh::geometry
                                           { 0.049914354380771506, 0.013053249568503837, 0.070353250830740677 },
                                           { 0.055792864958258921, 0.0085128479765571724, 0.066528923327207917 },
                                           { -0.055792864958258928, -0.0085128479765571863, -0.066528923327207903 } };
-            const point_store s( p, std::make_shared<const common_planes>( p.size(), std::vector<common_plane>{}, 5e-17 ) );
+            std::vector<common_plane> planes; // one for each point
+            for ( index_t v = 0; v < p.size(); ++v ) planes.push_back( { { v }, 0, {} } );
+            const point_store s( p, std::make_shared<const common_planes>( p.size(), planes, 5e-17 ) );
             EXPECT_EQ( orient3d( s, 0, 1, 3, 4 ), sign::zero );
             EXPECT_EQ( insphere( s, 0, 1, 2, 3, 4 ), sign::zero );
         }

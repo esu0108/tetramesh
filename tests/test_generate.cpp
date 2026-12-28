@@ -165,7 +165,8 @@ namespace tetramesh
                     surface_area += triangle_area( m.coords, m.tris[ t ], m.tris[ t + 1 ], m.tris[ t + 2 ] );
                 EXPECT_NEAR( area, surface_area, 1e-9 * surface_area ) << name;
                 const double expected = std::fabs( signed_volume_of_surface( m ) );
-                EXPECT_NEAR( volume, expected, 1e-9 * expected ) << name;
+                // Merging can move the surface by the tolerance.
+                EXPECT_NEAR( volume, expected, 1e-9 * expected + out.coplanar_tolerance * area ) << name;
                 // Centroids are inside the surface. Slivers are skipped: their rounded
                 // centroid can be on either side.
                 if ( nt <= 4000 )

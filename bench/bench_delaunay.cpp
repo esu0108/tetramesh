@@ -19,7 +19,8 @@ namespace
     void run( const char* name, const std::vector<point3d>& pts )
     {
         const auto t0 = std::chrono::steady_clock::now();
-        auto r = triangulation::build( pts );
+        tetramesh::delaunay::delaunay_statistics s;
+        auto r = triangulation::build( pts, {}, &s );
         const auto t1 = std::chrono::steady_clock::now();
         if ( !r.has_value() )
         {
@@ -29,7 +30,6 @@ namespace
         const auto& tr = r.value();
         const double ms = std::chrono::duration<double, std::milli>( t1 - t0 ).count();
         const auto check = tetramesh::delaunay::check_triangulation( tr );
-        const auto& s = tr.statistics();
         std::printf( "%-8s n=%9zu  %9.1f ms  %6.2f Mpts/s  tets=%9zu  walk/pt=%5.2f  cavity/pt=%5.2f  valid=%d\n", name,
                      pts.size(), ms, static_cast<double>( pts.size() ) / ms / 1000.0, check.finite_tetrahedra,
                      double( s.walk_steps ) / double( s.inserted_points ),

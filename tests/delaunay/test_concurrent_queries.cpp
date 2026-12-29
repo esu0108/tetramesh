@@ -1,5 +1,6 @@
 // Concurrent read-only queries must give the sequential results.
 
+#include "tetramesh/delaunay/cavity.hpp"
 #include "tetramesh/delaunay/point_editor.hpp"
 #include "tetramesh/delaunay/triangulation.hpp"
 
@@ -55,11 +56,11 @@ namespace tetramesh::delaunay
                     tr.star( v, r.cavity );
                     s = r.cavity.empty() ? s : r.cavity.front();
                 }
-                auto c = tr.find_cavity( qp[ i ], s,
-                                         []( const std::array<index_t, 3>& )
-                                         {
-                                             return false;
-                                         } );
+                auto c = delaunay::find_cavity( tr, qp[ i ], s,
+                                                []( const std::array<index_t, 3>& )
+                                                {
+                                                    return false;
+                                                } );
                 r.cavity.clear();
                 if ( c && !c.value().blocked ) r.cavity = c.value().tets;
                 return r;

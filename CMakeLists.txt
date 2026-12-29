@@ -34,8 +34,8 @@ add_library(tetramesh STATIC
     src/tetramesh/delaunay/triangulation.cpp
     src/tetramesh/delaunay/triangulation_replace.cpp
     src/tetramesh/delaunay/triangulation_star.cpp
-    src/tetramesh/delaunay/triangulation_visibility.cpp
-    src/tetramesh/delaunay/triangulation_cavity.cpp
+    src/tetramesh/delaunay/triangulation_delaunay.cpp
+    src/tetramesh/delaunay/cavity.cpp
     src/tetramesh/delaunay/triangulation_build.cpp
     src/tetramesh/delaunay/validate.cpp
     src/tetramesh/constrained/constrained_triangulation.cpp

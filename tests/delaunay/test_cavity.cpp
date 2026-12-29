@@ -2,6 +2,7 @@
 
 #include "triangulations.hpp"
 
+#include "tetramesh/delaunay/cavity.hpp"
 #include "tetramesh/delaunay/point_editor.hpp"
 #include "tetramesh/delaunay/triangulation.hpp"
 #include "tetramesh/editing/constrained_mesh.hpp"
@@ -49,9 +50,9 @@ namespace tetramesh::delaunay
                 return a + b == 1;
             };
             const index_t start = tr.tetrahedron_at_edge( 0, 1 );
-            EXPECT_FALSE( tr.find_cavity( p, start, no_constraint, {}, is_edge ) );
+            EXPECT_FALSE( delaunay::find_cavity( tr, p, start, no_constraint, {}, is_edge ) );
             // Without the constraint, all four are replaced.
-            const auto cavity = tr.find_cavity( p, start, no_constraint );
+            const auto cavity = delaunay::find_cavity( tr, p, start, no_constraint );
             ASSERT_TRUE( cavity ) << cavity.error().message;
             EXPECT_EQ( cavity->tets.size(), 4u );
         }
@@ -75,13 +76,13 @@ namespace tetramesh::delaunay
                 return ( std::uint64_t{ std::min( a, b ) } * 2654435761u + std::max( a, b ) * 40503u ) % 1000 == 0;
             };
             const support::stopwatch search_time;
-            const auto c = tr.find_cavity( p, start, no_constraint, {}, is_constraint_edge );
+            const auto c = delaunay::find_cavity( tr, p, start, no_constraint, {}, is_constraint_edge );
             EXPECT_LT( search_time.total(), 5 * built );
             ASSERT_TRUE( c );
             EXPECT_GT( c->tets.size(), 1000u );
 
             std::set<std::array<index_t, 2>> boundary;
-            for ( const triangulation::cavity_face& on : c->boundary )
+            for ( const cavity_face& on : c->boundary )
             {
                 const auto& f = on.face;
                 EXPECT_EQ( geometry::orient3d( tr.store(), f[ 0 ], f[ 1 ], f[ 2 ], p ), geometry::sign::positive );
@@ -124,7 +125,7 @@ namespace tetramesh::delaunay
             const index_t p = point_editor( tr ).add_on_facet( triangle, 0.25, 0.25 );
             index_t start = 0;
             while ( !tr.alive( start ) || tr.is_ghost( start ) ) ++start;
-            const auto c = tr.find_cavity( p, start, is_top, is_top );
+            const auto c = delaunay::find_cavity( tr, p, start, is_top, is_top );
             ASSERT_TRUE( c );
             ASSERT_TRUE( tr.commit_cavity( p, *c ) );
             for ( index_t v = 4; v < 8; ++v )
@@ -155,7 +156,7 @@ namespace tetramesh::delaunay
 
             std::vector<index_t> around;
             tr.star( 4, around );
-            const auto c = tr.find_cavity( p, around.front(), no_constraint );
+            const auto c = delaunay::find_cavity( tr, p, around.front(), no_constraint );
             ASSERT_TRUE( c );
             EXPECT_EQ( c->tets.size(), tets.size() );
         }
@@ -182,8 +183,8 @@ namespace tetramesh::delaunay
                 const index_t p = point_editor( tr ).add_interior( shape.point );
                 std::vector<index_t> around;
                 tr.star( 3, around );
-                const auto c =
-                    tr.find_cavity( p, around.front(), is_constraint, contains_the_point, is_constraint_edge );
+                const auto c = delaunay::find_cavity( tr, p, around.front(), is_constraint, contains_the_point,
+                                                      is_constraint_edge );
                 ASSERT_TRUE( c );
                 EXPECT_EQ( c->tets.size(), 2u ); // with the ghost beyond the face
                 ASSERT_EQ( c->edges_between.size(), obtuse ? 1u : 0u );

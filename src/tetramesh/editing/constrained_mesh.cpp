@@ -1,5 +1,6 @@
 #include "tetramesh/editing/constrained_mesh.hpp"
 
+#include "tetramesh/delaunay/cavity.hpp"
 #include "tetramesh/support/grow.hpp"
 
 #include <algorithm>
@@ -53,8 +54,8 @@ namespace tetramesh::editing
         return true;
     }
 
-    std::optional<std::vector<index_t>>
-    constrained_mesh::insert( index_t p, const delaunay::triangulation::cavity& cavity, region_context* in_round )
+    std::optional<std::vector<index_t>> constrained_mesh::insert( index_t p, const delaunay::cavity& cavity,
+                                                                  region_context* in_round )
     {
         std::vector<std::int32_t> regions;
         regions.reserve( cavity.boundary.size() );

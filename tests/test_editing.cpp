@@ -1,3 +1,4 @@
+#include "tetramesh/delaunay/cavity.hpp"
 #include "tetramesh/editing/constraint_table.hpp"
 #include "tetramesh/editing/triangle_chart.hpp"
 
@@ -111,7 +112,7 @@ namespace tetramesh::editing
                 return support::sorted( f ) == support::triple{ 0, 1, 2 };
             };
             const index_t above = m_mesh.points().add_interior( { 1, 1, 1 } );
-            const auto cavity = m_mesh.tr().find_cavity( above, 0, triangle );
+            const auto cavity = delaunay::find_cavity( m_mesh.tr(), above, 0, triangle );
             ASSERT_TRUE( cavity );
             const auto star = m_mesh.insert( above, *cavity );
             ASSERT_TRUE( star );

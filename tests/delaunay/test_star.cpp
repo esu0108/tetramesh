@@ -2,6 +2,7 @@
 
 #include "triangulations.hpp"
 
+#include "tetramesh/delaunay/cavity.hpp"
 #include "tetramesh/delaunay/point_editor.hpp"
 #include "tetramesh/delaunay/triangulation.hpp"
 #include "tetramesh/delaunay/validate.hpp"
@@ -27,10 +28,10 @@ namespace tetramesh::delaunay
                 m_point = point_editor( m_tr ).add_interior( { 0.48, 0.52, 0.51 } );
                 index_t start = 0;
                 while ( !m_tr.alive( start ) || m_tr.is_ghost( start ) ) ++start;
-                m_cavity = m_tr.find_cavity( m_point, start, test::no_constraint ).value();
+                m_cavity = delaunay::find_cavity( m_tr, m_point, start, test::no_constraint ).value();
             }
 
-            void expect_refused( const triangulation::cavity& c )
+            void expect_refused( const cavity& c )
             {
                 const auto before = m_tr.finite_tetrahedra();
                 const auto created = m_tr.commit_cavity( m_point, c );
@@ -41,7 +42,7 @@ namespace tetramesh::delaunay
 
             triangulation m_tr;
             index_t m_point = invalid_index;
-            triangulation::cavity m_cavity;
+            cavity m_cavity;
         };
 
         TEST_F( Star, JoinsThePointToEveryBoundaryFace )

@@ -130,7 +130,6 @@ namespace tetramesh::delaunay
         for ( index_t t = 0; t < m_tets.size(); ++t )
         {
             if ( !stays[ t ] ) continue;
-            m_hint = t;
             for ( std::size_t i = 0; i < 4; ++i )
             {
                 m_star_seeds.set( m_tets[ t ].v[ i ], t );
@@ -140,19 +139,6 @@ namespace tetramesh::delaunay
         for ( index_t t = 0; t < stays.size(); ++t )
             if ( !stays[ t ] && alive( t ) ) release( t );
         return close_boundary( boundary );
-    }
-
-    void triangulation::initialize( index_t a, index_t b, index_t c, index_t d )
-    {
-        if ( geometry::orient3d( m_store, a, b, c, d ) == sign::negative ) std::swap( b, c );
-        m_tets.assign( 1, { { a, b, c, d }, {} } );
-        const std::array<index_t, 4> faces{ encode( 0, 0 ), encode( 0, 1 ), encode( 0, 2 ), encode( 0, 3 ) };
-        for ( index_t v : { a, b, c, d } ) m_star_seeds.set( v, 0 );
-        const result<void> closed = close_boundary( faces );
-        assert( closed );
-        ( void )closed;
-        m_mark.assign( m_tets.size(), 0 );
-        m_hint = 0;
     }
 
     std::vector<std::array<index_t, 4>> triangulation::finite_tetrahedra() const
@@ -183,135 +169,11 @@ namespace tetramesh::delaunay
             const auto boundary = tr.add_tetrahedra( tets );
             if ( !boundary ) return std::unexpected( boundary.error() );
             if ( auto r = tr.close_boundary( *boundary ); !r ) return std::unexpected( r.error() );
-            tr.m_mark.assign( tr.m_tets.size(), 0 );
-            tr.m_stats.input_points = n;
-            tr.m_stats.inserted_points = n;
             return tr;
         }
         catch ( const std::bad_alloc& )
         {
             return std::unexpected( error{ error_code::out_of_memory, "out of memory building the triangulation" } );
-        }
-    }
-
-    namespace
-    {
-        [[nodiscard]] result<void> check_points( std::span<const point3d> points )
-        {
-            if ( !checked_index( points.size() ) || points.size() >= infinite_vertex )
-                return std::unexpected(
-                    error{ error_code::unsupported_geometry, "too many points for 32-bit indices" } );
-            for ( std::size_t i = 0; i < points.size(); ++i )
-            {
-                if ( !geometry::is_finite( points[ i ] ) )
-                    return std::unexpected( error{ error_code::invalid_input,
-                                                   "point " + std::to_string( i ) + " has a non-finite coordinate" } );
-                if ( !geometry::in_guaranteed_range( points[ i ] ) )
-                    return std::unexpected(
-                        error{ error_code::numerical_failure,
-                               "point " + std::to_string( i ) + " is outside the guaranteed coordinate range" } );
-            }
-            return {};
-        }
-
-        bool is_permutation( std::span<const index_t> order, std::size_t n )
-        {
-            std::vector<char> seen( n, 0 );
-            for ( index_t i : order )
-            {
-                if ( i >= n || seen[ i ] ) return false;
-                seen[ i ] = 1;
-            }
-            return order.size() == n;
-        }
-
-        // The point farthest from the line through a and b.
-        index_t farthest_from_line( const geometry::point_store& s, index_t a, index_t b )
-        {
-            const point3d& origin = s.approx( a );
-            const point3d line = geometry::sub( s.approx( b ), origin );
-            index_t farthest = a;
-            double largest = 0;
-            for ( index_t v = 0; v < s.size(); ++v )
-            {
-                const double distance =
-                    geometry::length( geometry::cross( line, geometry::sub( s.approx( v ), origin ) ) );
-                if ( distance > largest )
-                {
-                    largest = distance;
-                    farthest = v;
-                }
-            }
-            return farthest;
-        }
-
-        // Empty if there are none.
-        std::vector<index_t> independent_points( const geometry::point_store& s, std::span<const index_t> order )
-        {
-            std::vector<index_t> v;
-            for ( index_t i : order )
-            {
-                const bool independent =
-                    v.empty() || ( v.size() == 1 && !geometry::same_point( s, i, v[ 0 ] ) ) ||
-                    ( v.size() == 2 && geometry::projection_axis( s, v[ 0 ], v[ 1 ], i ) >= 0 ) ||
-                    ( v.size() == 3 && geometry::orient3d( s, v[ 0 ], v[ 1 ], v[ 2 ], i ) != sign::zero );
-                if ( independent ) v.push_back( i );
-                // Within a tolerance, nearly collinear points are coplanar with every other one.
-                if ( v.size() == 3 && s.has_planes() ) v[ 2 ] = farthest_from_line( s, v[ 0 ], v[ 1 ] );
-                if ( v.size() == 4 ) return v;
-            }
-            return {};
-        }
-    } // namespace
-
-    result<triangulation> triangulation::build( std::span<const point3d> points, const delaunay_options& options )
-    {
-        if ( auto r = check_points( points ); !r ) return std::unexpected( r.error() );
-        const std::size_t n = points.size();
-        try
-        {
-            if ( !options.insertion_order.empty() && !is_permutation( options.insertion_order, n ) )
-                return std::unexpected(
-                    error{ error_code::invalid_input, "insertion_order is not a permutation of the points" } );
-            const std::vector<index_t> order = options.insertion_order.empty()
-                                                   ? spatial::brio_order( points, options.seed, options.threads )
-                                                   : options.insertion_order;
-            triangulation tr;
-            tr.m_store = geometry::point_store( points, options.planes );
-            tr.m_vertex_of_point.assign( n, invalid_index );
-            tr.m_star_seeds.clear( n );
-            tr.m_rng = options.seed;
-            tr.m_stats.input_points = n;
-            const std::vector<index_t> first = independent_points( tr.m_store, order );
-            if ( first.empty() )
-                return std::unexpected(
-                    error{ error_code::unsupported_geometry,
-                           "fewer than four affinely independent points (all points are coplanar, collinear or "
-                           "coincident)" } );
-            tr.initialize( first[ 0 ], first[ 1 ], first[ 2 ], first[ 3 ] );
-            for ( index_t v : first ) tr.m_vertex_of_point[ v ] = v;
-            tr.m_stats.inserted_points = 4;
-            options.progress.expect( n );
-            for ( index_t i : order )
-            {
-                options.progress.advance();
-                if ( std::find( first.begin(), first.end(), i ) == first.end() ) tr.insert( i );
-            }
-            return tr;
-        }
-        catch ( const std::bad_alloc& )
-        {
-            return std::unexpected(
-                error{ error_code::out_of_memory, "out of memory during Delaunay tetrahedralization" } );
-        }
-        catch ( const capacity_exceeded& )
-        {
-            return std::unexpected(
-                error{ error_code::unsupported_geometry, "tetrahedron count exceeds the 32-bit index range" } );
-        }
-        catch ( const contradicting_signs& )
-        {
-            return std::unexpected( error{ error_code::internal_error, "uncertain signs contradict each other" } );
         }
     }
 } // namespace tetramesh::delaunay

@@ -1,5 +1,6 @@
 #include "tetramesh/refine/constrained_editor.hpp"
 
+#include "tetramesh/delaunay/cavity.hpp"
 #include "tetramesh/geometry/point_store.hpp"
 #include "tetramesh/geometry/predicates.hpp"
 #include "tetramesh/support/flat_hash_map.hpp"
@@ -107,7 +108,7 @@ namespace tetramesh::refine
             const auto& crossable = r.crossable_facets;
             return facet != nullptr && std::find( crossable.begin(), crossable.end(), *facet ) != crossable.end();
         };
-        delaunay::triangulation::face_predicate can_cross;
+        delaunay::face_predicate can_cross;
         if ( !r.crossable_facets.empty() ) can_cross = is_crossable;
         const auto is_constraint_edge = [ this, &r ]( index_t a, index_t b )
         {
@@ -115,13 +116,14 @@ namespace tetramesh::refine
             return k != r.splitting_edge && m_constraints.has_edge( k );
         };
         if ( m_round == nullptr )
-            return m_mesh.tr().find_cavity( r.point, r.start, is_constraint, can_cross, is_constraint_edge );
+            return delaunay::find_cavity( m_mesh.tr(), r.point, r.start, is_constraint, can_cross, is_constraint_edge );
         const auto is_own = [ this ]( index_t t )
         {
             return owns( t );
         };
-        const delaunay::triangulation::search_region region{ is_own, m_round->region.bounds };
-        return m_mesh.tr().find_cavity( r.point, r.start, is_constraint, can_cross, is_constraint_edge, &region );
+        const delaunay::search_region region{ is_own, m_round->region.bounds };
+        return delaunay::find_cavity( m_mesh.tr(), r.point, r.start, is_constraint, can_cross, is_constraint_edge,
+                                      &region );
     }
 
     void constrained_editor::find_encroached( const insert_request& r, const cavity& c )

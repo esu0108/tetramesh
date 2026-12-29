@@ -119,7 +119,6 @@ namespace tetramesh::delaunay
         }
         if ( m_tets.size() >= max_tetrahedra ) throw capacity_exceeded{};
         m_tets.push_back( {} );
-        m_mark.push_back( 0 );
         return static_cast<index_t>( m_tets.size() - 1 );
     }
 
@@ -161,10 +160,7 @@ namespace tetramesh::delaunay
             for ( index_t t = r.next_slot; t < m_tets.size(); ++t ) m_tets[ t ].v[ 0 ] = invalid_index;
             r.end_slot = static_cast<index_t>( m_tets.size() );
             r.points = blocks[ k ];
-            r.hint = invalid_index;
-            r.inserted = 0;
         }
-        support::grow_to( m_mark, m_tets.size(), std::uint32_t{ 0 } );
         m_vertex_of_point.resize( m_store.size(), invalid_index );
         m_star_seeds.resize( m_store.size() );
     }
@@ -178,8 +174,6 @@ namespace tetramesh::delaunay
             for ( index_t t = r.end_slot; t > r.next_slot; --t ) m_free.push_back( t - 1 );
             r.free_slots.clear();
             r.next_slot = r.end_slot;
-            m_stats.inserted_points += r.inserted;
-            if ( r.hint != invalid_index && alive( r.hint ) ) m_hint = r.hint;
         }
     }
 
@@ -204,35 +198,6 @@ namespace tetramesh::delaunay
         m_vertex_of_point = std::move( vop );
         m_star_seeds.rename( map, m_store.size() );
         return map;
-    }
-
-    index_t triangulation::nearby_tetrahedron( const point3d& q, index_t from ) const
-    {
-        if ( from >= m_tets.size() || !alive( from ) || is_ghost( from ) ) return invalid_index;
-        index_t t = from;
-        std::uint64_t rng = 0x2545F4914F6CDD1Dull;
-        for ( std::size_t steps = 0; steps < 4 * m_tets.size() + 64; ++steps )
-        {
-            const auto& tt = m_tets[ t ];
-            rng ^= rng << 13;
-            rng ^= rng >> 7;
-            rng ^= rng << 17;
-            std::size_t exit_face = 4; // 4: none
-            for ( std::size_t k = 0; k < 4 && exit_face == 4; ++k )
-            {
-                const std::size_t i = ( rng + k ) & 3u;
-                const auto f = support::inward_face( tt.v, i );
-                const point3d& a = m_store.approx( f[ 0 ] );
-                const point3d& b = m_store.approx( f[ 1 ] );
-                const point3d& d = m_store.approx( f[ 2 ] );
-                if ( geometry::orient3d( a, b, d, q ) == sign::negative ) exit_face = i;
-            }
-            if ( exit_face == 4 ) return t;
-            const index_t nb = tt.neighbor( exit_face );
-            if ( is_ghost( nb ) ) return invalid_index;
-            t = nb;
-        }
-        return t;
     }
 
     void triangulation::collect_star( index_t u, std::vector<index_t>& out, bool include_ghosts ) const
@@ -295,152 +260,4 @@ namespace tetramesh::delaunay
         return find_at_vertex( a, scratch().edge_walk, has ) != invalid_index;
     }
 
-    index_t triangulation::locate( index_t p )
-    {
-        index_t t = m_hint;
-        const std::size_t limit = 4 * m_tets.size() + 64;
-        std::size_t steps = 0;
-        while ( !is_ghost( t ) )
-        {
-            const tetrahedron& tt = m_tets[ t ];
-            const std::uint64_t start = next_random( m_rng );
-            bool moved = false;
-            for ( std::size_t k = 0; k < 4; ++k )
-            {
-                const std::size_t i = ( start + k ) & 3u;
-                std::array<index_t, 4> w = tt.v;
-                w[ i ] = p;
-                if ( geometry::orient3d( m_store, w[ 0 ], w[ 1 ], w[ 2 ], w[ 3 ] ) == sign::negative )
-                {
-                    t = tt.neighbor( i );
-                    moved = true;
-                    break;
-                }
-            }
-            ++m_stats.walk_steps;
-            if ( !moved ) return t;
-            if ( ++steps > limit )
-            {
-                // Not expected to happen.
-                ++m_stats.walk_fallbacks;
-                for ( index_t s = 0; s < m_tets.size(); ++s )
-                {
-                    if ( alive( s ) && !is_ghost( s ) && contains( s, p ) ) return s;
-                }
-                for ( index_t s = 0; s < m_tets.size(); ++s )
-                {
-                    if ( alive( s ) && is_ghost( s ) && in_conflict( s, p ) ) return s;
-                }
-                if ( m_store.has_planes() ) throw contradicting_signs();
-                assert( false && "point location failed" );
-                return t;
-            }
-        }
-        return t;
-    }
-
-    void triangulation::insert( index_t p )
-    {
-        const index_t start = locate( p );
-
-        if ( !is_ghost( start ) )
-        {
-            for ( index_t v : m_tets[ start ].v )
-            {
-                if ( geometry::same_point( m_store, v, p ) )
-                {
-                    m_vertex_of_point[ p ] = v;
-                    ++m_stats.duplicate_points;
-                    return;
-                }
-            }
-        }
-        grow_cavity( p, start );
-        make_star_shaped( p, start );
-        fill_cavity();
-        m_vertex_of_point[ p ] = p;
-        ++m_stats.inserted_points;
-    }
-
-    void triangulation::grow_cavity( index_t p, index_t start )
-    {
-        // Uncertain signs may contradict each other. make_star_shaped() corrects that.
-        assert( m_store.has_planes() || in_conflict( start, p ) );
-        if ( m_epoch >= 0xFFFFFFF0u )
-        {
-            std::fill( m_mark.begin(), m_mark.end(), 0u );
-            m_epoch = 0;
-        }
-        m_epoch += 2;
-        m_cavity.clear();
-        m_boundary.clear();
-        m_stack.clear();
-        m_stack.push_back( start );
-        m_mark[ start ] = in_cavity();
-        while ( !m_stack.empty() )
-        {
-            const index_t c = m_stack.back();
-            m_stack.pop_back();
-            m_cavity.push_back( c );
-            for ( std::size_t i = 0; i < 4; ++i )
-            {
-                const index_t n = m_tets[ c ].neighbor( i );
-                if ( m_mark[ n ] == in_cavity() ) continue;
-                if ( m_mark[ n ] != outside() && in_conflict( n, p ) )
-                {
-                    m_mark[ n ] = in_cavity();
-                    m_stack.push_back( n );
-                    continue;
-                }
-                m_mark[ n ] = outside();
-                add_boundary_face( c, i, p );
-            }
-        }
-        m_stats.cavity_tetrahedra += m_cavity.size();
-        m_stats.max_cavity_tetrahedra = std::max( m_stats.max_cavity_tetrahedra, m_cavity.size() );
-    }
-
-    void triangulation::add_boundary_face( index_t c, std::size_t i, index_t p )
-    {
-        boundary_face b{ m_tets[ c ].v, i, m_tets[ c ].adj[ i ] };
-        b.v[ i ] = p;
-        m_boundary.push_back( b );
-    }
-
-    void triangulation::fill_cavity()
-    {
-        for ( index_t c : m_cavity ) release( c );
-        m_links.clear();
-        index_t finite_hint = invalid_index;
-        for ( const boundary_face& b : m_boundary )
-        {
-            const index_t nt = allocate();
-            m_tets[ nt ].v = b.v;
-            link( encode( nt, b.p_index ), b.outer );
-            // Each other face joins p to an edge of the boundary face.
-            for ( std::size_t k = 0; k < 4; ++k )
-            {
-                if ( k == b.p_index ) continue;
-                const std::size_t i = first_other( k, b.p_index ), j = 6 - k - b.p_index - i;
-                const index_t x = b.v[ i ], y = b.v[ j ];
-                m_links.push_back( { std::min( x, y ), std::max( x, y ), encode( nt, k ) } );
-            }
-            if ( finite_hint == invalid_index && !is_ghost( nt ) ) finite_hint = nt;
-            for ( index_t v : b.v )
-                if ( v != infinite_vertex ) m_star_seeds.set( v, nt );
-        }
-        std::sort( m_links.begin(), m_links.end(),
-                   []( const pending_link& a, const pending_link& b )
-                   {
-                       return a.lo != b.lo ? a.lo < b.lo : a.hi < b.hi;
-                   } );
-        assert( m_links.size() % 2 == 0 );
-        for ( std::size_t i = 0; i + 1 < m_links.size(); i += 2 )
-        {
-            assert( m_links[ i ].lo == m_links[ i + 1 ].lo && m_links[ i ].hi == m_links[ i + 1 ].hi );
-            link( m_links[ i ].face, m_links[ i + 1 ].face );
-        }
-        assert( finite_hint != invalid_index );
-        m_hint = finite_hint;
-    }
 } // namespace tetramesh::delaunay

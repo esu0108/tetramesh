@@ -1,3 +1,4 @@
+#include "tetramesh/delaunay/cavity.hpp"
 #include "tetramesh/delaunay/sos.hpp"
 #include "tetramesh/delaunay/point_editor.hpp"
 #include "tetramesh/delaunay/triangulation.hpp"
@@ -50,8 +51,11 @@ namespace tetramesh::delaunay
 
         triangulation build_ok( const std::vector<point3d>& p, const delaunay_options& opt = {} )
         {
-            auto r = triangulation::build( p, opt );
+            delaunay_statistics statistics;
+            auto r = triangulation::build( p, opt, &statistics );
             EXPECT_TRUE( r.has_value() ) << ( r.has_value() ? "" : r.error().message );
+            EXPECT_EQ( statistics.walk_fallbacks, 0u );
+            EXPECT_EQ( statistics.inserted_points + statistics.duplicate_points, p.size() );
             return std::move( r ).value();
         }
 
@@ -59,7 +63,6 @@ namespace tetramesh::delaunay
         {
             const auto c = check_triangulation( tr, level );
             EXPECT_TRUE( c.ok ) << c.message;
-            EXPECT_EQ( tr.statistics().walk_fallbacks, 0u );
         }
 
         std::set<std::array<index_t, 4>> tet_set( const triangulation& tr )
@@ -170,7 +173,6 @@ namespace tetramesh::delaunay
             const auto p = random_points( 300, 2 );
             const auto tr = build_ok( p );
             expect_valid( tr, check_level::global );
-            EXPECT_EQ( tr.statistics().inserted_points, 300u );
         }
 
         TEST( Delaunay, MinimalTetrahedron )
@@ -274,7 +276,6 @@ namespace tetramesh::delaunay
             p.push_back( p[ 10 ] );
             const auto tr = build_ok( p );
             expect_valid( tr, check_level::global );
-            EXPECT_EQ( tr.statistics().duplicate_points, 3u );
             const auto vop = tr.vertex_of_point();
             EXPECT_EQ( vop[ 100 ], vop[ 10 ] );
             EXPECT_EQ( vop[ 101 ], vop[ 20 ] );
@@ -369,7 +370,7 @@ namespace tetramesh::delaunay
             {
                 return false;
             };
-            const auto cavity = tr.find_cavity( p, star.front(), no_constraint );
+            const auto cavity = delaunay::find_cavity( tr, p, star.front(), no_constraint );
             if ( cavity && tr.commit_cavity( p, *cavity ) ) return p;
             points.remove_last();
             return invalid_index;

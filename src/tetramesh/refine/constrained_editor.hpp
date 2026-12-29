@@ -2,6 +2,7 @@
 // Inserts points and flips faces so that the constraints stay in place. The
 // caller decides where to insert. All changes are checked exactly by the triangulation.
 
+#include "tetramesh/delaunay/cavity.hpp"
 #include "tetramesh/delaunay/lawson_flip.hpp"
 #include "tetramesh/refine/edge_floor.hpp"
 #include "tetramesh/editing/constraint_table.hpp"
@@ -106,7 +107,7 @@ namespace tetramesh::refine
             return m_round != nullptr ? m_round->region.context : nullptr;
         }
 
-        using cavity = delaunay::triangulation::cavity;
+        using cavity = delaunay::cavity;
 
         [[nodiscard]] result<cavity> find_cavity( const insert_request& r ) const;
         // Fills m_hit_edges and m_hit_faces: the edges to be split before the point can be

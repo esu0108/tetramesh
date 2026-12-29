@@ -2,6 +2,7 @@
 // The mesh that refinement, optimization and adaptation change: the triangulation, its
 // constraints and the region of each tetrahedron.
 
+#include "tetramesh/delaunay/cavity.hpp"
 #include "tetramesh/delaunay/point_editor.hpp"
 #include "tetramesh/delaunay/triangulation.hpp"
 #include "tetramesh/editing/constraints.hpp"
@@ -85,8 +86,8 @@ namespace tetramesh::editing
                                    std::span<const index_t> parents, std::vector<index_t>& created );
         /// Inserts p into its cavity. Returns the new tetrahedra in the order of its boundary, each
         /// with the region of the one that was there. Nothing if the exact checks refuse it.
-        [[nodiscard]] std::optional<std::vector<index_t>>
-        insert( index_t p, const delaunay::triangulation::cavity& cavity, region_context* in_round = nullptr );
+        [[nodiscard]] std::optional<std::vector<index_t>> insert( index_t p, const delaunay::cavity& cavity,
+                                                                  region_context* in_round = nullptr );
 
         /// To add points, and to move them.
         [[nodiscard]] delaunay::point_editor points( region_context* in_round = nullptr )

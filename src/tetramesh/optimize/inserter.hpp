@@ -3,6 +3,7 @@
 // often cannot be removed by them. The point replaces the smallest region around the
 // tetrahedron that it sees. Not for parallel rounds.
 
+#include "tetramesh/delaunay/cavity.hpp"
 #include "tetramesh/optimize/improvement_context.hpp"
 
 #include <optional>
@@ -27,7 +28,7 @@ namespace tetramesh::optimize
     private:
         struct star_region
         {
-            delaunay::triangulation::cavity cavity;
+            delaunay::cavity cavity;
             std::vector<tetrahedron_vertices> tets; ///< p joined to the boundary faces
         };
         // Points from the centroid of t, away from its input faces and toward its neighbors.

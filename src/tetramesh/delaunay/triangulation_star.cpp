@@ -1,3 +1,4 @@
+#include "tetramesh/delaunay/cavity.hpp"
 #include "tetramesh/delaunay/triangulation_detail.hpp"
 #include "tetramesh/support/flat_hash_map.hpp"
 #include "tetramesh/support/mesh_keys.hpp"
@@ -131,7 +132,6 @@ namespace tetramesh::delaunay
                                face_opposite( created, other / 3, corner( other, 2 ) ) );
             }
         }
-        ( in_round != nullptr ? in_round->hint : m_tr.m_hint ) = created.front();
         return true;
     }
 
@@ -149,5 +149,40 @@ namespace tetramesh::delaunay
         if ( !r.pair_edges() ) return invalid( "replace_by_star: the boundary is not a closed surface" );
         if ( !r.commit( created, in_round ) ) return out_of_slots( in_round != nullptr );
         return {};
+    }
+
+    result<std::vector<index_t>> triangulation::commit_cavity( index_t p, const cavity& c, region_context* region )
+    {
+        if ( c.blocked || c.foreign )
+            return std::unexpected( error{ error_code::invalid_input, "commit_cavity: blocked cavity" } );
+        std::vector<std::array<index_t, 4>> new_tets;
+        new_tets.reserve( c.boundary.size() );
+        for ( const auto& b : c.boundary )
+        {
+            std::array<index_t, 4> v = m_tets[ b.owner ].v;
+            const auto apex = std::ranges::find_if( v,
+                                                    [ & ]( index_t x )
+                                                    {
+                                                        return support::place_of( b.face, x ) == 3;
+                                                    } );
+            if ( apex == v.end() )
+                return std::unexpected(
+                    error{ error_code::invalid_input, "commit_cavity: face is not a face of its owner" } );
+            *apex = p;
+            new_tets.push_back( v );
+        }
+        std::vector<index_t> created;
+        const bool has_ghosts = std::any_of( c.tets.begin(), c.tets.end(),
+                                             [ & ]( index_t t )
+                                             {
+                                                 return is_ghost( t );
+                                             } );
+        auto r = has_ghosts ? replace_tetrahedra( c.tets, new_tets, &created, region )
+                            : replace_by_star( p, c, new_tets, created, region );
+        if ( !r ) return std::unexpected( r.error() );
+        if ( m_vertex_of_point.size() <= p )
+            m_vertex_of_point.resize( static_cast<std::size_t>( p ) + 1, invalid_index );
+        m_vertex_of_point[ p ] = p;
+        return created;
     }
 } // namespace tetramesh::delaunay

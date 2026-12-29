@@ -4,7 +4,6 @@
 #include "tetramesh/delaunay/triangulation.hpp"
 #include "tetramesh/delaunay/sos.hpp"
 #include "tetramesh/geometry/predicates.hpp"
-#include "tetramesh/spatial/insertion_order.hpp"
 #include "tetramesh/support/grow.hpp"
 #include "tetramesh/support/mesh_keys.hpp"
 
@@ -182,18 +181,5 @@ namespace tetramesh::delaunay
         struct capacity_exceeded
         {
         };
-        /// Uncertain signs, which count as 0, contradict each other.
-        struct contradicting_signs
-        {
-        };
-
-        inline std::uint64_t next_random( std::uint64_t& state ) noexcept
-        {
-            state += 0x9E3779B97F4A7C15ull;
-            std::uint64_t z = state;
-            z = ( z ^ ( z >> 30 ) ) * 0xBF58476D1CE4E5B9ull;
-            z = ( z ^ ( z >> 27 ) ) * 0x94D049BB133111EBull;
-            return z ^ ( z >> 31 );
-        }
     } // namespace triangulation_detail
 } // namespace tetramesh::delaunay

@@ -1,11 +1,8 @@
 #pragma once
-// Delaunay tetrahedralization of the convex hull of a point set by incremental insertion
-// (Bowyer 1981, Watson 1981). The hull is closed by "ghost" tetrahedra with an infinite
-// vertex; degenerate cases are decided by Simulation of Simplicity (sos.hpp), so the
-// result is unique.
+// A mesh of tetrahedra, closed by "ghosts" with an infinite vertex, and its changes. It is built
+// from points or from the tetrahedra of a domain.
 
 #include "tetramesh/delaunay/star_seeds.hpp"
-#include "tetramesh/geometry/bounding_box.hpp"
 #include "tetramesh/geometry/point.hpp"
 #include "tetramesh/geometry/point_store.hpp"
 #include "tetramesh/support/function_ref.hpp"
@@ -17,6 +14,7 @@
 
 #include <array>
 #include <cstdint>
+#include <memory>
 #include <span>
 #include <vector>
 
@@ -67,6 +65,8 @@ namespace tetramesh::delaunay
         std::size_t max_cavity_tetrahedra = 0;
     };
 
+    struct cavity;
+
     class triangulation
     {
     public:
@@ -77,8 +77,6 @@ namespace tetramesh::delaunay
             index_t next_slot = 0;
             index_t end_slot = 0;
             geometry::point_block points;
-            index_t hint = invalid_index; ///< the finite tetrahedron created last
-            std::size_t inserted = 0;
 
             [[nodiscard]] std::size_t slots_left() const noexcept
             {
@@ -86,11 +84,14 @@ namespace tetramesh::delaunay
             }
         };
 
+        /// The Delaunay tetrahedralization of the convex hull of the points. Degenerate cases are
+        /// decided by Simulation of Simplicity (sos.hpp), so the result is unique.
         /// Errors: invalid_input (non-finite coordinates), numerical_failure (coordinate
         /// range), unsupported_geometry (all points coplanar, or capacity),
         /// out_of_memory.
         [[nodiscard]] static result<triangulation> build( std::span<const point3d> points,
-                                                          const delaunay_options& options = {} );
+                                                          const delaunay_options& options = {},
+                                                          delaunay_statistics* statistics = nullptr );
 
         /// The triangulation of a domain from its tetrahedra. Its boundary faces get
         /// ghosts, so the outside is never entered. The domain need not be convex, and parts of
@@ -120,8 +121,6 @@ namespace tetramesh::delaunay
 
         [[nodiscard]] std::vector<std::array<index_t, 4>> finite_tetrahedra() const;
 
-        [[nodiscard]] const delaunay_statistics& statistics() const noexcept { return m_stats; }
-
         /// A tetrahedron or ghost at v; invalid_index if v is no vertex.
         [[nodiscard]] index_t incident_tetrahedron( index_t v ) const noexcept { return m_star_seeds.first( v ); }
 
@@ -139,10 +138,6 @@ namespace tetramesh::delaunay
         bool walk_around_edge( index_t start, index_t u, index_t v, F&& f ) const;
 
         [[nodiscard]] bool has_face( index_t a, index_t b, index_t c ) const;
-
-        /// A tetrahedron near q, by a walk with rounded coordinates; invalid_index if it
-        /// leaves the hull.
-        [[nodiscard]] index_t nearby_tetrahedron( const point3d& q, index_t from ) const;
 
         /// Finite vertices joined to u.
         void neighbors( index_t u, std::vector<index_t>& out ) const;
@@ -176,46 +171,7 @@ namespace tetramesh::delaunay
                                                           std::span<const std::array<index_t, 4>> new_tets,
                                                           std::vector<index_t>* created = nullptr );
 
-        struct cavity_face
-        {
-            std::array<index_t, 3> face; ///< oriented toward the cavity
-            index_t owner;               ///< its tetrahedron in the cavity
-            /// Neither a constraint nor on the hull, and the tetrahedron beyond it is not in
-            /// conflict with the point.
-            bool settled = false;
-        };
-        /// Where a point can be inserted: the tetrahedra containing it and those in
-        /// conflict with it, without crossing constraint faces (except those of its own
-        /// facet, which it splits), and reduced until p sees the whole boundary. If a
-        /// constraint face or the hull lies between `start` and p, `blocked` is set.
-        struct cavity
-        {
-            bool blocked = false;
-            /// A tetrahedron outside the search region is needed. Nothing else is set.
-            bool foreign = false;
-            std::array<index_t, 3> blocking_face{};
-            std::vector<index_t> tets;
-            std::vector<cavity_face> boundary;
-            /// Constraint edges between p and a constraint face in the same plane whose
-            /// circumcircle contains p. If they are not split before p is inserted, the mesh is
-            /// not Delaunay there: the tetrahedron at the face stays.
-            std::vector<std::array<index_t, 2>> edges_between;
-        };
-        using face_predicate = support::function_ref<bool( const std::array<index_t, 3>& )>;
-        using edge_predicate = support::function_ref<bool( index_t, index_t )>;
-        /// The tetrahedra that a search may enter, and a box around their vertices: a search that
-        /// needs others ends sooner if it is known.
-        struct search_region
-        {
-            tet_predicate contains;
-            geometry::bounding_box bounds = geometry::bounding_box::unbounded();
-        };
-        /// p is in the store but not a vertex yet. region: nullptr for all tetrahedra; it must
-        /// contain `start`.
-        [[nodiscard]] result<cavity> find_cavity( index_t p, index_t start, face_predicate is_constraint,
-                                                  face_predicate can_cross = {}, edge_predicate is_constraint_edge = {},
-                                                  const search_region* region = nullptr ) const;
-        /// Connects p to the boundary of the cavity, checked exactly. Returns the new
+        /// Connects p to the boundary of the cavity (see cavity.hpp), checked exactly. Returns the new
         /// tetrahedra in the order of the boundary faces.
         [[nodiscard]] result<std::vector<index_t>> commit_cavity( index_t p, const cavity& c,
                                                                   region_context* region = nullptr );
@@ -236,13 +192,12 @@ namespace tetramesh::delaunay
 
     private:
         friend class point_editor;
-        class cavity_search;
+        class point_insertion;
         class replacement;
         class star_replacement;
 
         triangulation() = default;
 
-        void initialize( index_t a, index_t b, index_t c, index_t d );
         // Returns the boundary faces (encoded).
         [[nodiscard]] result<std::vector<index_t>> add_tetrahedra( std::span<const std::array<index_t, 4>> tets );
         // Adds one ghost per boundary face. m_star_seeds must have a tetrahedron at each vertex, and
@@ -261,28 +216,6 @@ namespace tetramesh::delaunay
         // Slots for n tetrahedra; false, with nothing changed, if there are not enough.
         bool allocate( std::size_t n, std::vector<index_t>& slots, region_context* in_round );
 
-        void insert( index_t p );
-        // Collects the tetrahedra in conflict with p in m_cavity and the faces around
-        // them in m_boundary.
-        void grow_cavity( index_t p, index_t start );
-        // Joins p to every face of m_boundary.
-        void fill_cavity();
-        // Changes the cavity so that p sees all of its boundary and every vertex stays on it. Only
-        // uncertain signs can make that necessary. Throws contradicting_signs if it cannot.
-        void make_star_shaped( index_t p, index_t start );
-        // One change for a face that p does not see; false if there is none.
-        bool fix_hidden_face( index_t p, index_t start );
-        // One change for a vertex that is not on the boundary; false if there is none.
-        bool fix_enclosed_vertex( index_t p );
-        // Leaves out what is not connected to start.
-        void keep_connected_cavity( index_t start );
-        void add_boundary_face( index_t c, std::size_t i, index_t p );
-        // Whether tetrahedron t contains p, also on its boundary.
-        [[nodiscard]] bool contains( index_t t, index_t p ) const;
-        // The marks of the current cavity.
-        [[nodiscard]] std::uint32_t in_cavity() const { return m_epoch; }
-        [[nodiscard]] std::uint32_t outside() const { return m_epoch + 1; }
-        index_t locate( index_t p );
         void collect_star( index_t u, std::vector<index_t>& out, bool include_ghosts ) const;
         // Calls f( t ) for the tetrahedra and ghosts at u that are connected to those in `seen`, which
         // gets all of them, until it returns true. Returns that one; invalid_index if there is none.
@@ -297,31 +230,8 @@ namespace tetramesh::delaunay
         geometry::point_store m_store;
         std::vector<tetrahedron> m_tets;
         std::vector<index_t> m_free;
-        std::vector<std::uint32_t> m_mark; // per tetrahedron: in_cavity(), outside() or an older mark
-        std::uint32_t m_epoch = 0;         // increased by 2 for every cavity
         std::vector<index_t> m_vertex_of_point;
         star_seeds m_star_seeds;
-        index_t m_hint = 0;
-        std::uint64_t m_rng = 0;
-        delaunay_statistics m_stats;
-
-        // Buffers of insert().
-        std::vector<index_t> m_stack;
-        std::vector<index_t> m_cavity;
-        std::vector<index_t> m_removed; // left out of the cavity by make_star_shaped()
-        struct boundary_face
-        {
-            std::array<index_t, 4> v; // vertices of the tetrahedron, with p in place of the cavity vertex
-            std::size_t p_index;
-            index_t outer; // encoded neighbor
-        };
-        std::vector<boundary_face> m_boundary;
-        struct pending_link
-        {
-            index_t lo, hi; // the vertices of a face besides p
-            index_t face;   // encoded
-        };
-        std::vector<pending_link> m_links;
     };
 
     template <typename F>

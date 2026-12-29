@@ -304,14 +304,6 @@ namespace tetramesh::delaunay
         if ( !m_tr.allocate( m_new_tets.size(), m_ids, in_round ) ) return out_of_slots( in_round != nullptr );
         for ( index_t t : m_region ) m_tr.release( t, in_round );
         rewire();
-        const auto finite = std::find_if( m_new_tets.begin(), m_new_tets.end(),
-                                          []( const std::array<index_t, 4>& v )
-                                          {
-                                              return !contains_infinite( v );
-                                          } );
-        if ( finite != m_new_tets.end() )
-            ( in_round != nullptr ? in_round->hint : m_tr.m_hint ) =
-                m_ids[ static_cast<std::size_t>( finite - m_new_tets.begin() ) ];
         if ( created != nullptr ) *created = std::move( m_ids );
         return {};
     }
@@ -342,7 +334,6 @@ namespace tetramesh::delaunay
         if ( m_vertex_of_point.size() <= p )
             m_vertex_of_point.resize( static_cast<std::size_t>( p ) + 1, invalid_index );
         m_vertex_of_point[ p ] = p;
-        ++m_stats.inserted_points;
         return {};
     }
 } // namespace tetramesh::delaunay

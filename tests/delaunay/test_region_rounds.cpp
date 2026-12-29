@@ -3,6 +3,7 @@
 
 #include "triangulations.hpp"
 
+#include "tetramesh/delaunay/cavity.hpp"
 #include "tetramesh/delaunay/point_editor.hpp"
 #include "tetramesh/delaunay/triangulation.hpp"
 #include "tetramesh/delaunay/validate.hpp"
@@ -71,8 +72,9 @@ namespace tetramesh::delaunay
         bool insert_point( editing::constrained_mesh& mesh, index_t p, index_t near, triangulation::tet_predicate owned,
                            triangulation::region_context* region )
         {
-            const triangulation::search_region own{ owned };
-            const auto cavity = mesh.tr().find_cavity( p, near, test::no_constraint, {}, {}, owned ? &own : nullptr );
+            const search_region own{ owned };
+            const auto cavity =
+                delaunay::find_cavity( mesh.tr(), p, near, test::no_constraint, {}, {}, owned ? &own : nullptr );
             EXPECT_TRUE( cavity ) << cavity.error().message;
             if ( !cavity || cavity->foreign ) return false;
             const bool is_inserted = mesh.insert( p, *cavity, region ).has_value();
@@ -113,14 +115,18 @@ namespace tetramesh::delaunay
                         {
                             return tr.alive( t ) && region.owns( tr.tet( t ).v );
                         };
+                        index_t near = start[ k ];
                         for ( const point3d& q : work[ k ] )
                         {
-                            const index_t near = context.hint != invalid_index ? context.hint : start[ k ];
                             const index_t p = near == invalid_index ? near : mesh.points( &context ).add_interior( q );
                             if ( p != invalid_index )
                             {
                                 ( *region.vertex_region )[ p ] = region.id;
-                                if ( insert_point( mesh, p, near, owned, &context ) ) continue;
+                                if ( insert_point( mesh, p, near, owned, &context ) )
+                                {
+                                    near = tr.incident_tetrahedron( p );
+                                    continue;
+                                }
                                 ( *region.vertex_region )[ p ] = rounds::no_region;
                                 mesh.points( &context ).remove_last();
                             }
@@ -163,7 +169,7 @@ namespace tetramesh::delaunay
             geometry::bounding_box bounds;
             bounds.include( point3d{ -1, -1, -1 } );
             bounds.include( point3d{ 0, 1, 1 } );
-            const triangulation::search_region unbounded{ owned }, bounded{ owned, bounds };
+            const search_region unbounded{ owned }, bounded{ owned, bounds };
             std::size_t inside = 0, foreign = 0;
             for ( index_t t = 0; t < tr.slot_count(); t += 3 )
             {
@@ -172,8 +178,8 @@ namespace tetramesh::delaunay
                 for ( const index_t v : tr.tet( t ).v )
                     for ( std::size_t k = 0; k < 3; ++k ) center[ k ] += tr.store().approx( v )[ k ] / 4;
                 const index_t p = point_editor( tr ).add_interior( center );
-                const auto without = tr.find_cavity( p, t, test::no_constraint, {}, {}, &unbounded );
-                const auto with = tr.find_cavity( p, t, test::no_constraint, {}, {}, &bounded );
+                const auto without = delaunay::find_cavity( tr, p, t, test::no_constraint, {}, {}, &unbounded );
+                const auto with = delaunay::find_cavity( tr, p, t, test::no_constraint, {}, {}, &bounded );
                 point_editor( tr ).remove_last();
                 ASSERT_TRUE( without && with );
                 EXPECT_EQ( without->foreign, with->foreign );

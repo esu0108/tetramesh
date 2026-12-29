@@ -1,6 +1,7 @@
 #include "tetramesh/constrained/constrained_triangulation.hpp"
 
 #include "tetramesh/constrained/edge_ring.hpp"
+#include "tetramesh/delaunay/cavity.hpp"
 #include "tetramesh/delaunay/lawson_flip.hpp"
 #include "tetramesh/geometry/point_store.hpp"
 
@@ -162,7 +163,7 @@ namespace tetramesh::constrained
         {
             return m_kept.has_edge( a, b );
         };
-        const auto cavity = m_tr.find_cavity( p, start, is_kept_face, {}, is_kept_edge );
+        const auto cavity = delaunay::find_cavity( m_tr, p, start, is_kept_face, {}, is_kept_edge );
         if ( !cavity || cavity->blocked ) return false;
         const auto is_removed = [ & ]( const tetrahedron_face& f )
         {

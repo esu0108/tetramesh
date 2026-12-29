@@ -3,6 +3,7 @@
 
 #include "meshes.hpp"
 
+#include "tetramesh/delaunay/cavity.hpp"
 #include "tetramesh/delaunay/point_editor.hpp"
 #include "tetramesh/delaunay/triangulation.hpp"
 #include "tetramesh/delaunay/validate.hpp"
@@ -125,7 +126,7 @@ namespace tetramesh
             for ( const double t : { 0.5, 0.25 } )
             {
                 const index_t p = delaunay::point_editor( tr ).add_on_segment( { 0, 1 }, t );
-                const auto cavity = tr.find_cavity( p, finite_tetrahedron_at( tr, 0 ), constraint );
+                const auto cavity = delaunay::find_cavity( tr, p, finite_tetrahedron_at( tr, 0 ), constraint );
                 ASSERT_TRUE( cavity ) << cavity.error().message;
                 ASSERT_TRUE( tr.commit_cavity( p, *cavity ) );
                 expect_domain( tr );
@@ -160,7 +161,8 @@ namespace tetramesh
             for ( const double x : { 0.1, 0.05, -0.1, 0.02, -0.05, -0.02 } )
             {
                 const index_t p = delaunay::point_editor( tr ).add_interior( { x, x, x } );
-                const auto cavity = tr.find_cavity( p, finite_tetrahedron_at( tr, x > 0 ? 1 : 4 ), no_constraint );
+                const auto cavity =
+                    delaunay::find_cavity( tr, p, finite_tetrahedron_at( tr, x > 0 ? 1 : 4 ), no_constraint );
                 ASSERT_TRUE( cavity ) << cavity.error().message;
                 ASSERT_TRUE( tr.commit_cavity( p, *cavity ) );
                 expect_star();

@@ -70,9 +70,9 @@ namespace tetramesh
         generate_options fine( double h, bool merge = true )
         {
             generate_options o;
-            o.refinement.enabled = true;
-            o.refinement.size.global_size = h;
-            o.optimization.enabled = true;
+            o.refinement.emplace();
+            o.refinement->size.global_size = h;
+            o.optimization.emplace();
             o.merge_coplanar_facets = merge;
             o.threads = 2;
             return o;
@@ -125,7 +125,7 @@ namespace tetramesh
             c.size.global_size = 0.5;
             c.size.balls = { { { 0.5, 0.5, 0.5 }, 0.02, 0.05 } };
             generate_options o = fine( 0.2 );
-            o.refinement.size.balls = c.size.balls;
+            o.refinement->size.balls = c.size.balls;
             const auto g = generate( m.view(), o );
             ASSERT_TRUE( g ) << g.error().message;
             const auto r = coarsen_mesh( g->mesh, m.view(), c );
@@ -182,7 +182,7 @@ namespace tetramesh
                 if ( centroid( g.value().mesh, t )[ 0 ] > 1.5 ) sizes[ t ] = 0.6;
             coarsen_options c;
             c.element_sizes = sizes;
-            c.optimization.enabled = false;
+            c.optimization.reset();
             c.threads = 2;
             const auto r = coarsen_mesh( g.value().mesh, m.view(), c );
             ASSERT_TRUE( r ) << r.error().message;
@@ -235,7 +235,7 @@ namespace tetramesh
             ASSERT_TRUE( g ) << g.error().message;
             // No size: nothing changes.
             coarsen_options c;
-            c.optimization.enabled = false;
+            c.optimization.reset();
             const auto same = coarsen_mesh( g.value().mesh, m.view(), c );
             ASSERT_TRUE( same ) << same.error().message;
             EXPECT_EQ( removed( same.value() ), 0u );

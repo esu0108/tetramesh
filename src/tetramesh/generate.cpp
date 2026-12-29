@@ -84,8 +84,8 @@ namespace tetramesh
             constexpr const char* who = "generate";
             if ( !( options.coplanar_tolerance >= 0 && options.coplanar_tolerance <= 1e-3 ) )
                 return detail::invalid_input( who, "coplanar_tolerance must be in [0, 1e-3]" );
-            if ( options.refinement.enabled )
-                if ( auto r = detail::check_refinement( who, options.refinement ); !r ) return r;
+            if ( options.refinement )
+                if ( auto r = detail::check_refinement( who, *options.refinement ); !r ) return r;
             return detail::check_optimization( who, options.optimization );
         }
 
@@ -94,8 +94,8 @@ namespace tetramesh
             return { { progress_stage::input_validation, 0.04 },
                      { progress_stage::tetrahedralization, 0.03 },
                      { progress_stage::boundary_recovery, 0.08 },
-                     { progress_stage::refinement, options.refinement.enabled ? 0.55 : 0.0 },
-                     { progress_stage::optimization, options.optimization.enabled ? 0.2 : 0.0 },
+                     { progress_stage::refinement, options.refinement ? 0.55 : 0.0 },
+                     { progress_stage::optimization, options.optimization ? 0.2 : 0.0 },
                      { progress_stage::output, 0.1 } };
         }
 
@@ -283,15 +283,16 @@ namespace tetramesh
 
         result<generate_result> generation::refine_and_finish( detail::meshed_domain domain )
         {
-            const refinement_options& refinement = m_options.refinement;
-            const sizing::size_evaluator size( refinement.size, domain.mesh.region_borders() );
-            const double kept_ratio = refinement.enabled ? refinement.max_radius_edge_ratio : 0.0;
+            const std::optional<refinement_options>& refinement = m_options.refinement;
+            const size_field field = refinement ? refinement->size : size_field{};
+            const sizing::size_evaluator size( field, domain.mesh.region_borders() );
+            const double kept_ratio = refinement ? refinement->max_radius_edge_ratio : 0.0;
             const editing::target_measure kept_size =
-                refinement.enabled ? editing::target_measure( &size ) : editing::target_measure();
+                refinement ? editing::target_measure( &size ) : editing::target_measure();
             refine::refine_statistics refined;
-            if ( refinement.enabled )
+            if ( refinement )
             {
-                auto r = detail::refine_domain( domain, refinement, size, m_options.threads,
+                auto r = detail::refine_domain( domain, *refinement, size, m_options.threads,
                                                 m_monitor.begin( progress_stage::refinement ) );
                 if ( !r ) return std::unexpected( r.error() );
                 refined = std::move( *r );

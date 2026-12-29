@@ -149,7 +149,7 @@ unmet_report report_unmet( const tet_mesh& mesh, const generate_options& options
                            const refinement_statistics& refinement );
 ```
 
-Returns the tetrahedra that miss the targets enabled in `options`, with the likely reasons. For `refinement`, pass the `statistics.refinement` from the generation of that mesh.
+Returns the tetrahedra that miss the targets of the refinement and the optimization in `options`, with the likely reasons. For `refinement`, pass the `statistics.refinement` from the generation of that mesh.
 
 ### `unmet_report`
 

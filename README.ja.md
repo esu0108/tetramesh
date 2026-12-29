@@ -72,9 +72,8 @@ int main()
                                                      1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7 };
 
     tetramesh::generate_options options;
-    options.refinement.enabled = true;
-    options.refinement.size.global_size = 0.2; // 辺の長さの上限
-    options.optimization.enabled = true;
+    options.refinement.emplace().size.global_size = 0.2; // 辺の長さの上限
+    options.optimization.emplace();
 
     const auto result = tetramesh::generate( { coordinates, triangles }, options );
     if ( !result )

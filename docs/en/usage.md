@@ -49,9 +49,8 @@ int main()
 
     // 2. Generate the mesh.
     tetramesh::generate_options options;
-    options.refinement.enabled = true;
-    options.refinement.size.global_size = 0.1;
-    options.optimization.enabled = true;
+    options.refinement.emplace().size.global_size = 0.1;
+    options.optimization.emplace();
     const auto result = tetramesh::generate( surface->view(), options );
 
     // 3. Check for errors.
@@ -109,14 +108,16 @@ If there are several closed surfaces, their nesting decides which part is meshed
 
 | Goal | Setting |
 |---|---|
-| Just get tetrahedra | Defaults (only the surface vertices and the points needed to recover the surface are used) |
-| Control the element size | `refinement.enabled = true`, `refinement.size.global_size` (upper bound of the edge length) |
-| Refine only some parts | `balls`, `boxes`, `regions`, `patches` and `function` of `refinement.size` |
-| A mesh for the finite element method | Both `refinement.enabled` and `optimization.enabled` set to `true` |
+| Just get tetrahedra | Defaults, without refinement and optimization (only the surface vertices and the points needed to recover the surface are used) |
+| Control the element size | `refinement.emplace()`, `refinement->size.global_size` (upper bound of the edge length) |
+| Refine only some parts | `balls`, `boxes`, `regions`, `patches` and `function` of `refinement->size` |
+| A mesh for the finite element method | Both `refinement.emplace()` and `optimization.emplace()` |
 | Also keep the input edges inside flat faces | `merge_coplanar_facets = false` |
 | Reduce flat tetrahedra at thin triangles of curved surfaces | Improve the surface with [`improve_surface()`](api/surface_improvement.md) before generating the mesh |
 | Distinguish faces for boundary conditions | `surface_ids` of the input, `boundary_triangle_surface_ids` of the output. For areas that do not match the triangles, make the ids with [`imprint()`](api/imprint.md) |
-| Limit the number of points | `refinement.max_points` |
+| Limit the number of points | `refinement->max_points` |
+
+`refinement` and `optimization` are `std::optional`: a step is done if it has options. `emplace()` adds the default values and returns them. Do not use `->` on them while they are empty.
 
 - **Refinement** inserts points to split tetrahedra that are too large, or whose edges are too short for their circumradius. Flat tetrahedra (slivers) can remain.
 - **Optimization** improves tetrahedra with small dihedral angles by reconnecting them and moving points, and adds points where they are needed. This step reduces slivers. To remove a tetrahedron with a dihedral angle below 10°, it lets the ratio of circumradius to shortest edge around it grow up to twice `max_radius_edge_ratio`, or up to its value before if that was larger.
@@ -128,10 +129,10 @@ Where several sizes apply, the smallest is used.
 
 ```cpp
 tetramesh::generate_options options;
-options.refinement.enabled = true;
-options.refinement.size.global_size = 0.2;
-options.refinement.size.balls = { { { 0, 0, 0 }, 0.3, 0.05 } }; // center, radius, size
-options.refinement.size.function = []( const std::array<double, 3>& p, std::int32_t )
+auto& refinement = options.refinement.emplace();
+refinement.size.global_size = 0.2;
+refinement.size.balls = { { { 0, 0, 0 }, 0.3, 0.05 } }; // center, radius, size
+refinement.size.function = []( const std::array<double, 3>& p, std::int32_t )
 {
     return 0.05 + 0.1 * p[ 2 ];
 };
@@ -143,13 +144,13 @@ To refine near faces or segments of the input, use `patches`. Make them with `su
 const auto electrode = tetramesh::surface_patch( surface, 1, 0.02 );      // tetrahedra that touch face 1
 const auto near_wall = tetramesh::surface_patch( surface, 2, 0.05, 0.1 ); // within 0.1 of face 2
 if ( !electrode || !near_wall ) return 1;
-options.refinement.size.patches = { *electrode, *near_wall };
+refinement.size.patches = { *electrode, *near_wall };
 ```
 
 To let the elements grow slowly outside fine parts, set `gradation`. Smaller values make the change smoother and add tetrahedra; 0.2 to 0.5 is a good start. It does not apply to the size function, so avoid sudden changes of its value.
 
 ```cpp
-options.refinement.size.gradation = 0.3;
+refinement.size.gradation = 0.3;
 ```
 
 The function is called from several threads at once. Exceptions it throws reach the caller.

@@ -30,8 +30,8 @@ namespace tetramesh
         {
             if ( auto r = check_options( options, mesh.tetrahedra.size() / 4 ); !r )
                 return std::unexpected( r.error() );
-            support::run_monitor monitor( options.on_progress,
-                                          remesh::stages( progress_stage::refinement, options.optimization ) );
+            support::run_monitor monitor(
+                options.on_progress, remesh::stages( progress_stage::refinement, options.optimization.has_value() ) );
             monitor.begin( progress_stage::input_validation );
             auto domain = remesh::rebuild( mesh, input, options.threads, who );
             if ( !domain ) return std::unexpected( domain.error() );

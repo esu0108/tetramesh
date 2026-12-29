@@ -25,9 +25,9 @@ namespace tetramesh
         generate_options improved( double h, unsigned threads )
         {
             generate_options o;
-            o.refinement.enabled = true;
-            o.refinement.size.global_size = h;
-            o.optimization.enabled = true;
+            o.refinement.emplace();
+            o.refinement->size.global_size = h;
+            o.optimization.emplace();
             o.threads = threads;
             return o;
         }

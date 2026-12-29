@@ -56,15 +56,15 @@ int main()
     }
 
     tetramesh::generate_options options;
-    options.refinement.enabled = true;
-    options.refinement.size.global_size = 0.2;
-    options.refinement.size.gradation = 0.5;
-    options.optimization.enabled = true;
+    auto& refinement = options.refinement.emplace();
+    refinement.size.global_size = 0.2;
+    refinement.size.gradation = 0.5;
+    options.optimization.emplace();
     for ( int i = 0; i < electrodes; ++i )
     {
         const auto patch = tetramesh::surface_patch( marked->surface.view(), i + 1, 0.04 );
         if ( !patch ) return 1;
-        options.refinement.size.patches.push_back( *patch );
+        refinement.size.patches.push_back( *patch );
     }
     const auto result = tetramesh::generate( marked->surface.view(), options );
     if ( !result )

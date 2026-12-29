@@ -114,9 +114,9 @@ namespace tetramesh
             o.merge_coplanar_facets = false;
             if ( refine )
             {
-                o.refinement.enabled = true;
-                o.refinement.size.global_size = 0.25;
-                o.optimization.enabled = true;
+                o.refinement.emplace();
+                o.refinement->size.global_size = 0.25;
+                o.optimization.emplace();
             }
             return o;
         }
@@ -398,8 +398,7 @@ namespace tetramesh
             {
                 generate_options o = plc();
                 o.region_seeds = seeds;
-                o.refinement.enabled = refine;
-                o.refinement.size.global_size = 0.2;
+                if ( refine ) o.refinement.emplace().size.global_size = 0.2;
                 const auto g = generate( m.view(), o );
                 EXPECT_TRUE( g );
                 std::size_t n = 0;

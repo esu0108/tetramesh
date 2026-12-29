@@ -77,8 +77,8 @@ namespace tetramesh
         generate_options coarse( double h, bool merge = true )
         {
             generate_options o;
-            o.refinement.enabled = true;
-            o.refinement.size.global_size = h;
+            o.refinement.emplace();
+            o.refinement->size.global_size = h;
             o.merge_coplanar_facets = merge;
             o.threads = 2;
             return o;
@@ -225,7 +225,7 @@ namespace tetramesh
             // Without the repair, some tetrahedra are inverted by rounding.
             const auto m = test::ellipsoid_mesh( 10, 20, 2.0, 1.0, 0.5 );
             auto o = coarse( 0.4, false );
-            o.refinement.max_radius_edge_ratio = 2.0;
+            o.refinement->max_radius_edge_ratio = 2.0;
             o.repair_rounding = false;
             const auto g = generate( m.view(), o );
             ASSERT_TRUE( g ) << g.error().message;
@@ -305,7 +305,7 @@ namespace tetramesh
             const auto sizes = sizes_left_of( g.value().mesh, 1.5, 0.2 );
             adapt_options a;
             a.element_sizes = sizes;
-            a.optimization.enabled = true;
+            a.optimization.emplace();
             a.threads = 1;
             const auto r1 = refine_mesh( g.value().mesh, m.view(), a );
             a.threads = 3;
@@ -337,12 +337,12 @@ namespace tetramesh
             {
                 const auto sizes = sizes_left_of( g.value().mesh, cut, h );
                 adapt_options a;
-                a.refinement = coarse( 0.4 ).refinement;
+                a.refinement = *coarse( 0.4 ).refinement;
                 a.element_sizes = sizes;
                 a.threads = 2;
                 const auto r = refine_mesh( g.value().mesh, m.view(), a );
                 auto o = coarse( 0.4 );
-                o.refinement.size.function = [ cut, h ]( const std::array<double, 3>& p, std::int32_t )
+                o.refinement->size.function = [ cut, h ]( const std::array<double, 3>& p, std::int32_t )
                 {
                     return p[ 0 ] < cut ? h : 0.4;
                 };
@@ -403,10 +403,10 @@ namespace tetramesh
             const auto expect_rejected = [ & ]( const char* what, auto change )
             {
                 generate_options o = coarse( 0.5 );
-                o.optimization.enabled = true;
+                o.optimization.emplace();
                 change( o );
                 adapt_options a;
-                a.refinement = o.refinement;
+                a.refinement = *o.refinement;
                 a.optimization = o.optimization;
                 const auto made = generate( m.view(), o );
                 const auto refined = refine_mesh( g->mesh, m.view(), a );
@@ -424,22 +424,22 @@ namespace tetramesh
                 expect_rejected( "max_radius_edge_ratio",
                                  [ & ]( generate_options& o )
                                  {
-                                     o.refinement.max_radius_edge_ratio = bad;
+                                     o.refinement->max_radius_edge_ratio = bad;
                                  } );
                 expect_rejected( "feature_size_factor",
                                  [ & ]( generate_options& o )
                                  {
-                                     o.refinement.feature_size_factor = bad;
+                                     o.refinement->feature_size_factor = bad;
                                  } );
                 expect_rejected( "global_size",
                                  [ & ]( generate_options& o )
                                  {
-                                     o.refinement.size.global_size = bad;
+                                     o.refinement->size.global_size = bad;
                                  } );
                 expect_rejected( "min_dihedral_deg",
                                  [ & ]( generate_options& o )
                                  {
-                                     o.optimization.min_dihedral_deg = bad;
+                                     o.optimization->min_dihedral_deg = bad;
                                  } );
             }
         }

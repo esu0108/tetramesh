@@ -42,9 +42,9 @@ namespace tetramesh
         generate_options fine( double h )
         {
             generate_options o;
-            o.refinement.enabled = true;
-            o.refinement.size.global_size = h;
-            o.optimization.enabled = true;
+            o.refinement.emplace();
+            o.refinement->size.global_size = h;
+            o.optimization.emplace();
             o.merge_coplanar_facets = true;
             o.threads = 2;
             return o;

@@ -26,9 +26,8 @@ namespace tetramesh
         generate_options options( bool refine, double h, bool optimize )
         {
             generate_options o;
-            o.refinement.enabled = refine;
-            o.refinement.size.global_size = h;
-            o.optimization.enabled = optimize;
+            if ( refine ) o.refinement.emplace().size.global_size = h;
+            if ( optimize ) o.optimization.emplace();
             o.merge_coplanar_facets = false;
             return o;
         }
@@ -85,8 +84,8 @@ namespace tetramesh
             EXPECT_NEAR( analyze( sa.mesh, {} ).total_volume, analyze( sb.mesh, {} ).total_volume,
                          1e-12 * analyze( sb.mesh, {} ).total_volume );
             auto flips_only = options( false, 0, true );
-            flips_only.optimization.boundary_smoothing = false;
-            flips_only.optimization.insertion = false;
+            flips_only.optimization->boundary_smoothing = false;
+            flips_only.optimization->insertion = false;
             EXPECT_EQ( generate_ok( slabs, flips_only ).statistics.optimization.smoothed, 0u );
         }
 
@@ -95,12 +94,12 @@ namespace tetramesh
             // Faces between two regions must stay.
             const auto m = test::stacked_slabs_mesh( 73, 4 );
             auto o = options( true, 0, true );
-            o.refinement.max_points = 1500;
+            o.refinement->max_points = 1500;
             const auto before = generate_ok( m,
                                              [ & ]
                                              {
                                                  auto b = o;
-                                                 b.optimization.enabled = false;
+                                                 b.optimization.reset();
                                                  return b;
                                              }() );
             const auto after = generate_ok( m, o );
@@ -119,7 +118,7 @@ namespace tetramesh
         TEST( Optimize, InvalidThresholdIsRejected )
         {
             auto o = options( false, 0, true );
-            o.optimization.min_dihedral_deg = 120;
+            o.optimization->min_dihedral_deg = 120;
             const auto r = generate( test::box_mesh().view(), o );
             ASSERT_FALSE( r );
             EXPECT_EQ( r.error().code, error_code::invalid_input );
@@ -137,8 +136,8 @@ namespace tetramesh
         {
             const auto m = test::star_prism_mesh( 12 );
             auto plain = options( true, 0.2, true );
-            plain.optimization.boundary_smoothing = false;
-            plain.optimization.insertion = false;
+            plain.optimization->boundary_smoothing = false;
+            plain.optimization->insertion = false;
             const auto a = generate_ok( m, plain ); // the output is validated
             const auto b = generate_ok( m, options( true, 0.2, true ) );
             EXPECT_EQ( a.statistics.optimization.boundary_smoothed, 0u );
@@ -158,10 +157,10 @@ namespace tetramesh
         {
             const auto m = test::uv_sphere_mesh( 12, 24 );
             auto plain = options( false, 0, true );
-            plain.optimization.boundary_smoothing = false;
-            plain.optimization.insertion = false;
+            plain.optimization->boundary_smoothing = false;
+            plain.optimization->insertion = false;
             auto inserting = plain;
-            inserting.optimization.insertion = true;
+            inserting.optimization->insertion = true;
             const auto a = generate_ok( m, plain );
             const auto b = generate_ok( m, inserting );
             EXPECT_EQ( a.statistics.optimization.insertions, 0u );

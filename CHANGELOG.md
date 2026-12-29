@@ -6,10 +6,19 @@ Version numbers have the form `major.minor.patch`. While the version is 0.x, a n
 
 ## Unreleased
 
+The `enabled` flags of the refinement and the optimization are gone.
+
+**Migration**
+
+- `refinement` and `optimization` in `generate_options`, and `optimization` in `adapt_options`, `coarsen_options` and `anisotropic_options`, are now `std::optional`. A step is done if it has a value. Replace `options.refinement.enabled = true;` with `options.refinement.emplace();`, and change settings through `options.refinement->size` and so on.
+- `coarsen_mesh()` and `adapt_anisotropic()` still optimize by default. To turn that off, use `options.optimization.reset();`.
+- `adapt_options::refinement` is still a `refinement_options`. To reuse the settings of `generate()`, pass `*options.refinement`.
+- `default_optimization()` is gone. `optimization_options{}` has the same values.
+
 **Fixes**
 
 - `generate()` accepted a negative or NaN `refinement.max_radius_edge_ratio`. It now returns `invalid_input`, as `refine_mesh()` does.
-- Options out of range are found before any tetrahedra are made. No function checks the options of a disabled optimization.
+- Options out of range are found before any tetrahedra are made.
 - With `plc = false`, `generate()` left inner faces out of `boundary_triangles` if both sides had the same region id. They are now listed from both sides, as documented.
 
 **Changes**

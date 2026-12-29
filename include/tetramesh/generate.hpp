@@ -9,6 +9,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <span>
 #include <vector>
 
@@ -23,7 +24,6 @@ namespace tetramesh
 
     struct refinement_options
     {
-        bool enabled = false;
         /// Largest circumradius / shortest edge of a tetrahedron (0: no limit). The
         /// optimization goes up to twice as far to remove flat tetrahedra.
         double max_radius_edge_ratio = 2.0;
@@ -45,7 +45,6 @@ namespace tetramesh
     /// Flips and smoothing that raise the worst quality.
     struct optimization_options
     {
-        bool enabled = false;
         /// Tetrahedra with a smaller dihedral angle (degrees, in [0, 90]) are improved.
         double min_dihedral_deg = 30.0;
         std::size_t max_passes = 2;
@@ -66,8 +65,10 @@ namespace tetramesh
         /// Empty: mesh the inside of the outermost surfaces, minus the inside of surfaces
         /// nested in them. Otherwise only the spaces containing a seed are meshed.
         std::span<const region_seed> region_seeds;
-        refinement_options refinement;
-        optimization_options optimization;
+        /// Not refined if empty: only the points that the input needs are added.
+        std::optional<refinement_options> refinement;
+        /// Not optimized if empty.
+        std::optional<optimization_options> optimization;
         /// Retriangulate groups of adjacent coplanar input triangles with the same
         /// surface id, so that thin triangles in flat parts force no small angles. The
         /// boundary triangles then need not follow the edges inside a group (see

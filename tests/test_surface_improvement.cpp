@@ -133,8 +133,9 @@ namespace tetramesh
             const auto r = improve_surface( sphere.view(), 0.02 );
             ASSERT_TRUE( r ) << r.error().message;
             generate_options options;
-            options.refinement.enabled = options.optimization.enabled = true;
-            options.refinement.size.global_size = 0.3;
+            options.refinement.emplace();
+            options.optimization.emplace();
+            options.refinement->size.global_size = 0.3;
             quality_targets targets;
             targets.min_dihedral_deg = 12;
             const auto flat = [ & ]( const surface_mesh_view& s )

@@ -50,7 +50,7 @@ namespace tetramesh
         std::vector<unmet_tetrahedron> tetrahedra;
     };
 
-    /// Checks the enabled targets of `options` on a mesh generated with them.
+    /// Checks the targets of the refinement and the optimization in `options` on a mesh generated with them.
     /// `refinement`: the statistics of the same call.
     [[nodiscard]] unmet_report report_unmet( const tet_mesh& mesh, const generate_options& options,
                                              const refinement_statistics& refinement );

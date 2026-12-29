@@ -26,8 +26,8 @@ namespace tetramesh
         tet_mesh graded_mesh( const test::mesh& input, const point& fine )
         {
             generate_options o;
-            o.refinement.enabled = true;
-            o.refinement.size.function = [ fine ]( const point& p, std::int32_t )
+            o.refinement.emplace();
+            o.refinement->size.function = [ fine ]( const point& p, std::int32_t )
             {
                 const double d = std::hypot( p[ 0 ] - fine[ 0 ], p[ 1 ] - fine[ 1 ], p[ 2 ] - fine[ 2 ] );
                 return 0.02 + 0.4 * d;

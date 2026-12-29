@@ -34,14 +34,16 @@ Generates a tetrahedral mesh from a triangle surface. The returned mesh has pass
 | Member | Type | Default | Meaning |
 |---|---|---|---|
 | `region_seeds` | `std::span<const region_seed>` | empty | If empty, the inside of the outermost surfaces is meshed, except the inside of surfaces nested in them. Otherwise, only the spaces that contain a seed are meshed |
-| `refinement` | `refinement_options` | disabled | Refinement |
-| `optimization` | `optimization_options` | disabled | Optimization |
+| `refinement` | `std::optional<refinement_options>` | empty | Refinement; not done if empty |
+| `optimization` | `std::optional<optimization_options>` | empty | Optimization; not done if empty |
 | `merge_coplanar_facets` | `bool` | `true` | Retriangulates neighboring triangles in the same plane (within `coplanar_tolerance`) that have the same surface id, to avoid the effects of thin triangles in flat faces. The result is in [`tet_mesh::surface_triangles`](mesh.md#tet_mesh) |
 | `repair_rounding` | `bool` | `true` | Repairs tetrahedra inverted by the rounding of coordinates |
 | `plc` | `bool` | `false` | Allows open surfaces and edges shared by three or more triangles, with any orientation of the triangles |
 | `threads` | `unsigned` | `0` | Number of threads; 0 uses all. Does not affect the output |
 | `on_progress` | [`progress_callback`](basics.md#progress) | none | Receives the progress; returns `false` to stop |
 | `coplanar_tolerance` | `double` | `3e-7` | For `merge_coplanar_facets`: how far vertices may be from a common plane, relative to the longest side of the bounding box, from 0 to 0.001. With the default, tilted flat faces are merged even if the coordinates were rounded to float, as in binary STL files. For a shape of 1 m, it is 0.3 µm. Use a smaller value to keep smaller steps or bends (about `1e-12` allows for the rounding of double only), and a larger one for float coordinates that are far from the origin ([Usage](../usage.md) gives a formula). With 0, or if no valid mesh can be made with the tolerance, only triangles in exactly the same plane are merged |
+
+`options.refinement.emplace()` turns the refinement on with its default values and returns them, so that they can be changed. `optimization` works in the same way.
 
 ## `region_seed`
 
@@ -56,7 +58,6 @@ Inserts points to bring the tetrahedra closer to the size and shape targets.
 
 | Member | Type | Default | Meaning |
 |---|---|---|---|
-| `enabled` | `bool` | `false` | Enables refinement |
 | `max_radius_edge_ratio` | `double` | `2.0` | Upper bound of (circumradius / shortest edge); 0 for no limit. Smaller values add more points and make it more likely to reach the limit on points. The optimization goes up to twice as far to remove flat tetrahedra |
 | `size` | `size_field` | none | Upper bound of the edge length. The longest edge of a tetrahedron is compared with [the size that applies to it](quality.md#analyze_size) |
 | `max_points` | `std::size_t` | `0` | Upper bound on the number of inserted points; 0 chooses it from the input and the size. `statistics.refinement.point_budget` holds the value used |
@@ -87,7 +88,6 @@ Improves tetrahedra with small dihedral angles by reconnecting them and moving p
 
 | Member | Type | Default | Meaning |
 |---|---|---|---|
-| `enabled` | `bool` | `false` | Enables optimization |
 | `min_dihedral_deg` | `double` | `30.0` | Tetrahedra whose smallest dihedral angle (degrees) is below this are improved. From 0 to 90 |
 | `max_passes` | `std::size_t` | `2` | Number of passes. More passes improve the quality slightly but take longer |
 | `flips` | `bool` | `true` | Reconnects tetrahedra |

@@ -36,9 +36,8 @@ int main()
     options.plc = true;
     const std::vector<tetramesh::region_seed> seeds{ { { 0.5, 0.5, 0.5 }, 10 }, { { 1.5, 0.5, 0.5 }, 20 } };
     options.region_seeds = seeds;
-    options.refinement.enabled = true;
-    options.refinement.size.regions = { { 10, 0.15 }, { 20, 0.4 } };
-    options.optimization.enabled = true;
+    options.refinement.emplace().size.regions = { { 10, 0.15 }, { 20, 0.4 } };
+    options.optimization.emplace();
 
     const auto result = tetramesh::generate( { coordinates, triangles, surface_ids }, options );
     if ( !result )

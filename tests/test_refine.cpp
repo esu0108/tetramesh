@@ -28,10 +28,10 @@ namespace tetramesh
         generate_options refined( double max_ratio, double h, std::size_t max_points = 0 )
         {
             generate_options o;
-            o.refinement.enabled = true;
-            o.refinement.max_radius_edge_ratio = max_ratio;
-            o.refinement.size.global_size = h;
-            o.refinement.max_points = max_points;
+            o.refinement.emplace();
+            o.refinement->max_radius_edge_ratio = max_ratio;
+            o.refinement->size.global_size = h;
+            o.refinement->max_points = max_points;
             o.merge_coplanar_facets = false;
             return o;
         }
@@ -81,7 +81,7 @@ namespace tetramesh
             EXPECT_EQ( q.non_positive_volume, 0u );
             EXPECT_NEAR( q.total_volume, 1.0, 1e-12 );
             generate_options unrefined = refined( 2.0, 0.2 );
-            unrefined.refinement.enabled = false;
+            unrefined.refinement.reset();
             const auto base = generate_ok( m, unrefined );
             EXPECT_EQ( r.mesh.steiner_points.size(), base.mesh.steiner_points.size() + st.refinement.segment_points +
                                                          st.refinement.facet_points + st.refinement.interior_points );
@@ -107,10 +107,10 @@ namespace tetramesh
         {
             const auto m = test::box_mesh();
             generate_options o = refined( 0, 0 );
-            o.refinement.size.balls.push_back( { { 0, 0, 0 }, 0.3, 0.08 } );
-            o.refinement.size.global_size = 0.5;
+            o.refinement->size.balls.push_back( { { 0, 0, 0 }, 0.3, 0.08 } );
+            o.refinement->size.global_size = 0.5;
             const auto r = generate_ok( m, o );
-            EXPECT_EQ( analyze_size( r.mesh, o.refinement.size ).oversized, 0u );
+            EXPECT_EQ( analyze_size( r.mesh, o.refinement->size ).oversized, 0u );
             std::size_t near = 0, far = 0;
             for ( std::size_t t = 0; t < r.mesh.tetrahedra.size() / 4; ++t )
             {
@@ -155,8 +155,8 @@ namespace tetramesh
                 for ( const std::size_t regions : { 1u, 4u } )
                 {
                     auto o = refined( 2.0, 0 );
-                    o.refinement.size = f;
-                    o.refinement.regions = regions;
+                    o.refinement->size = f;
+                    o.refinement->regions = regions;
                     const auto r = generate_ok( m, o );
                     EXPECT_GT( r.statistics.tetrahedra, plain + 100 );
                     const auto unmet = report_unmet( r.mesh, o, r.statistics.refinement );
@@ -168,12 +168,12 @@ namespace tetramesh
             }
             // A mesh made without the ball misses it.
             auto with_ball = refined( 2.0, 0 );
-            with_ball.refinement.size = with( { { { 0.45, 0.55, 0.5 }, 0.001, 0.01 } }, {} );
+            with_ball.refinement->size = with( { { { 0.45, 0.55, 0.5 }, 0.001, 0.01 } }, {} );
             const auto coarse = generate_ok( m, refined( 2.0, 0.3 ) );
             EXPECT_GE( report_unmet( coarse.mesh, with_ball, coarse.statistics.refinement ).size_violations, 1u );
             // One that does not reach the box changes nothing.
             auto o = refined( 2.0, 0 );
-            o.refinement.size = with( { { { 0.5, 0.5, 1.2 }, 0.1, 0.01 } }, {} );
+            o.refinement->size = with( { { { 0.5, 0.5, 1.2 }, 0.1, 0.01 } }, {} );
             EXPECT_EQ( generate_ok( m, o ).statistics.tetrahedra, plain );
         }
 
@@ -195,14 +195,14 @@ namespace tetramesh
                 for ( const std::size_t regions : { 1u, 4u } )
                 {
                     auto o = refined( 2.0, 0.3 );
-                    o.refinement.size.patches = { patch };
-                    o.refinement.regions = regions;
+                    o.refinement->size.patches = { patch };
+                    o.refinement->regions = regions;
                     const auto r = generate( input, o );
                     ASSERT_TRUE( r ) << r.error().message;
                     // A few that cannot be split without shorter edges may be left.
                     EXPECT_LT( report_unmet( r->mesh, o, r->statistics.refinement ).size_violations * 1000,
                                r->statistics.tetrahedra );
-                    EXPECT_LT( analyze_size( r->mesh, o.refinement.size ).max_ratio, 1.6 );
+                    EXPECT_LT( analyze_size( r->mesh, o.refinement->size ).max_ratio, 1.6 );
                     // Only near the patch.
                     size_field everywhere;
                     everywhere.global_size = patch.size;
@@ -215,10 +215,10 @@ namespace tetramesh
                     ASSERT_TRUE( coarse );
                     EXPECT_FALSE( report_unmet( coarse->mesh, o, coarse->statistics.refinement ).all_met );
                     adapt_options a;
-                    a.refinement = o.refinement;
+                    a.refinement = *o.refinement;
                     const auto adapted = refine_mesh( coarse->mesh, input, a );
                     ASSERT_TRUE( adapted ) << adapted.error().message;
-                    EXPECT_EQ( analyze_size( adapted->mesh, o.refinement.size ).oversized, 0u );
+                    EXPECT_EQ( analyze_size( adapted->mesh, o.refinement->size ).oversized, 0u );
                 }
             }
         }
@@ -230,11 +230,11 @@ namespace tetramesh
             for ( const double gradation : { 0.0, 0.5, 0.25 } )
             {
                 auto o = refined( 2.0, 0.4 );
-                o.refinement.size.balls = { { { 0.4, 0.5, 0.6 }, 0.02, 0.02 } };
-                o.refinement.size.gradation = gradation;
+                o.refinement->size.balls = { { { 0.4, 0.5, 0.6 }, 0.02, 0.02 } };
+                o.refinement->size.gradation = gradation;
                 const auto r = generate_ok( m, o );
                 EXPECT_TRUE( report_unmet( r.mesh, o, r.statistics.refinement ).all_met );
-                EXPECT_EQ( analyze_size( r.mesh, o.refinement.size ).oversized, 0u );
+                EXPECT_EQ( analyze_size( r.mesh, o.refinement->size ).oversized, 0u );
                 EXPECT_GT( 2 * r.statistics.tetrahedra, 3 * previous );
                 previous = r.statistics.tetrahedra;
             }
@@ -251,21 +251,21 @@ namespace tetramesh
                 {
                     auto o = refined( 2.0, 0.8 );
                     o.region_seeds = seeds;
-                    o.refinement.regions = regions;
-                    o.refinement.size.regions = { { 2, 0.1 } };
-                    o.refinement.size.gradation = gradation;
+                    o.refinement->regions = regions;
+                    o.refinement->size.regions = { { 2, 0.1 } };
+                    o.refinement->size.gradation = gradation;
                     const auto r = generate_ok( m, o );
                     const auto unmet = report_unmet( r.mesh, o, r.statistics.refinement );
                     EXPECT_TRUE( unmet.all_met ) << unmet.size_violations << " " << unmet.radius_edge_violations;
-                    EXPECT_EQ( analyze_size( r.mesh, o.refinement.size ).oversized, 0u );
+                    EXPECT_EQ( analyze_size( r.mesh, o.refinement->size ).oversized, 0u );
                     if ( regions != 1 ) continue;
                     // The gradation around the region counts only in the report on a mesh.
                     if ( gradation == 0 )
                     {
                         auto graded = o;
-                        graded.refinement.size.gradation = 0.25;
+                        graded.refinement->size.gradation = 0.25;
                         EXPECT_GT( report_unmet( r.mesh, graded, r.statistics.refinement ).size_violations, 10u );
-                        EXPECT_GT( analyze_size( r.mesh, graded.refinement.size ).oversized, 10u );
+                        EXPECT_GT( analyze_size( r.mesh, graded.refinement->size ).oversized, 10u );
                     }
                     EXPECT_GT( 5 * r.statistics.tetrahedra, 6 * previous );
                     previous = r.statistics.tetrahedra;
@@ -275,13 +275,13 @@ namespace tetramesh
         TEST( Refine, SizeFunctionWithAJump )
         {
             auto o = refined( 2.0, 0 );
-            o.refinement.size.function = []( const std::array<double, 3>& p, std::int32_t )
+            o.refinement->size.function = []( const std::array<double, 3>& p, std::int32_t )
             {
                 return p[ 0 ] < 0.25 ? 0.03 : 0.6;
             };
             const auto r = generate_ok( test::box_mesh( 0, 0, 0, 0.7, 0.7, 0.7 ), o );
             // The refinement does not know of the jump in advance, so a few can remain.
-            EXPECT_LE( 10000 * analyze_size( r.mesh, o.refinement.size ).oversized, r.statistics.tetrahedra );
+            EXPECT_LE( 10000 * analyze_size( r.mesh, o.refinement->size ).oversized, r.statistics.tetrahedra );
         }
 
         TEST( Refine, HollowBoxKeepsRegionsAndVolume )
@@ -347,7 +347,7 @@ namespace tetramesh
                   { test::ellipsoid_mesh( 10, 20, 2.0, 1.0, 0.5 ), test::cylinder_mesh( 24, 1.0, 2.0 ) } )
             {
                 auto o = refined( 2.0, 0.4 );
-                o.optimization.enabled = true;
+                o.optimization.emplace();
                 o.merge_coplanar_facets = true;
                 const auto r = generate_ok( m, o );
                 EXPECT_FALSE( r.statistics.refinement.budget_exhausted );
@@ -423,7 +423,7 @@ namespace tetramesh
             for ( const std::size_t regions : { 1u, 4u } )
             {
                 auto o = refined( 2.0, 0 );
-                o.refinement.regions = regions;
+                o.refinement->regions = regions;
                 const auto r = generate_ok( m, o );
                 EXPECT_LT( r.statistics.tetrahedra, 65000u );
                 EXPECT_FALSE( r.mesh.diagnostics.protected_segments.empty() );
@@ -539,7 +539,7 @@ namespace tetramesh
         {
             const auto m = test::box_mesh();
             auto o = refined( 2.0, 0 );
-            o.refinement.size.global_size = -1;
+            o.refinement->size.global_size = -1;
             const auto r = generate( m.view(), o );
             ASSERT_FALSE( r );
             EXPECT_EQ( r.error().code, error_code::invalid_input );
@@ -559,7 +559,7 @@ namespace tetramesh
                 // ( 1 - V ) * 8 + W / 0.05^3 with the volume V of the ball, and W with a layer
                 // of 0.05 around it.
                 auto o = refined( 2.0, 0.5 );
-                o.refinement.size.balls.push_back( { { 0.5, 0.5, 0.5 }, 0.25, 0.05 } );
+                o.refinement->size.balls.push_back( { { 0.5, 0.5, 0.5 }, 0.25, 0.05 } );
                 const double v = 4.0 / 3.0 * std::numbers::pi * 0.25 * 0.25 * 0.25;
                 const double w = 4.0 / 3.0 * std::numbers::pi * 0.3 * 0.3 * 0.3;
                 const double expected = fixed + 40.0 * ( ( 1 - v ) * 8.0 + w / ( 0.05 * 0.05 * 0.05 ) );
@@ -577,7 +577,7 @@ namespace tetramesh
             {
                 // Too small to be found by samples.
                 auto o = refined( 2.0, 0.5 );
-                o.refinement.size.balls.push_back( { { 0.3, 0.4, 0.5 }, 0.004, 0.001 } );
+                o.refinement->size.balls.push_back( { { 0.3, 0.4, 0.5 }, 0.004, 0.001 } );
                 const double expected = fixed + 40.0 * ( 8.0 + 4.0 / 3.0 * std::numbers::pi * 125 );
                 const auto r = generate_ok( m, o );
                 EXPECT_NEAR( static_cast<double>( r.statistics.refinement.point_budget ), expected,
@@ -590,7 +590,7 @@ namespace tetramesh
                 std::vector<std::int32_t> ids( 12, 0 );
                 ids[ 2 ] = ids[ 3 ] = 1;
                 input.surface_ids = ids;
-                o.refinement.size.patches = { surface_patch( input, 1, 0.1 ).value() };
+                o.refinement->size.patches = { surface_patch( input, 1, 0.1 ).value() };
                 const auto r = generate( input, o );
                 ASSERT_TRUE( r );
                 const double expected = fixed + 40.0 * ( 8.0 + 2 * 0.1 / ( 0.1 * 0.1 * 0.1 ) );

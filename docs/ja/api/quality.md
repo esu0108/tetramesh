@@ -149,7 +149,7 @@ unmet_report report_unmet( const tet_mesh& mesh, const generate_options& options
                            const refinement_statistics& refinement );
 ```
 
-`options` で有効にした目標を満たさない四面体を、推定される原因とともに返す。`refinement` には、そのメッシュを生成したときの `statistics.refinement` を渡す。
+`options` の細分化と最適化の目標を満たさない四面体を、推定される原因とともに返す。`refinement` には、そのメッシュを生成したときの `statistics.refinement` を渡す。
 
 ### `unmet_report`
 

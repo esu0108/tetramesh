@@ -37,10 +37,10 @@ namespace tetramesh::detail
         return check_size( who, options.size );
     }
 
-    result<void> check_optimization( const std::string& who, const optimization_options& options )
+    result<void> check_optimization( const std::string& who, const std::optional<optimization_options>& options )
     {
-        if ( !options.enabled ) return {};
-        return check_dihedral( who, "optimization.min_dihedral_deg", options.min_dihedral_deg );
+        if ( !options ) return {};
+        return check_dihedral( who, "optimization.min_dihedral_deg", options->min_dihedral_deg );
     }
 
     result<void> check_size( const std::string& who, const size_field& size )

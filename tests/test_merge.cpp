@@ -17,8 +17,8 @@ namespace tetramesh
         {
             generate_options o;
             o.merge_coplanar_facets = true;
-            o.refinement.enabled = refine;
-            o.optimization.enabled = refine;
+            if ( refine ) o.refinement.emplace();
+            if ( refine ) o.optimization.emplace();
             return o;
         }
 
@@ -91,9 +91,9 @@ namespace tetramesh
             const auto m = test::cylinder_mesh( 48, 1.0, 2.0 );
             generate_options o;
             o.merge_coplanar_facets = true;
-            o.refinement.enabled = true;
-            o.refinement.max_radius_edge_ratio = 2.0;
-            o.refinement.size.global_size = 0.15;
+            o.refinement.emplace();
+            o.refinement->max_radius_edge_ratio = 2.0;
+            o.refinement->size.global_size = 0.15;
             const auto r = generate( m.view(), o );
             ASSERT_TRUE( r );
             const tet_mesh& mesh = r.value().mesh;

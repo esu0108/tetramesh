@@ -35,8 +35,7 @@ int main()
     const tetramesh::surface_mesh_view surface{ coordinates, triangles };
 
     tetramesh::generate_options options;
-    options.refinement.enabled = true;
-    options.refinement.size.global_size = 0.5;
+    options.refinement.emplace().size.global_size = 0.5;
     auto generated = tetramesh::generate( surface, options );
     if ( !generated )
     {

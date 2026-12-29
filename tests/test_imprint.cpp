@@ -207,9 +207,10 @@ namespace tetramesh
         // The parts of the face are merged again for the mesh, except along the outline.
         generate_options o;
         o.merge_coplanar_facets = true;
-        o.refinement.enabled = o.optimization.enabled = true;
-        o.refinement.size.global_size = 0.3;
-        o.refinement.size.patches = { *surface_patch( r.surface.view(), 7, 0.05 ) };
+        o.refinement.emplace();
+        o.optimization.emplace();
+        o.refinement->size.global_size = 0.3;
+        o.refinement->size.patches = { *surface_patch( r.surface.view(), 7, 0.05 ) };
         const auto g = generate( r.surface.view(), o );
         ASSERT_TRUE( g ) << g.error().message;
         const auto unmet = report_unmet( g->mesh, o, g->statistics.refinement );
@@ -238,7 +239,8 @@ namespace tetramesh
         const auto r = imprint( m.view(), std::vector<imprint_area>{ { { *disc }, 1 } } );
         ASSERT_TRUE( r ) << r.error().message;
         generate_options o;
-        o.refinement.enabled = o.optimization.enabled = true;
+        o.refinement.emplace();
+        o.optimization.emplace();
         const auto g = generate( r->surface.view(), o );
         ASSERT_TRUE( g ) << g.error().message;
         EXPECT_FALSE( g->statistics.exact_fallback );
@@ -377,12 +379,12 @@ namespace tetramesh
         expect_parts_of_the_input( wall.view(), *marked );
         generate_options o;
         o.merge_coplanar_facets = true;
-        o.refinement.enabled = true;
-        o.optimization.enabled = true;
-        o.refinement.size.global_size = 0.25;
-        o.refinement.size.gradation = 0.4;
+        o.refinement.emplace();
+        o.optimization.emplace();
+        o.refinement->size.global_size = 0.25;
+        o.refinement->size.gradation = 0.4;
         for ( int i = 0; i < 8; ++i )
-            o.refinement.size.patches.push_back( *surface_patch( marked->surface.view(), i + 1, 0.055 ) );
+            o.refinement->size.patches.push_back( *surface_patch( marked->surface.view(), i + 1, 0.055 ) );
         const auto r = generate( marked->surface.view(), o );
         ASSERT_TRUE( r );
         EXPECT_GT( analyze( r->mesh ).min_dihedral_deg.min, 10 );

@@ -8,6 +8,7 @@
 #include <tetramesh/surface_mesh.hpp>
 
 #include <cstddef>
+#include <optional>
 #include <span>
 #include <vector>
 
@@ -15,15 +16,15 @@ namespace tetramesh
 {
     struct adapt_options
     {
-        /// Targets as in generate(). `enabled` is ignored: refinement always runs.
+        /// Targets as in generate().
         refinement_options refinement;
         /// Target size per tetrahedron of the given mesh, used together with
         /// refinement.size (the smaller applies). Empty: none. A non-positive, infinite
         /// or NaN entry means no target there.
         std::span<const double> element_sizes;
-        /// As in generate(). Off by default: it changes tetrahedra anywhere in the mesh,
+        /// As in generate(). Empty by default: it changes tetrahedra anywhere in the mesh,
         /// not only where it was refined.
-        optimization_options optimization;
+        std::optional<optimization_options> optimization;
         bool repair_rounding = true;
         /// CPU threads (0: all hardware threads). The result does not depend on it.
         unsigned threads = 0;
@@ -46,21 +47,14 @@ namespace tetramesh
         double max_radius_edge_ratio = 2.0;
         double min_dihedral_deg = 5.0;
         /// Each pass over the short edges is followed by one pass of the optimization, if
-        /// enabled.
+        /// there is one.
         std::size_t max_passes = 8;
-        optimization_options optimization = default_optimization();
+        std::optional<optimization_options> optimization = optimization_options{};
         bool repair_rounding = true;
         /// CPU threads (0: all hardware threads). The result does not depend on it.
         unsigned threads = 0;
         /// Reports the progress, and can stop the run.
         progress_callback on_progress;
-
-        static optimization_options default_optimization()
-        {
-            optimization_options o;
-            o.enabled = true;
-            return o;
-        }
     };
 
     struct anisotropic_options
@@ -83,19 +77,12 @@ namespace tetramesh
         /// reached, statistics.anisotropy.point_limit is set.
         std::size_t max_points = 0;
         /// Measured in the metric; `insertion` is not used.
-        optimization_options optimization = default_optimization();
+        std::optional<optimization_options> optimization = optimization_options{};
         bool repair_rounding = true;
         /// CPU threads (0: all hardware threads). The result does not depend on it.
         unsigned threads = 0;
         /// Reports the progress, and can stop the run.
         progress_callback on_progress;
-
-        static optimization_options default_optimization()
-        {
-            optimization_options o;
-            o.enabled = true;
-            return o;
-        }
     };
 
     struct refine_mesh_statistics

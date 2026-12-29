@@ -91,8 +91,8 @@ namespace tetramesh
         {
             const hollow_cylinder c{ 56, 0.1, 0.0745, 0.0908, 24, 0.0223, 0.0088 };
             generate_options o;
-            o.refinement.enabled = true;
-            o.refinement.size.global_size = 0.01;
+            o.refinement.emplace();
+            o.refinement->size.global_size = 0.01;
             for ( const unsigned seed : { 1u, 5u, 9u } )
             {
                 const auto r = generate( test::tilted( with_electrodes( c, seed ) ).view(), o );
@@ -105,9 +105,9 @@ namespace tetramesh
         {
             const hollow_cylinder c{ 40, 0.1, 0.073, 0.1659, 16, 0.058, 0.0132 };
             generate_options o;
-            o.refinement.enabled = true;
-            o.optimization.enabled = true;
-            o.refinement.size.global_size = 0.02;
+            o.refinement.emplace();
+            o.optimization.emplace();
+            o.refinement->size.global_size = 0.02;
             std::size_t least = SIZE_MAX, most = 0;
             for ( const unsigned seed : { 0u, 1u, 2u, 3u } )
             {

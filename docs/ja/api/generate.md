@@ -34,14 +34,16 @@ result<generate_result> generate( const surface_mesh_view& surface, const genera
 | メンバー | 型 | 既定値 | 意味 |
 |---|---|---|---|
 | `region_seeds` | `std::span<const region_seed>` | 空 | 空の場合、最も外側の面の内側から、その中にある面の内側を除いた部分をメッシュにする。指定した場合、シードのある空間だけをメッシュにする |
-| `refinement` | `refinement_options` | 無効 | 細分化 |
-| `optimization` | `optimization_options` | 無効 | 最適化 |
+| `refinement` | `std::optional<refinement_options>` | 空 | 細分化。空の場合は行わない |
+| `optimization` | `std::optional<optimization_options>` | 空 | 最適化。空の場合は行わない |
 | `merge_coplanar_facets` | `bool` | `true` | 同じ平面上（`coplanar_tolerance` 以内）で隣り合い、面の番号も同じ三角形を分割し直す。平らな面に含まれる細長い三角形の影響を防ぐ。結果は [`tet_mesh::surface_triangles`](mesh.md#tet_mesh) に入る |
 | `repair_rounding` | `bool` | `true` | 座標の丸めで反転した四面体を修復する |
 | `plc` | `bool` | `false` | 開いた面と、3 枚以上の三角形が共有する辺を許可する。三角形の向きは問わない |
 | `threads` | `unsigned` | `0` | スレッド数。0 ですべて使う。出力には影響しない |
 | `on_progress` | [`progress_callback`](basics.md#progress) | なし | 進み具合を受け取る関数。`false` を返すと中断する |
 | `coplanar_tolerance` | `double` | `3e-7` | `merge_coplanar_facets` で、同じ平面とみなす頂点のずれ。外接直方体の最も長い辺に対する比で、0〜0.001。既定値は、float に丸めた座標（バイナリ STL など）でも傾いた平らな面をまとめられる大きさ。大きさ 1 m の形状では 0.3 µm にあたる。これより小さい段差や曲がりを残すには小さくする（double の丸めだけなら `1e-12` 程度）。float に丸めた座標で、形状が原点から離れている場合は、大きくする（[使い方](../usage.md)に式がある）。0 の場合と、許容誤差を使って正しいメッシュを作れなかった場合は、厳密に同じ平面にある三角形だけをまとめる |
+
+`options.refinement.emplace()` で、細分化が既定値で有効になる。戻り値の参照を通して値を変えられる。`optimization` も同じ。
 
 ## `region_seed`
 
@@ -56,7 +58,6 @@ result<generate_result> generate( const surface_mesh_view& surface, const genera
 
 | メンバー | 型 | 既定値 | 意味 |
 |---|---|---|---|
-| `enabled` | `bool` | `false` | 有効にする |
 | `max_radius_edge_ratio` | `double` | `2.0` | （外接球の半径 / 最短の辺）の上限。0 で制限なし。小さくするほど点が増え、点の上限に達しやすくなる。最適化は、つぶれた四面体をなくすために、この 2 倍まで許す |
 | `size` | `size_field` | なし | 辺の長さの上限。四面体の最も長い辺を、[四面体に適用されるサイズ](quality.md#analyze_size)と比較する |
 | `max_points` | `std::size_t` | `0` | 挿入する点の数の上限。0 の場合、入力とサイズから自動で決める。実際の値は `statistics.refinement.point_budget` に入る |
@@ -87,7 +88,6 @@ result<generate_result> generate( const surface_mesh_view& surface, const genera
 
 | メンバー | 型 | 既定値 | 意味 |
 |---|---|---|---|
-| `enabled` | `bool` | `false` | 有効にする |
 | `min_dihedral_deg` | `double` | `30.0` | 最小の二面角（度）がこの値より小さい四面体を対象にする。0 以上 90 以下 |
 | `max_passes` | `std::size_t` | `2` | 繰り返しの回数。増やすと品質は少し上がるが、時間がかかる |
 | `flips` | `bool` | `true` | 四面体をつなぎ替える |

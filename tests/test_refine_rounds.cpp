@@ -19,12 +19,11 @@ namespace tetramesh
         generate_options options( double h, std::size_t regions, unsigned threads, bool optimize = false )
         {
             generate_options o;
-            o.refinement.enabled = true;
-            o.refinement.size.global_size = h;
-            o.refinement.max_radius_edge_ratio = 2.0;
-            o.refinement.regions = regions;
-            o.optimization.enabled = optimize;
-            o.optimization.regions = regions;
+            o.refinement.emplace();
+            o.refinement->size.global_size = h;
+            o.refinement->max_radius_edge_ratio = 2.0;
+            o.refinement->regions = regions;
+            if ( optimize ) o.optimization.emplace().regions = regions;
             o.merge_coplanar_facets = true;
             o.threads = threads;
             return o;
@@ -89,7 +88,7 @@ namespace tetramesh
             const auto m = test::box_mesh();
             const auto seq_o = options( 0.15, 1, 2, true );
             auto par_o = seq_o;
-            par_o.optimization.regions = 8;
+            par_o.optimization->regions = 8;
             const auto seq = generate( m.view(), seq_o );
             const auto par = generate( m.view(), par_o );
             ASSERT_TRUE( seq );

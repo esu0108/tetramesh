@@ -7,6 +7,8 @@
 #include "tetramesh/optimize/optimizer.hpp"
 #include "tetramesh/refine/refiner.hpp"
 
+#include <optional>
+
 namespace tetramesh::detail
 {
     /// The caller adds the facets, the segments and the given points.
@@ -41,13 +43,15 @@ namespace tetramesh::detail
         return oo;
     }
 
-    /// Only tetrahedra inverted by rounding.
-    inline optimize::optimize_options repair_options( const optimization_options& o, double max_radius_edge_ratio,
-                                                      editing::target_measure target, unsigned threads )
+    /// Only tetrahedra inverted by rounding, with the operations that the optimization may use.
+    inline optimize::optimize_options repair_options( const std::optional<optimization_options>& optimization,
+                                                      double max_radius_edge_ratio, editing::target_measure target,
+                                                      unsigned threads )
     {
         optimize::optimize_options rp;
         rp.repair_only = true;
         rp.max_passes = 8;
+        const optimization_options o = optimization.value_or( optimization_options{} );
         rp.flips = o.flips;
         rp.smoothing = o.smoothing;
         rp.boundary_smoothing = false;

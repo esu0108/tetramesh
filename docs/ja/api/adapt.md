@@ -49,15 +49,15 @@ result<refine_mesh_result> refine_mesh( const tet_mesh& mesh, const surface_mesh
                                         const adapt_options& options );
 ```
 
-目標を満たさない四面体の周辺だけを細かくする。元の点は残る。最適化が無効の場合、細分化の対象にならなかった四面体は変化しない。
+目標を満たさない四面体の周辺だけを細かくする。元の点は残る。最適化を行わない場合、細分化の対象にならなかった四面体は変化しない。
 
 ### `adapt_options`
 
 | メンバー | 型 | 既定値 | 意味 |
 |---|---|---|---|
-| `refinement` | [`refinement_options`](generate.md#refinement_options) | | サイズと形の目標。`enabled` は無視し、常に細分化を行う |
+| `refinement` | [`refinement_options`](generate.md#refinement_options) | | サイズと形の目標 |
 | `element_sizes` | `std::span<const double>` | 空 | 元の四面体ごとの目標サイズ。`refinement.size` も指定した場合は、小さい方を使う。0 以下、無限大、NaN の要素では制限しない |
-| `optimization` | [`optimization_options`](generate.md#optimization_options) | 無効 | 有効にすると、細分化の対象にならなかった部分も変化する |
+| `optimization` | `std::optional<`[`optimization_options`](generate.md#optimization_options)`>` | 空 | 最適化。空の場合は行わない。行うと、細分化の対象にならなかった部分も変化する |
 | `repair_rounding`、`threads`、`on_progress` | `bool`、`unsigned`、`progress_callback` | `true`、`0`、なし | [共通の約束](#共通の約束) を参照 |
 
 ## `coarsen_mesh`
@@ -79,10 +79,10 @@ result<coarsen_mesh_result> coarsen_mesh( const tet_mesh& mesh, const surface_me
 | `max_radius_edge_ratio` | `double` | `2.0` | 縮約後の四面体の（外接球の半径 / 最短の辺）の上限。0 で制限なし |
 | `min_dihedral_deg` | `double` | `5.0` | 縮約後の四面体の、最小の二面角の下限（度） |
 | `max_passes` | `std::size_t` | `8` | 繰り返しの上限。1 回ごとに最適化を行う |
-| `optimization` | [`optimization_options`](generate.md#optimization_options) | 有効 | 最適化 |
+| `optimization` | `std::optional<`[`optimization_options`](generate.md#optimization_options)`>` | `optimization_options{}` | 最適化。空の場合は行わない |
 | `repair_rounding`、`threads`、`on_progress` | `bool`、`unsigned`、`progress_callback` | `true`、`0`、なし | [共通の約束](#共通の約束) を参照 |
 
-`max_radius_edge_ratio` と `min_dihedral_deg` は、縮約前の四面体がすでに満たしていない場合には、縮約後も満たさないことがある。`default_optimization()` は、`optimization` の既定値を返す静的メンバー関数（`anisotropic_options` にもある）。
+`max_radius_edge_ratio` と `min_dihedral_deg` は、縮約前の四面体がすでに満たしていない場合には、縮約後も満たさないことがある。
 
 ## `adapt_anisotropic`
 
@@ -105,7 +105,7 @@ result<adapt_anisotropic_result> adapt_anisotropic( const tet_mesh& mesh, const 
 | `min_dihedral_deg` | `double` | `5.0` | `coarsen_options` と同じ。ただし計量で測る |
 | `max_passes` | `std::size_t` | `10` | 繰り返しの上限。変化が少なくなった時点で終了する |
 | `max_points` | `std::size_t` | `0` | 頂点の数の上限。0 の場合、計量から自動で決める。上限に達すると `statistics.anisotropy.point_limit` が `true` になる |
-| `optimization` | [`optimization_options`](generate.md#optimization_options) | 有効 | 最適化。品質は計量で測る。`insertion` は無視する |
+| `optimization` | `std::optional<`[`optimization_options`](generate.md#optimization_options)`>` | `optimization_options{}` | 最適化。空の場合は行わない。品質は計量で測る。`insertion` は無視する |
 | `repair_rounding`、`threads`、`on_progress` | `bool`、`unsigned`、`progress_callback` | `true`、`0`、なし | [共通の約束](#共通の約束) を参照 |
 
 ## 計量

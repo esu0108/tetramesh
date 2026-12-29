@@ -8,16 +8,16 @@
 
 #include <cstddef>
 #include <expected>
+#include <optional>
 #include <string>
 
 namespace tetramesh::detail
 {
     [[nodiscard]] std::unexpected<error> invalid_input( const std::string& who, const std::string& what );
 
-    /// Whether or not it is enabled.
     [[nodiscard]] result<void> check_refinement( const std::string& who, const refinement_options& options );
-    /// Only if it is enabled.
-    [[nodiscard]] result<void> check_optimization( const std::string& who, const optimization_options& options );
+    [[nodiscard]] result<void> check_optimization( const std::string& who,
+                                                   const std::optional<optimization_options>& options );
 
     [[nodiscard]] result<void> check_size( const std::string& who, const size_field& size );
     /// What a contraction may not make worse.

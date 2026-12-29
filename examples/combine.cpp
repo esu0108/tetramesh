@@ -43,9 +43,8 @@ int main()
     tetramesh::generate_options options;
     options.plc = true;
     options.region_seeds = combined->region_seeds;
-    options.refinement.enabled = true;
-    options.refinement.size.regions = { { 1, 0.6 }, { 2, 0.3 }, { 3, 0.3 } };
-    options.optimization.enabled = true;
+    options.refinement.emplace().size.regions = { { 1, 0.6 }, { 2, 0.3 }, { 3, 0.3 } };
+    options.optimization.emplace();
     const auto result = tetramesh::generate( combined->surface.view(), options );
     if ( !result )
     {

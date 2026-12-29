@@ -37,7 +37,7 @@ namespace tetramesh::detail
     };
 
     /// Keeps max_radius_edge_ratio (0: none) and the lengths of `target`.
-    [[nodiscard]] improvement_options make_improvement_options( const optimization_options& optimization,
+    [[nodiscard]] improvement_options make_improvement_options( const std::optional<optimization_options>& optimization,
                                                                 bool repair_rounding, double max_radius_edge_ratio,
                                                                 const editing::target_measure& target,
                                                                 unsigned threads );

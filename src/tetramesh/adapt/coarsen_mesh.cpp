@@ -10,6 +10,7 @@
 
 #include <cstddef>
 #include <memory>
+#include <optional>
 #include <utility>
 
 namespace tetramesh
@@ -44,22 +45,27 @@ namespace tetramesh
             co.min_dihedral_deg = options.min_dihedral_deg;
             co.max_passes = 1;
             co.threads = options.threads;
-            optimization_options between = options.optimization;
-            between.max_passes = 1;
-            auto oo = detail::optimizer_options( between, options.max_radius_edge_ratio, target, options.threads );
+            // After each pass.
+            std::optional<optimize::optimize_options> optimization;
+            if ( options.optimization )
+            {
+                optimization = detail::optimizer_options( *options.optimization, options.max_radius_edge_ratio, target,
+                                                          options.threads );
+                optimization->max_passes = 1;
+            }
             coarsening_statistics total;
             for ( std::size_t pass = 0; pass < options.max_passes; ++pass )
             {
                 co.first_pass = pass;
                 // The usual shares of the time.
                 co.progress = progress.pass( pass ).part( 0, 0.6 );
-                oo.progress = progress.pass( pass ).part( 0.6, 1 );
                 const auto s = remesh::coarsen( mesh, co );
                 if ( !s ) return std::unexpected( s.error() );
                 remesh::add( total, *s );
                 if ( s->removed_interior + s->removed_facet + s->removed_segment == 0 ) break;
-                if ( options.optimization.enabled )
-                    if ( auto r = optimize::optimize( mesh, oo ); !r ) return std::unexpected( r.error() );
+                if ( !optimization ) continue;
+                optimization->progress = progress.pass( pass ).part( 0.6, 1 );
+                if ( auto r = optimize::optimize( mesh, *optimization ); !r ) return std::unexpected( r.error() );
             }
             mesh.compact();
             return total;
@@ -70,8 +76,8 @@ namespace tetramesh
         {
             if ( auto r = check_options( options, mesh.tetrahedra.size() / 4 ); !r )
                 return std::unexpected( r.error() );
-            support::run_monitor monitor( options.on_progress,
-                                          remesh::stages( progress_stage::coarsening, options.optimization ) );
+            support::run_monitor monitor(
+                options.on_progress, remesh::stages( progress_stage::coarsening, options.optimization.has_value() ) );
             monitor.begin( progress_stage::input_validation );
             auto domain = remesh::rebuild( mesh, input, options.threads, who );
             if ( !domain ) return std::unexpected( domain.error() );

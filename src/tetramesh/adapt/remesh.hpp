@@ -25,7 +25,7 @@ namespace tetramesh::remesh
                                                  const std::shared_ptr<tet_locator>& locator );
 
     /// The stages of the functions that change a mesh; `stage` is the main one.
-    [[nodiscard]] support::run_monitor::stages stages( progress_stage stage, const optimization_options& optimization );
+    [[nodiscard]] support::run_monitor::stages stages( progress_stage stage, bool optimize );
 
     void add( coarsening_statistics& total, const coarsening_statistics& pass );
 

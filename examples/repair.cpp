@@ -47,9 +47,8 @@ int main( int argc, char** argv )
     }
 
     tetramesh::generate_options options;
-    options.refinement.enabled = true;
-    options.refinement.size.global_size = argc > 4 ? std::atof( argv[ 4 ] ) : 0;
-    options.optimization.enabled = true;
+    options.refinement.emplace().size.global_size = argc > 4 ? std::atof( argv[ 4 ] ) : 0;
+    options.optimization.emplace();
     const auto result = tetramesh::generate( repaired->surface.view(), options );
     if ( !result )
     {

@@ -14,12 +14,11 @@ namespace tetramesh
         generate_options options( double h, double ratio, double min_dihedral, std::size_t max_points = 0 )
         {
             generate_options o;
-            o.refinement.enabled = true;
-            o.refinement.size.global_size = h;
-            o.refinement.max_radius_edge_ratio = ratio;
-            o.refinement.max_points = max_points;
-            o.optimization.enabled = min_dihedral > 0;
-            o.optimization.min_dihedral_deg = min_dihedral;
+            o.refinement.emplace();
+            o.refinement->size.global_size = h;
+            o.refinement->max_radius_edge_ratio = ratio;
+            o.refinement->max_points = max_points;
+            if ( min_dihedral > 0 ) o.optimization.emplace().min_dihedral_deg = min_dihedral;
             o.merge_coplanar_facets = false;
             return o;
         }
@@ -52,7 +51,7 @@ namespace tetramesh
             const auto q = analyze( m.mesh, t );
             EXPECT_EQ( r.radius_edge_violations, q.radius_edge_violations );
             EXPECT_EQ( r.dihedral_violations, q.min_dihedral_violations );
-            EXPECT_EQ( r.size_violations, analyze_size( m.mesh, o.refinement.size ).oversized );
+            EXPECT_EQ( r.size_violations, analyze_size( m.mesh, o.refinement->size ).oversized );
             EXPECT_FALSE( r.all_met );
             EXPECT_EQ( total( r ), r.tetrahedra.size() ); // fewer than 1000 here
             for ( const auto& u : r.tetrahedra ) EXPECT_TRUE( u.radius_edge || u.size || u.dihedral );
@@ -100,9 +99,9 @@ namespace tetramesh
         {
             // The slivers left have all vertices on the surface.
             generate_options o;
-            o.optimization.enabled = true;
-            o.optimization.insertion = false;
-            o.optimization.min_dihedral_deg = 10;
+            o.optimization.emplace();
+            o.optimization->insertion = false;
+            o.optimization->min_dihedral_deg = 10;
             const auto m = generate( test::uv_sphere_mesh( 20, 40 ).view(), o ).value();
             const auto r = report_unmet( m.mesh, o, m.statistics.refinement );
             EXPECT_GT( r.dihedral_violations, 0u );

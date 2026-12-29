@@ -85,11 +85,13 @@ namespace
     {
         generate_options o;
         o.merge_coplanar_facets = merge;
-        o.refinement.enabled = h > 0 || ratio > 0;
-        o.refinement.size.global_size = h;
-        o.refinement.max_radius_edge_ratio = ratio;
-        o.optimization.enabled = min_dihedral > 0;
-        o.optimization.min_dihedral_deg = min_dihedral;
+        if ( h > 0 || ratio > 0 )
+        {
+            refinement_options& refinement = o.refinement.emplace();
+            refinement.size.global_size = h;
+            refinement.max_radius_edge_ratio = ratio;
+        }
+        if ( min_dihedral > 0 ) o.optimization.emplace().min_dihedral_deg = min_dihedral;
         return o;
     }
 
@@ -128,10 +130,14 @@ namespace
         const auto t0 = std::chrono::steady_clock::now();
         auto opts = make_options( h, ratio, min_dihedral, argc > 7 ? std::atoi( argv[ 7 ] ) != 0 : true );
         if ( argc > 8 ) opts.threads = static_cast<unsigned>( std::atoi( argv[ 8 ] ) );
-        if ( argc > 9 ) opts.refinement.regions = static_cast<std::size_t>( std::atoi( argv[ 9 ] ) );
-        opts.optimization.regions =
-            argc > 10 ? static_cast<std::size_t>( std::atoi( argv[ 10 ] ) ) : opts.refinement.regions;
-        if ( argc > 11 ) opts.refinement.feature_size_factor = std::atof( argv[ 11 ] );
+        const std::size_t regions = argc > 9 ? static_cast<std::size_t>( std::atoi( argv[ 9 ] ) ) : 0;
+        if ( opts.refinement )
+        {
+            opts.refinement->regions = regions;
+            if ( argc > 11 ) opts.refinement->feature_size_factor = std::atof( argv[ 11 ] );
+        }
+        if ( opts.optimization )
+            opts.optimization->regions = argc > 10 ? static_cast<std::size_t>( std::atoi( argv[ 10 ] ) ) : regions;
         auto r = generate( m.view(), opts );
         const double s = std::chrono::duration<double>( std::chrono::steady_clock::now() - t0 ).count();
         if ( !r )

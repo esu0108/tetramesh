@@ -49,15 +49,15 @@ result<refine_mesh_result> refine_mesh( const tet_mesh& mesh, const surface_mesh
                                         const adapt_options& options );
 ```
 
-Refines only around tetrahedra that miss a target. The original points are kept. If optimization is disabled, tetrahedra not affected by the refinement do not change.
+Refines only around tetrahedra that miss a target. The original points are kept. Without optimization, tetrahedra not affected by the refinement do not change.
 
 ### `adapt_options`
 
 | Member | Type | Default | Meaning |
 |---|---|---|---|
-| `refinement` | [`refinement_options`](generate.md#refinement_options) | | Size and shape targets. `enabled` is ignored; refinement always runs |
+| `refinement` | [`refinement_options`](generate.md#refinement_options) | | Size and shape targets. |
 | `element_sizes` | `std::span<const double>` | empty | Target size of each original tetrahedron. If `refinement.size` is also given, the smaller one is used. Entries that are 0 or less, infinite or NaN set no limit |
-| `optimization` | [`optimization_options`](generate.md#optimization_options) | disabled | If enabled, parts not affected by the refinement change as well |
+| `optimization` | `std::optional<`[`optimization_options`](generate.md#optimization_options)`>` | empty | Optimization; not done if empty. With it, parts not affected by the refinement change as well |
 | `repair_rounding`, `threads`, `on_progress` | `bool`, `unsigned`, `progress_callback` | `true`, `0`, none | See [Conventions](#conventions) |
 
 ## `coarsen_mesh`
@@ -79,10 +79,10 @@ Contracts short edges to reduce the number of points. Only added points are remo
 | `max_radius_edge_ratio` | `double` | `2.0` | Upper bound of (circumradius / shortest edge) after a contraction; 0 for no limit |
 | `min_dihedral_deg` | `double` | `5.0` | Lower bound of the smallest dihedral angle (degrees) after a contraction |
 | `max_passes` | `std::size_t` | `8` | Upper bound on the number of passes. Each pass is followed by optimization |
-| `optimization` | [`optimization_options`](generate.md#optimization_options) | enabled | Optimization |
+| `optimization` | `std::optional<`[`optimization_options`](generate.md#optimization_options)`>` | `optimization_options{}` | Optimization; not done if empty |
 | `repair_rounding`, `threads`, `on_progress` | `bool`, `unsigned`, `progress_callback` | `true`, `0`, none | See [Conventions](#conventions) |
 
-If the tetrahedra before a contraction already miss `max_radius_edge_ratio` or `min_dihedral_deg`, those after it may miss them as well. `default_optimization()` is a static member function that returns the default value of `optimization` (also in `anisotropic_options`).
+If the tetrahedra before a contraction already miss `max_radius_edge_ratio` or `min_dihedral_deg`, those after it may miss them as well.
 
 ## `adapt_anisotropic`
 
@@ -105,7 +105,7 @@ Fits the mesh to target lengths that differ by direction, by splitting and contr
 | `min_dihedral_deg` | `double` | `5.0` | As in `coarsen_options`, but measured in the metric |
 | `max_passes` | `std::size_t` | `10` | Upper bound on the number of passes. Stops once little changes |
 | `max_points` | `std::size_t` | `0` | Upper bound on the number of vertices; 0 chooses it from the metric. If it is reached, `statistics.anisotropy.point_limit` is `true` |
-| `optimization` | [`optimization_options`](generate.md#optimization_options) | enabled | Optimization, with the quality measured in the metric. `insertion` is ignored |
+| `optimization` | `std::optional<`[`optimization_options`](generate.md#optimization_options)`>` | `optimization_options{}` | Optimization; not done if empty. It runs with the quality measured in the metric. `insertion` is ignored |
 | `repair_rounding`, `threads`, `on_progress` | `bool`, `unsigned`, `progress_callback` | `true`, `0`, none | See [Conventions](#conventions) |
 
 ## Metrics

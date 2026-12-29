@@ -16,6 +16,7 @@
 #include <cmath>
 #include <cstddef>
 #include <memory>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -96,11 +97,12 @@ namespace tetramesh
             return static_cast<std::size_t>( std::fmin( limit, 4e9 ) );
         }
 
-        optimize::optimize_options metric_optimizer( const anisotropic_options& options,
-                                                     const editing::metric_ref& metric, std::size_t passes )
+        // Empty without optimization.
+        std::optional<optimize::optimize_options> metric_optimizer( const anisotropic_options& options,
+                                                                    const editing::metric_ref& metric )
         {
-            optimization_options o = options.optimization;
-            o.max_passes = passes;
+            if ( !options.optimization ) return std::nullopt;
+            optimization_options o = *options.optimization;
             o.insertion = false; // a Delaunay cavity would undo the shapes
             return detail::optimizer_options( o, options.max_radius_edge_ratio,
                                               editing::target_measure( metric, options.max_length ), options.threads );
@@ -125,7 +127,9 @@ namespace tetramesh
             co.min_dihedral_deg = options.min_dihedral_deg;
             co.max_passes = 1;
             co.threads = options.threads;
-            optimize::optimize_options oo = metric_optimizer( options, metric, 1 );
+            // In each pass.
+            std::optional<optimize::optimize_options> optimization = metric_optimizer( options, metric );
+            if ( optimization ) optimization->max_passes = 1;
             adaptation done;
             for ( std::size_t pass = 0; pass < options.max_passes; ++pass )
             {
@@ -134,15 +138,17 @@ namespace tetramesh
                 // The usual shares of the time.
                 so.progress = own.part( 0, 0.3 );
                 co.progress = own.part( 0.3, 0.6 );
-                oo.progress = own.part( 0.6, 1 );
                 const auto splits = remesh::split_long_edges( mesh, so, done.splits );
                 if ( !splits ) return std::unexpected( splits.error() );
                 co.first_pass = pass;
                 const auto c = remesh::coarsen( mesh, co );
                 if ( !c ) return std::unexpected( c.error() );
                 remesh::add( done.contractions, *c );
-                if ( options.optimization.enabled )
-                    if ( auto r = optimize::optimize( mesh, oo ); !r ) return std::unexpected( r.error() );
+                if ( optimization )
+                {
+                    optimization->progress = own.part( 0.6, 1 );
+                    if ( auto r = optimize::optimize( mesh, *optimization ); !r ) return std::unexpected( r.error() );
+                }
                 // Later rounds change little.
                 const std::size_t changes = *splits + c->removed_interior + c->removed_facet + c->removed_segment;
                 if ( done.splits.point_limit || changes * 200 < mesh.tr().store().size() ) break;
@@ -157,8 +163,8 @@ namespace tetramesh
         {
             if ( auto r = check_options( options, mesh.tetrahedra.size() / 4 ); !r )
                 return std::unexpected( r.error() );
-            support::run_monitor monitor(
-                options.on_progress, remesh::stages( progress_stage::anisotropic_adaptation, options.optimization ) );
+            support::run_monitor monitor( options.on_progress, remesh::stages( progress_stage::anisotropic_adaptation,
+                                                                               options.optimization.has_value() ) );
             monitor.begin( progress_stage::input_validation );
             auto domain = remesh::rebuild( mesh, input, options.threads, who );
             if ( !domain ) return std::unexpected( domain.error() );
@@ -177,8 +183,7 @@ namespace tetramesh
                 adapt( domain->mesh, so, options, metric, monitor.begin( progress_stage::anisotropic_adaptation ) );
             if ( !adapted ) return std::unexpected( adapted.error() );
             detail::improvement_options improvement;
-            if ( options.optimization.enabled )
-                improvement.optimization = metric_optimizer( options, metric, options.optimization.max_passes );
+            improvement.optimization = metric_optimizer( options, metric );
             // The Euclidean limits do not apply to this mesh.
             if ( options.repair_rounding )
                 improvement.repair =

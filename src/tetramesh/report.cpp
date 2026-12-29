@@ -29,8 +29,11 @@ namespace tetramesh
         public:
             unmet_classifier( const tet_mesh& mesh, const generate_options& options,
                               const refinement_statistics& refinement )
-                : m_mesh( mesh ), m_ref( options.refinement ),
-                  m_size( options.refinement.size, sizing::region_borders( mesh ) ), m_opt( options.optimization ),
+                : m_mesh( mesh ), m_refined( options.refinement.has_value() ),
+                  m_ref( options.refinement.value_or( refinement_options{} ) ),
+                  m_size( m_ref.size, sizing::region_borders( mesh ) ),
+                  m_max_ratio( m_refined ? m_ref.max_radius_edge_ratio : 0 ),
+                  m_min_dihedral( options.optimization ? options.optimization->min_dihedral_deg : 0 ),
                   m_global_floor( refinement.feature_floor ), m_budget_exhausted( refinement.budget_exhausted ),
                   m_protected( protected_regions( mesh ) )
             {
@@ -44,19 +47,14 @@ namespace tetramesh
                 u.tetrahedron = static_cast<index_t>( t );
                 u.radius_edge_ratio = q.radius_edge_ratio;
                 u.min_dihedral_deg = q.min_dihedral_deg;
-                const bool check_ratio = m_ref.enabled && m_ref.max_radius_edge_ratio > 0;
-                const bool check_dihedral = m_opt.enabled && m_opt.min_dihedral_deg > 0;
-                if ( check_ratio && !( q.radius_edge_ratio <= m_ref.max_radius_edge_ratio ) ) u.radius_edge = true;
-                if ( m_ref.enabled )
+                u.radius_edge = m_max_ratio > 0 && !( q.radius_edge_ratio <= m_max_ratio );
+                const double h = m_size.of_tetrahedron( p, m_mesh.tetrahedron_regions[ t ] );
+                if ( std::isfinite( h ) )
                 {
-                    const double h = m_size.of_tetrahedron( p, m_mesh.tetrahedron_regions[ t ] );
-                    if ( std::isfinite( h ) )
-                    {
-                        u.size_ratio = q.longest_edge / h;
-                        u.size = u.size_ratio > 1;
-                    }
+                    u.size_ratio = q.longest_edge / h;
+                    u.size = u.size_ratio > 1;
                 }
-                if ( check_dihedral && !( q.min_dihedral_deg >= m_opt.min_dihedral_deg ) ) u.dihedral = true;
+                u.dihedral = m_min_dihedral > 0 && !( q.min_dihedral_deg >= m_min_dihedral );
                 return u;
             }
 
@@ -65,8 +63,8 @@ namespace tetramesh
                                const std::array<index_t, 4>& v, const corners& p ) const
             {
                 if ( m_budget_exhausted && ( u.radius_edge || u.size ) ) return unmet_cause::budget_exhausted;
-                if ( m_ref.enabled && near_small_angle( p ) ) return unmet_cause::acute_input_angle;
-                if ( m_ref.enabled && q.shortest_edge <= 2 * floor( v, p, t ) ) return unmet_cause::feature_floor;
+                if ( m_refined && near_small_angle( p ) ) return unmet_cause::acute_input_angle;
+                if ( m_refined && q.shortest_edge <= 2 * floor( v, p, t ) ) return unmet_cause::feature_floor;
                 if ( on_boundary( v[ 0 ] ) && on_boundary( v[ 1 ] ) && on_boundary( v[ 2 ] ) && on_boundary( v[ 3 ] ) )
                     return unmet_cause::boundary_only;
                 return unmet_cause::other;
@@ -133,9 +131,11 @@ namespace tetramesh
             }
 
             const tet_mesh& m_mesh;
-            const refinement_options& m_ref;
+            bool m_refined;
+            refinement_options m_ref;
             sizing::size_evaluator m_size;
-            const optimization_options& m_opt;
+            double m_max_ratio;    // 0: no target
+            double m_min_dihedral; // 0: no target
             double m_global_floor;
             bool m_budget_exhausted;
             refine::capsule_set m_protected;

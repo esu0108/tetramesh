@@ -40,8 +40,8 @@ namespace tetramesh
         const test::mesh box = test::box_mesh();
         std::atomic<int> calls{ 0 };
         generate_options o;
-        o.refinement.enabled = true;
-        o.refinement.size = throwing_size<std::bad_alloc>( calls, 50 );
+        o.refinement.emplace();
+        o.refinement->size = throwing_size<std::bad_alloc>( calls, 50 );
         o.threads = 2;
         const auto r = generate( box.view(), o );
         ASSERT_FALSE( r );
@@ -54,14 +54,14 @@ namespace tetramesh
         const test::mesh box = test::box_mesh();
         std::atomic<int> calls{ 0 };
         generate_options o;
-        o.refinement.enabled = true;
-        o.refinement.size = throwing_size<user_error>( calls, 50 );
+        o.refinement.emplace();
+        o.refinement->size = throwing_size<user_error>( calls, 50 );
         o.threads = 2;
         EXPECT_THROW( ( void )generate( box.view(), o ), user_error );
 
         generate_options g;
-        g.refinement.enabled = true;
-        g.refinement.size.global_size = 0.5;
+        g.refinement.emplace();
+        g.refinement->size.global_size = 0.5;
         const auto mesh = generate( box.view(), g );
         ASSERT_TRUE( mesh );
         calls = 0;

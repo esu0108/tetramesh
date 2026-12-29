@@ -49,9 +49,8 @@ int main()
 
     // 2. 生成する。
     tetramesh::generate_options options;
-    options.refinement.enabled = true;
-    options.refinement.size.global_size = 0.1;
-    options.optimization.enabled = true;
+    options.refinement.emplace().size.global_size = 0.1;
+    options.optimization.emplace();
     const auto result = tetramesh::generate( surface->view(), options );
 
     // 3. エラーを確認する。
@@ -109,14 +108,16 @@ STL は三角形ごとに頂点を持つ形式なので、読み込み時に座�
 
 | 目的 | 設定 |
 |---|---|
-| 四面体にするだけ | 既定（表面の頂点と、面の復元に必要な点だけを使う） |
-| 要素の大きさを決める | `refinement.enabled = true`、`refinement.size.global_size`（辺の長さの上限） |
-| 一部だけ細かくする | `refinement.size` の `balls`・`boxes`・`regions`・`patches`・`function` |
-| 有限要素法に使える形にする | `refinement.enabled` と `optimization.enabled` を両方 `true` |
+| 四面体にするだけ | 既定。細分化と最適化は行わない（表面の頂点と、面の復元に必要な点だけを使う） |
+| 要素の大きさを決める | `refinement.emplace()`、`refinement->size.global_size`（辺の長さの上限） |
+| 一部だけ細かくする | `refinement->size` の `balls`・`boxes`・`regions`・`patches`・`function` |
+| 有限要素法に使える形にする | `refinement.emplace()` と `optimization.emplace()` の両方 |
 | 平らな面の中にある入力の辺も残す | `merge_coplanar_facets = false` |
 | 曲面の細い三角形によるつぶれた四面体を減らす | 生成の前に [`improve_surface()`](api/surface_improvement.md) で表面を改善する |
 | 境界条件を付ける面を区別する | 入力の `surface_ids`、出力の `boundary_triangle_surface_ids`。三角形の分割と合わない範囲には [`imprint()`](api/imprint.md) で番号を付ける |
-| 点の数を抑える | `refinement.max_points` |
+| 点の数を抑える | `refinement->max_points` |
+
+`refinement` と `optimization` は `std::optional` で、値があるときだけ、その処理を行う。`emplace()` で既定値が入り、その参照が返る。値が空のまま `->` で設定を変えてはいけない。
 
 - **細分化**は、大きすぎる四面体と、外接球の半径に対して辺が短すぎる四面体を、点を挿入して分割する。つぶれた四面体（sliver）は残ることがある。
 - **最適化**は、二面角の小さい四面体を、つなぎ替えと点の移動によって改善する。必要な場所には点も加える。sliver はこの処理で減る。二面角が 10° 未満の四面体をなくすためなら、周りの四面体の（外接球の半径 / 最短の辺）が、`max_radius_edge_ratio` の 2 倍まで（元からそれより大きければ、その値まで）大きくなることを許す。
@@ -128,10 +129,10 @@ STL は三角形ごとに頂点を持つ形式なので、読み込み時に座�
 
 ```cpp
 tetramesh::generate_options options;
-options.refinement.enabled = true;
-options.refinement.size.global_size = 0.2;
-options.refinement.size.balls = { { { 0, 0, 0 }, 0.3, 0.05 } }; // 中心、半径、サイズ
-options.refinement.size.function = []( const std::array<double, 3>& p, std::int32_t )
+auto& refinement = options.refinement.emplace();
+refinement.size.global_size = 0.2;
+refinement.size.balls = { { { 0, 0, 0 }, 0.3, 0.05 } }; // 中心、半径、サイズ
+refinement.size.function = []( const std::array<double, 3>& p, std::int32_t )
 {
     return 0.05 + 0.1 * p[ 2 ];
 };
@@ -143,13 +144,13 @@ options.refinement.size.function = []( const std::array<double, 3>& p, std::int3
 const auto electrode = tetramesh::surface_patch( surface, 1, 0.02 );      // 面 1 に接する四面体
 const auto near_wall = tetramesh::surface_patch( surface, 2, 0.05, 0.1 ); // 面 2 から 0.1 以内
 if ( !electrode || !near_wall ) return 1;
-options.refinement.size.patches = { *electrode, *near_wall };
+refinement.size.patches = { *electrode, *near_wall };
 ```
 
 細かい部分の外側で要素を徐々に大きくする場合は、`gradation` を指定する。値を小さくするほど変化が緩やかになり、四面体は増える。0.2〜0.5 程度が目安になる。サイズ関数には適用しないので、関数の値が急に変わらないようにする。
 
 ```cpp
-options.refinement.size.gradation = 0.3;
+refinement.size.gradation = 0.3;
 ```
 
 関数は複数のスレッドから同時に呼ばれる。関数が投げた例外は、呼び出し元に伝わる。

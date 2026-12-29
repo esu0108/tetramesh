@@ -217,11 +217,11 @@ namespace tetramesh::remesh
         return size;
     }
 
-    support::run_monitor::stages stages( progress_stage stage, const optimization_options& optimization )
+    support::run_monitor::stages stages( progress_stage stage, bool optimize )
     {
         return { { progress_stage::input_validation, 0.1 },
                  { stage, 0.6 },
-                 { progress_stage::optimization, optimization.enabled ? 0.15 : 0.0 },
+                 { progress_stage::optimization, optimize ? 0.15 : 0.0 },
                  { progress_stage::output, 0.15 } };
     }
 

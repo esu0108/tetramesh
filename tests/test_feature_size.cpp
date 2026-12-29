@@ -171,10 +171,10 @@ namespace tetramesh
         generate_options refined( double h, double factor )
         {
             generate_options o;
-            o.refinement.enabled = true;
-            o.refinement.max_radius_edge_ratio = 2.0;
-            o.refinement.size.global_size = h;
-            o.refinement.feature_size_factor = factor;
+            o.refinement.emplace();
+            o.refinement->max_radius_edge_ratio = 2.0;
+            o.refinement->size.global_size = h;
+            o.refinement->feature_size_factor = factor;
             o.merge_coplanar_facets = true;
             return o;
         }
@@ -224,7 +224,7 @@ namespace tetramesh
             auto opt = refined( 0.3, 0.125 );
             auto r = generate( m.view(), opt );
             // Without optimization, some tetrahedra are too flat for its target.
-            opt.optimization.enabled = true;
+            opt.optimization.emplace();
             ASSERT_TRUE( r );
             tet_mesh& mesh = r.value().mesh;
             ASSERT_EQ( mesh.diagnostics.feature_size.size(), mesh.coordinates.size() / 3 );
@@ -258,7 +258,7 @@ namespace tetramesh
             // The rounds must work without the local floor.
             const auto m = test::star_prism_mesh( 5 );
             auto opt = refined( 0.3, 0 );
-            opt.refinement.regions = 4;
+            opt.refinement->regions = 4;
             opt.threads = 2;
             const auto r = generate( m.view(), opt );
             ASSERT_TRUE( r );

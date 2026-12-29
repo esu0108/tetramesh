@@ -25,8 +25,8 @@ namespace tetramesh
             static const std::vector<region_seed> seeds{ { { 0.5, 0.5, 0.5 }, 7 }, { { 1.5, 1.5, 1.5 }, -3 } };
             generate_options o;
             o.region_seeds = seeds;
-            o.refinement.enabled = true;
-            o.refinement.size.global_size = 0.6;
+            o.refinement.emplace();
+            o.refinement->size.global_size = 0.6;
             auto r = generate( hb.view(), o );
             EXPECT_TRUE( r );
             return std::move( r ).value().mesh;
@@ -38,8 +38,8 @@ namespace tetramesh
             const index_t a = m.add_vertex( 0.2, 0.3, 0.4 ), b = m.add_vertex( 0.7, 0.6, 0.5 );
             m.add_segment( a, b );
             generate_options o;
-            o.refinement.enabled = true;
-            o.refinement.size.global_size = 0.3;
+            o.refinement.emplace();
+            o.refinement->size.global_size = 0.3;
             auto r = generate( m.view(), o );
             EXPECT_TRUE( r );
             return std::move( r ).value().mesh;

@@ -23,8 +23,8 @@ namespace tetramesh
             generate_options o;
             o.merge_coplanar_facets = true;
             o.coplanar_tolerance = tolerance;
-            o.refinement.enabled = true;
-            o.optimization.enabled = true;
+            o.refinement.emplace();
+            o.optimization.emplace();
             return o;
         }
 
@@ -44,7 +44,7 @@ namespace tetramesh
         {
             const auto m = test::tilted( test::box_mesh( 0, 0, 0, 1, 1, 0.05 ) );
             generate_options unrefined = merging( 0 );
-            unrefined.refinement.enabled = false;
+            unrefined.refinement.reset();
             const auto exact = generate( m.view(), unrefined );
             ASSERT_TRUE( exact ) << exact.error().message;
             EXPECT_GT( group_count( exact->mesh ), 6u );
@@ -134,7 +134,7 @@ namespace tetramesh
         {
             const auto m = test::stacked_slabs_mesh( 10, 4 );
             generate_options o = merging();
-            o.refinement.size.global_size = 0.15;
+            o.refinement->size.global_size = 0.15;
             const auto merged = generate( m.view(), o );
             ASSERT_TRUE( merged ) << merged.error().message;
             EXPECT_FALSE( merged->statistics.exact_fallback );

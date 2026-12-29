@@ -24,13 +24,13 @@ namespace tetramesh::detail
         return r;
     }
 
-    improvement_options make_improvement_options( const optimization_options& optimization, bool repair_rounding,
-                                                  double max_radius_edge_ratio, const editing::target_measure& target,
-                                                  unsigned threads )
+    improvement_options make_improvement_options( const std::optional<optimization_options>& optimization,
+                                                  bool repair_rounding, double max_radius_edge_ratio,
+                                                  const editing::target_measure& target, unsigned threads )
     {
         improvement_options out;
-        if ( optimization.enabled )
-            out.optimization = optimizer_options( optimization, max_radius_edge_ratio, target, threads );
+        if ( optimization )
+            out.optimization = optimizer_options( *optimization, max_radius_edge_ratio, target, threads );
         if ( repair_rounding ) out.repair = repair_options( optimization, max_radius_edge_ratio, target, threads );
         return out;
     }

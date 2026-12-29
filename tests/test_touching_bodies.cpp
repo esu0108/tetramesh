@@ -209,13 +209,13 @@ namespace tetramesh
                 const test::mesh m = cubes( places );
                 generate_options o;
                 o.plc = true;
-                o.refinement.enabled = true;
-                o.refinement.size.global_size = 0.25;
-                o.refinement.regions = 4;
+                o.refinement.emplace();
+                o.refinement->size.global_size = 0.25;
+                o.refinement->regions = 4;
                 o.threads = 2;
                 const auto g = generate( m.view(), o );
                 ASSERT_TRUE( g ) << g.error().message;
-                EXPECT_EQ( analyze_size( g->mesh, o.refinement.size ).oversized, 0u );
+                EXPECT_EQ( analyze_size( g->mesh, o.refinement->size ).oversized, 0u );
                 const auto a = analyze( g->mesh, {} );
                 EXPECT_NEAR( a.total_volume, static_cast<double>( places.size() ), 1e-9 );
                 EXPECT_LE( a.radius_edge_ratio.max, 2.0 );
@@ -232,8 +232,8 @@ namespace tetramesh
         TEST( TouchingBodies, ANarrowGapTakesNoTetrahedra )
         {
             generate_options o;
-            o.refinement.enabled = true;
-            o.refinement.size.global_size = 0.15;
+            o.refinement.emplace();
+            o.refinement->size.global_size = 0.15;
             const auto count = [ & ]( const test::mesh& m )
             {
                 const auto g = generate( m.view(), o );

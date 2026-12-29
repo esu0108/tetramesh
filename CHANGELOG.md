@@ -4,9 +4,9 @@
 
 Version numbers have the form `major.minor.patch`. While the version is 0.x, a new minor version may change the public API. In that case, this file describes how to migrate.
 
-## Unreleased
+## 0.12.0 (2026-12-29)
 
-The `enabled` flags of the refinement and the optimization are gone.
+The `enabled` flags of the refinement and the optimization are gone. Existing code needs small changes. The meshes from `generate()` are the same as those of 0.11.0, except for the fix of inner faces below.
 
 **Migration**
 
@@ -15,15 +15,15 @@ The `enabled` flags of the refinement and the optimization are gone.
 - `adapt_options::refinement` is still a `refinement_options`. To reuse the settings of `generate()`, pass `*options.refinement`.
 - `default_optimization()` is gone. `optimization_options{}` has the same values.
 
+**Changes**
+
+- The results of `coarsen_mesh()` and `adapt_anisotropic()` differ slightly for some shapes, with about the same quality.
+
 **Fixes**
 
 - `generate()` accepted a negative or NaN `refinement.max_radius_edge_ratio`. It now returns `invalid_input`, as `refine_mesh()` does.
 - Options out of range are found before any tetrahedra are made.
 - With `plc = false`, `generate()` left inner faces out of `boundary_triangles` if both sides had the same region id. They are now listed from both sides, as documented.
-
-**Changes**
-
-- The results of `coarsen_mesh()` and `adapt_anisotropic()` differ slightly for some shapes, with about the same quality.
 
 ## 0.11.0 (2026-12-29)
 

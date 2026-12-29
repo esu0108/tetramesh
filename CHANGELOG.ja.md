@@ -4,9 +4,9 @@
 
 バージョン番号は `メジャー.マイナー.パッチ` の形式。0.x の間は、マイナーバージョンの更新で公開 API を変更することがある。その場合は、移行方法をここに記載する。
 
-## 未リリース
+## 0.12.0（2026-12-29）
 
-細分化と最適化の `enabled` がなくなった。
+細分化と最適化の `enabled` がなくなった。既存のコードは少し書き換えが必要。`generate()` のメッシュは、下の内側の面の修正を除いて 0.11.0 と同じ。
 
 **移行方法**
 
@@ -15,15 +15,15 @@
 - `adapt_options::refinement` は `refinement_options` のまま。`generate()` の設定を使うときは `*options.refinement` を渡す。
 - `default_optimization()` はなくなった。`optimization_options{}` が同じ値になる。
 
+**変更**
+
+- `coarsen_mesh()` と `adapt_anisotropic()` の結果が、形状によってわずかに変わる。品質は同程度。
+
 **修正**
 
 - `generate()` が、負や NaN の `refinement.max_radius_edge_ratio` を受け付けていた。`refine_mesh()` と同じく `invalid_input` を返す。
 - 値が範囲外のオプションを、四面体を作る前に調べる。
 - `generate()` で `plc = false` のとき、両側に同じ領域番号を付けた内側の面が、`boundary_triangles` から抜けていた。説明のとおり、両側から出力する。
-
-**変更**
-
-- `coarsen_mesh()` と `adapt_anisotropic()` の結果が、形状によってわずかに変わる。品質は同程度。
 
 ## 0.11.0（2026-12-29）
 

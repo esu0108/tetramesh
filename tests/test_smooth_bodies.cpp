@@ -122,5 +122,76 @@ namespace tetramesh
                 EXPECT_FALSE( r->statistics.exact_fallback ) << seed;
             }
         }
+
+        // A unit cube whose top is an uneven grid of n x n squares, higher in the middle by twice the
+        // height.
+        test::mesh domed_block( index_t n, double height, unsigned seed )
+        {
+            std::mt19937 random( seed );
+            test::mesh m;
+            const auto corner = [ & ]( double x, double y, double z )
+            {
+                m.coords.insert( m.coords.end(), { x, y, z } );
+            };
+            const auto near = [ & ]( index_t i, bool inner )
+            {
+                const double shift = inner ? 0.6 * ( static_cast<double>( random() ) / 4294967296.0 - 0.5 ) : 0;
+                return ( i + shift ) / n;
+            };
+            for ( index_t j = 0; j <= n; ++j )
+                for ( index_t i = 0; i <= n; ++i )
+                {
+                    const bool inner = i > 0 && j > 0 && i < n && j < n;
+                    const double x = near( i, inner ), y = near( j, inner );
+                    const double u = 2 * x - 1, v = 2 * y - 1;
+                    corner( x, y, 1 - height * ( u * u + v * v ) );
+                }
+            const index_t b = ( n + 1 ) * ( n + 1 ); // the corners at the bottom
+            for ( const double y : { 0.0, 1.0 } )
+                for ( const double x : { 0.0, 1.0 } ) corner( x, y, 0 );
+
+            const auto top = [ n ]( index_t i, index_t j )
+            {
+                return j * ( n + 1 ) + i;
+            };
+            const auto triangle = [ & ]( index_t p, index_t q, index_t r )
+            {
+                m.tris.insert( m.tris.end(), { p, q, r } );
+            };
+            for ( index_t j = 0; j < n; ++j )
+                for ( index_t i = 0; i < n; ++i )
+                {
+                    const index_t p = top( i, j ), q = top( i + 1, j ), r = top( i + 1, j + 1 ), s = top( i, j + 1 );
+                    const bool other_diagonal = random() % 2 == 0;
+                    triangle( p, q, other_diagonal ? s : r );
+                    triangle( other_diagonal ? q : p, r, s );
+                }
+            for ( index_t i = 0; i < n; ++i )
+            {
+                triangle( b, top( i + 1, 0 ), top( i, 0 ) );
+                triangle( b + 3, top( i, n ), top( i + 1, n ) );
+                triangle( b + 2, top( 0, i ), top( 0, i + 1 ) );
+                triangle( b + 1, top( n, i + 1 ), top( n, i ) );
+            }
+            triangle( b, b + 1, top( n, 0 ) );
+            triangle( b + 3, b + 2, top( 0, n ) );
+            triangle( b + 2, b, top( 0, 0 ) );
+            triangle( b + 1, b + 3, top( n, n ) );
+            triangle( b, b + 3, b + 1 );
+            triangle( b, b + 2, b + 3 );
+            return m;
+        }
+
+        // Its top is merged into planes that are curved. When a point is inserted, the tetrahedra to
+        // replace can touch each other at an edge only.
+        TEST( SmoothBodies, NearlyFlatDomesDoNotMakeTheSignsContradict )
+        {
+            for ( unsigned seed = 0; seed < 60; ++seed )
+            {
+                const auto r = generate( domed_block( 4, 3e-7, seed ).view(), {} );
+                ASSERT_TRUE( r ) << r.error().message;
+                EXPECT_FALSE( r->statistics.exact_fallback ) << seed;
+            }
+        }
     } // namespace
 } // namespace tetramesh

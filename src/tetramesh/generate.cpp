@@ -6,7 +6,7 @@
 #include "tetramesh/geometry/point_store.hpp"
 #include "tetramesh/improvement.hpp"
 #include "tetramesh/mesh_output.hpp"
-#include "tetramesh/surface_facets.hpp"
+#include "tetramesh/meshed_surface.hpp"
 #include "tetramesh/internal_options.hpp"
 #include "tetramesh/option_checks.hpp"
 #include "tetramesh/refine/refiner.hpp"
@@ -27,8 +27,6 @@
 #include <optional>
 #include <span>
 #include <string>
-#include <unordered_map>
-#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -66,34 +64,6 @@ namespace tetramesh
             return std::unexpected( std::move( e ) );
         }
 
-        // The edges of the facets and the input segments. `given`: edge key -> first input segment.
-        std::vector<constrained::segment> constraint_segments( const detail::surface_facets& facets,
-                                                               std::span<const index_t> input_segments,
-                                                               std::unordered_map<std::uint64_t, index_t>& given )
-        {
-            for ( std::size_t s = 0; 2 * s + 1 < input_segments.size(); ++s )
-                given.emplace( editing::edge_key( input_segments[ 2 * s ], input_segments[ 2 * s + 1 ] ),
-                               static_cast<index_t>( s ) );
-            std::vector<constrained::segment> list = constrained::segments_of_triangles( facets.triangles() );
-            const std::unordered_set<std::uint64_t> flat_edges = facets.flat_edges();
-            std::unordered_set<std::uint64_t> listed;
-            std::erase_if( list,
-                           [ & ]( const constrained::segment& s )
-                           {
-                               const auto key = editing::edge_key( s.a, s.b );
-                               if ( flat_edges.count( key ) != 0 && given.count( key ) == 0 ) return true;
-                               listed.insert( key );
-                               return false;
-                           } );
-            for ( std::size_t s = 0; 2 * s + 1 < input_segments.size(); ++s )
-            {
-                const index_t a = input_segments[ 2 * s ], b = input_segments[ 2 * s + 1 ];
-                if ( listed.insert( editing::edge_key( a, b ) ).second )
-                    list.push_back( { std::min( a, b ), std::max( a, b ) } );
-            }
-            return list;
-        }
-
         editing::edge_map subsegment_edges( const std::vector<constrained::segment_chain>& chains )
         {
             editing::edge_map edges;
@@ -101,17 +71,6 @@ namespace tetramesh
                 for ( std::size_t k = 0; k + 1 < ch.vertices.size(); ++k )
                     edges[ editing::edge_key( ch.vertices[ k ], ch.vertices[ k + 1 ] ) ] = { ch.seg.a, ch.seg.b };
             return edges;
-        }
-
-        std::vector<index_t> segment_pairs( const std::unordered_map<std::uint64_t, index_t>& given )
-        {
-            std::vector<std::pair<index_t, std::uint64_t>> by_index;
-            for ( const auto& [ key, s ] : given ) by_index.push_back( { s, key } );
-            std::sort( by_index.begin(), by_index.end() );
-            std::vector<index_t> pairs;
-            for ( const auto& [ s, key ] : by_index )
-                for ( const index_t v : editing::edge_vertices( key ) ) pairs.push_back( v );
-            return pairs;
         }
 
         // Takes the lists out of the result to free them.
@@ -177,9 +136,8 @@ namespace tetramesh
         public:
             // points: the input vertices.
             generation( run_context& run, const geometry::point_store& points )
-                : m_surface( run.surface ), m_options( run.options ), m_monitor( run.monitor ), m_watch( run.watch ),
-                  m_merge_distance( run.merge_distance ), m_input( points ),
-                  m_facets( points, run.surface, run.options.merge_coplanar_facets )
+                : m_options( run.options ), m_monitor( run.monitor ), m_watch( run.watch ), m_points( points ),
+                  m_surface( run.surface, points, run.options.merge_coplanar_facets, run.merge_distance )
             {
                 m_times.input_validation = run.input_validation;
             }
@@ -207,15 +165,13 @@ namespace tetramesh
             [[nodiscard]] result<void> check_structure( const triangulation& tr, delaunay::check_level level,
                                                         const char* after );
 
-            const surface_mesh_view& m_surface;
             const generate_options& m_options;
             support::run_monitor& m_monitor;
             support::stopwatch& m_watch;
-            double m_merge_distance;
             generate_timings m_times;
 
-            const geometry::point_store& m_input;
-            detail::surface_facets m_facets;
+            const geometry::point_store& m_points; // the input vertices
+            detail::meshed_surface m_surface;
 
             // Until the outside is removed.
             std::optional<triangulation> m_tr;
@@ -223,7 +179,6 @@ namespace tetramesh
             editing::edge_map m_edges;
             // From then on.
             std::optional<editing::constrained_mesh> m_mesh;
-            std::unordered_map<std::uint64_t, index_t> m_given_segments; // edge key -> first input segment
             std::size_t m_hole_spaces = 0;
 
             generate_statistics m_recovered;
@@ -236,13 +191,13 @@ namespace tetramesh
             delaunay::delaunay_options dopt;
             dopt.threads = m_options.threads;
             dopt.progress = m_monitor.begin( progress_stage::tetrahedralization );
-            dopt.planes = m_input.shared_planes();
-            const std::vector<point3d> points = geometry::to_points( m_surface.coordinates );
+            dopt.planes = m_points.shared_planes();
+            const std::vector<point3d> points = geometry::to_points( m_surface.input().coordinates );
             auto built = triangulation::build( points, dopt );
             if ( !built ) return with_stage( built.error(), failure_stage::delaunay );
             m_tr.emplace( std::move( *built ) );
             // Only signs that are not exact can contradict each other.
-            return m_input.has_planes()
+            return m_points.has_planes()
                        ? check_structure( *m_tr, delaunay::check_level::structure, "the first tetrahedralization" )
                        : result<void>();
         }
@@ -250,20 +205,19 @@ namespace tetramesh
         result<void> generation::recover_boundary()
         {
             const support::progress_scope progress = m_monitor.begin( progress_stage::boundary_recovery );
-            const std::vector<constrained::segment> list =
-                constraint_segments( m_facets, m_surface.segments, m_given_segments );
+            const std::vector<constrained::segment> list = m_surface.constraint_segments();
             constrained::segment_recovery_options segment_options;
             segment_options.progress = progress.part( 0, 0.5 );
             segment_options.threads = m_options.threads;
             // Signs that contradict each other can ask for more and more points.
-            if ( m_input.has_planes() ) segment_options.max_steiner_points = 8 * list.size() + 1024;
+            if ( m_points.has_planes() ) segment_options.max_steiner_points = 8 * list.size() + 1024;
             const auto segments = constrained::recover_segments( *m_tr, list, segment_options );
             if ( !segments ) return with_stage( segments.error(), failure_stage::segment_recovery );
             m_watch.lap( m_times.segment_recovery );
             constrained::facet_recovery_options facet_options;
             facet_options.progress = progress.part( 0.5, 1 );
             facet_options.threads = m_options.threads;
-            auto facets = constrained::recover_facets( *m_tr, m_facets.triangles(), m_facets.facet_of_triangle(),
+            auto facets = constrained::recover_facets( *m_tr, m_surface.triangles(), m_surface.triangle_facets(),
                                                        *segments, facet_options );
             if ( !facets ) return with_stage( facets.error(), failure_stage::facet_recovery );
             m_watch.lap( m_times.facet_recovery );
@@ -320,8 +274,7 @@ namespace tetramesh
             // All others are edges of triangles that border a meshed space.
             std::vector<std::uint64_t> edges;
             for ( const auto& [ k, segment ] : m_edges )
-                if ( m_given_segments.count( editing::edge_key( segment[ 0 ], segment[ 1 ] ) ) != 0 )
-                    edges.push_back( k );
+                if ( m_surface.given_segment( segment ) ) edges.push_back( k );
             for ( const support::triple& f : left_out )
                 for ( std::size_t e = 0; e < 3; ++e )
                     edges.push_back( editing::edge_key( f[ e ], f[ ( e + 1 ) % 3 ] ) );
@@ -336,8 +289,7 @@ namespace tetramesh
 
         std::unexpected<error> generation::segment_outside( std::uint64_t edge ) const
         {
-            const editing::input_segment segment = m_edges.at( edge );
-            const index_t s = m_given_segments.at( editing::edge_key( segment[ 0 ], segment[ 1 ] ) );
+            const index_t s = m_surface.given_segment( m_edges.at( edge ) ).value();
             return std::unexpected(
                 error{ error_code::invalid_input,
                        "input segment " + std::to_string( s ) +
@@ -374,12 +326,11 @@ namespace tetramesh
                 refinement.enabled ? editing::target_measure( &size ) : editing::target_measure();
             if ( refinement.enabled )
             {
-                const std::vector<index_t> segments = segment_pairs( m_given_segments );
                 refine::refine_options ro = detail::refiner_options( refinement, &size, m_options.threads );
-                ro.triangle_facets = m_facets.facet_of_triangle();
-                ro.segments = segments;
+                ro.triangle_facets = m_surface.triangle_facets();
+                ro.segments = m_surface.input().segments;
                 ro.progress = m_monitor.begin( progress_stage::refinement );
-                auto r = refine::refine( mesh, m_facets.triangles(), ro );
+                auto r = refine::refine( mesh, m_surface.triangles(), ro );
                 if ( !r ) return std::unexpected( r.error() );
                 m_refined = std::move( *r );
                 m_watch.lap( m_times.refinement );
@@ -400,17 +351,14 @@ namespace tetramesh
         result<generate_result> generation::output()
         {
             m_monitor.begin( progress_stage::output );
-            auto built =
-                detail::build_tet_mesh( *m_mesh, m_surface.coordinates, m_facets.surface_ids(), m_options.plc );
+            const surface_mesh_view input = m_surface.input();
+            auto built = detail::build_tet_mesh( *m_mesh, std::move( m_surface ), m_options.plc );
             if ( !built )
                 return std::unexpected( error{ error_code::internal_error,
                                                "generate: " + built.error().message,
                                                failure_stage::output_validation,
                                                {} } );
             generate_result out = std::move( *built );
-            detail::store_segment_edges( out.mesh, m_mesh->edges(), m_given_segments );
-            m_facets.store( out.mesh );
-            if ( m_input.has_planes() ) out.mesh.coplanar_tolerance = m_merge_distance;
             out.statistics.recovery = m_recovered.recovery;
             out.statistics.hole_spaces = m_hole_spaces;
             detail::store_refinement_results( out.statistics.refinement, out.mesh.diagnostics, m_refined );
@@ -419,8 +367,8 @@ namespace tetramesh
             m_mesh.reset();
             m_watch.lap( m_times.output );
             m_monitor.check();
-            auto checked = detail::check_output( out.mesh, m_surface, m_options.threads,
-                                                 !m_options.region_seeds.empty(), "generate" );
+            auto checked =
+                detail::check_output( out.mesh, input, m_options.threads, !m_options.region_seeds.empty(), "generate" );
             m_watch.lap( m_times.output_validation );
             if ( !checked ) return std::unexpected( checked.error() );
             m_times.total = m_watch.total();

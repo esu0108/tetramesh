@@ -6,9 +6,7 @@
 
 #include <tetramesh/mesh_validation.hpp>
 
-#include <algorithm>
 #include <string>
-#include <tuple>
 #include <unordered_set>
 
 namespace tetramesh::detail
@@ -143,15 +141,17 @@ namespace tetramesh::detail
         }
     } // namespace
 
-    result<generate_result> build_tet_mesh( const editing::constrained_mesh& mesh,
-                                            std::span<const double> input_coordinates,
-                                            std::span<const std::int32_t> facet_ids, bool interior_faces )
+    result<generate_result> build_tet_mesh( const editing::constrained_mesh& mesh, meshed_surface surface,
+                                            bool interior_faces )
     {
         mesh_builder builder( mesh );
-        builder.add_vertices( input_coordinates );
+        builder.add_vertices( surface.input().coordinates );
         builder.add_tetrahedra();
-        if ( auto r = builder.add_faces( facet_ids, interior_faces ); !r ) return std::unexpected( r.error() );
-        return builder.finish();
+        if ( auto r = builder.add_faces( surface.surface_ids(), interior_faces ); !r )
+            return std::unexpected( r.error() );
+        generate_result out = builder.finish();
+        surface.store( out.mesh, mesh.edges() );
+        return out;
     }
 
     void store_refinement_results( refinement_statistics& to, mesh_diagnostics& diagnostics,
@@ -194,42 +194,6 @@ namespace tetramesh::detail
         to.optimization.min_dihedral_after = from.min_dihedral_after;
         to.rounding.inverted_before_repair = improved.inverted_before_repair;
         to.rounding.repair_points = improved.repair_points;
-    }
-
-    void store_segment_edges( tet_mesh& out, const editing::edge_map& constraint_edges,
-                              const std::unordered_map<std::uint64_t, index_t>& given_segments )
-    {
-        if ( given_segments.empty() ) return;
-        const std::size_t n = out.input_vertex_count;
-        // Position of x along the segment from a to b (a < b).
-        const auto position = [ & ]( index_t x, index_t a, index_t b )
-        {
-            if ( x == a ) return 0.0;
-            if ( x == b ) return 1.0;
-            const steiner_point& p = out.steiner_points[ x - n ];
-            return p.a == a ? p.t : 1.0 - p.t;
-        };
-        std::vector<std::tuple<index_t, double, index_t, index_t>> edges; // Along the segment ab.
-        for ( const auto& [ k, seg ] : constraint_edges )
-        {
-            const auto it = given_segments.find( editing::edge_key( seg[ 0 ], seg[ 1 ] ) );
-            if ( it == given_segments.end() ) continue;
-            auto [ u, v ] = editing::edge_vertices( k );
-            const index_t a = std::min( seg[ 0 ], seg[ 1 ] ), b = std::max( seg[ 0 ], seg[ 1 ] );
-            double pu = position( u, a, b ), pv = position( v, a, b );
-            if ( pv < pu )
-            {
-                std::swap( u, v );
-                std::swap( pu, pv );
-            }
-            edges.emplace_back( it->second, pu, u, v );
-        }
-        std::sort( edges.begin(), edges.end() );
-        for ( const auto& [ s, p, u, v ] : edges )
-        {
-            out.segment_edges.insert( out.segment_edges.end(), { u, v } );
-            out.segment_edge_sources.push_back( s );
-        }
     }
 
     result<void> check_output( const tet_mesh& out, const surface_mesh_view& input, unsigned threads,

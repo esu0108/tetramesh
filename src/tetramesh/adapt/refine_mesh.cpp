@@ -41,14 +41,14 @@ namespace tetramesh
             const auto locator = std::make_shared<tet_locator>( mesh.coordinates, mesh.tetrahedra );
             const size_field field =
                 remesh::with_element_sizes( options.refinement.size, options.element_sizes, locator );
-            const sizing::size_evaluator size( field, ds->mesh->region_borders() );
+            const sizing::size_evaluator size( field, ds->mesh.region_borders() );
 
             refine::refine_options ro = detail::refiner_options( options.refinement, &size, options.threads );
-            ro.triangle_facets = ds->triangle_facets;
-            ro.segments = ds->segment_list;
-            ro.given_points = ds->mesh->tr().store().size();
+            ro.triangle_facets = ds->surface.triangle_facets();
+            ro.segments = input.segments;
+            ro.given_points = ds->mesh.tr().store().size();
             ro.progress = monitor.begin( progress_stage::refinement );
-            auto refined = refine::refine( *ds->mesh, ds->triangles, ro );
+            auto refined = refine::refine( ds->mesh, ds->surface.triangles(), ro );
             if ( !refined )
             {
                 error e = refined.error();
@@ -57,14 +57,14 @@ namespace tetramesh
             }
             const double max_ratio = options.refinement.max_radius_edge_ratio;
             const auto improved = detail::improve(
-                *ds->mesh,
+                ds->mesh,
                 detail::make_improvement_options( options.optimization, options.repair_rounding, max_ratio,
                                                   editing::target_measure( &size ), options.threads ),
                 monitor.begin( progress_stage::optimization ) );
             if ( !improved ) return std::unexpected( improved.error() );
 
             monitor.begin( progress_stage::output );
-            auto done = remesh::finish( *ds, mesh, input, *locator, options.threads, who, *improved );
+            auto done = remesh::finish( std::move( *ds ), *locator, options.threads, who, *improved );
             if ( !done ) return std::unexpected( done.error() );
             refine_mesh_result out{ std::move( done->mesh ), std::move( done->parent_tetrahedra ), {} };
             detail::take_statistics( out.statistics, done->statistics );

@@ -170,11 +170,11 @@ namespace tetramesh
 
             remesh::split_options so;
             so.max_points = options.max_points != 0 ? options.max_points
-                                                    : default_point_limit( field, mesh, ds->mesh->tr().store().size() );
-            so.triangles = ds->triangles;
-            so.triangle_facets = ds->triangle_facets;
+                                                    : default_point_limit( field, mesh, ds->mesh.tr().store().size() );
+            so.triangles = ds->surface.triangles();
+            so.triangle_facets = ds->surface.triangle_facets();
             const auto adapted =
-                adapt( *ds->mesh, so, options, metric, monitor.begin( progress_stage::anisotropic_adaptation ) );
+                adapt( ds->mesh, so, options, metric, monitor.begin( progress_stage::anisotropic_adaptation ) );
             if ( !adapted ) return std::unexpected( adapted.error() );
             detail::improvement_options improvement;
             if ( options.optimization.enabled )
@@ -184,12 +184,12 @@ namespace tetramesh
                 improvement.repair =
                     detail::repair_options( options.optimization, 0, editing::target_measure(), options.threads );
             const auto improved =
-                detail::improve( *ds->mesh, improvement, monitor.begin( progress_stage::optimization ) );
+                detail::improve( ds->mesh, improvement, monitor.begin( progress_stage::optimization ) );
             if ( !improved ) return std::unexpected( improved.error() );
 
-            ds->mesh->compact();
+            ds->mesh.compact();
             monitor.begin( progress_stage::output );
-            auto done = remesh::finish( *ds, mesh, input, *locator, options.threads, who, *improved );
+            auto done = remesh::finish( std::move( *ds ), *locator, options.threads, who, *improved );
             if ( !done ) return std::unexpected( done.error() );
             adapt_anisotropic_result out{ std::move( done->mesh ), std::move( done->parent_tetrahedra ), {} };
             detail::take_statistics( out.statistics, done->statistics );

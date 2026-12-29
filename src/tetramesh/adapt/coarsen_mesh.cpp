@@ -78,21 +78,21 @@ namespace tetramesh
             if ( !ds ) return std::unexpected( ds.error() );
             const auto locator = std::make_shared<tet_locator>( mesh.coordinates, mesh.tetrahedra );
             const size_field field = remesh::with_element_sizes( options.size, options.element_sizes, locator );
-            const sizing::size_evaluator size( field, ds->mesh->region_borders() );
+            const sizing::size_evaluator size( field, ds->mesh.region_borders() );
             const editing::target_measure target( &size );
 
-            const auto coarsened = contract( *ds->mesh, options, target, monitor.begin( progress_stage::coarsening ) );
+            const auto coarsened = contract( ds->mesh, options, target, monitor.begin( progress_stage::coarsening ) );
             if ( !coarsened ) return std::unexpected( coarsened.error() );
             const auto improved = detail::improve(
-                *ds->mesh,
+                ds->mesh,
                 detail::make_improvement_options( options.optimization, options.repair_rounding,
                                                   options.max_radius_edge_ratio, target, options.threads ),
                 monitor.begin( progress_stage::optimization ) );
             if ( !improved ) return std::unexpected( improved.error() );
 
-            ds->mesh->compact();
+            ds->mesh.compact();
             monitor.begin( progress_stage::output );
-            auto done = remesh::finish( *ds, mesh, input, *locator, options.threads, who, *improved );
+            auto done = remesh::finish( std::move( *ds ), *locator, options.threads, who, *improved );
             if ( !done ) return std::unexpected( done.error() );
             coarsen_mesh_result out{ std::move( done->mesh ), std::move( done->parent_tetrahedra ), {} };
             detail::take_statistics( out.statistics, done->statistics );

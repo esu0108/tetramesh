@@ -40,6 +40,7 @@ add_executable(tetramesh_tests
     test_optimize.cpp
     test_report.cpp
     test_merge.cpp
+    test_meshed_surface.cpp
     test_merge_tilted.cpp
     test_flat_hash_map.cpp
     test_equal_run.cpp

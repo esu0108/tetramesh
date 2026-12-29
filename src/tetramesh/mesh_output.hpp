@@ -3,29 +3,20 @@
 
 #include "tetramesh/editing/constrained_mesh.hpp"
 #include "tetramesh/improvement.hpp"
+#include "tetramesh/meshed_surface.hpp"
 #include "tetramesh/refine/refiner.hpp"
 
 #include <tetramesh/generate.hpp>
 #include <tetramesh/result.hpp>
 #include <tetramesh/surface_mesh.hpp>
 
-#include <cstdint>
-#include <span>
-#include <unordered_map>
-
 namespace tetramesh::detail
 {
-    /// The mesh with its boundary triangles, and the statistics that repeat its sizes.
-    /// facet_ids: surface id per facet (may be empty).
+    /// The mesh with its boundary triangles and segment edges, and the statistics that repeat its
+    /// sizes. surface: what the mesh was made from.
     /// interior_faces: also list the constraint faces inside a region, from both sides.
-    [[nodiscard]] result<generate_result> build_tet_mesh( const editing::constrained_mesh& mesh,
-                                                          std::span<const double> input_coordinates,
-                                                          std::span<const std::int32_t> facet_ids,
+    [[nodiscard]] result<generate_result> build_tet_mesh( const editing::constrained_mesh& mesh, meshed_surface surface,
                                                           bool interior_faces = false );
-
-    /// The constraint edges on the given segments (edge key -> first input segment).
-    void store_segment_edges( tet_mesh& out, const editing::edge_map& constraint_edges,
-                              const std::unordered_map<std::uint64_t, index_t>& given_segments );
 
     /// Moves the feature sizes out of `from`.
     void store_refinement_results( refinement_statistics& to, mesh_diagnostics& diagnostics,

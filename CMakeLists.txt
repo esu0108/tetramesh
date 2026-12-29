@@ -51,7 +51,7 @@ add_library(tetramesh STATIC
     src/tetramesh/generate.cpp
     src/tetramesh/spaces.cpp
     src/tetramesh/improvement.cpp
-    src/tetramesh/surface_facets.cpp
+    src/tetramesh/meshed_surface.cpp
     src/tetramesh/mesh_output.cpp
     src/tetramesh/io/surface.cpp
     src/tetramesh/io/text.cpp

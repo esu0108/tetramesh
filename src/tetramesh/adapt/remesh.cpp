@@ -8,7 +8,6 @@
 #include "tetramesh/geometry/point_store.hpp"
 #include "tetramesh/mesh_output.hpp"
 #include "tetramesh/support/mesh_keys.hpp"
-#include "tetramesh/surface/coplanar.hpp"
 #include "tetramesh/surface/find_planes.hpp"
 
 #include <algorithm>
@@ -17,6 +16,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <limits>
+#include <optional>
 #include <span>
 #include <string>
 #include <unordered_set>
@@ -41,35 +41,35 @@ namespace tetramesh::remesh
             [[nodiscard]] result<domain_state> run()
             {
                 if ( auto r = check_mesh(); !r ) return std::unexpected( r.error() );
-                if ( auto r = build_triangulation(); !r ) return std::unexpected( r.error() );
-                find_facets();
-                editing::face_map faces = constraint_faces();
-                editing::edge_map edges = constraint_edges();
-                m_out.mesh.emplace( std::move( *m_tr ), std::move( faces ), std::move( edges ),
-                                    m_mesh.tetrahedron_regions );
-                return std::move( m_out );
+                auto tr = build_triangulation();
+                if ( !tr ) return std::unexpected( tr.error() );
+                detail::meshed_surface surface( m_input, m_mesh );
+                editing::edge_map edges = constraint_edges( tr->store(), surface );
+                return domain_state{
+                    { std::move( *tr ), constraint_faces(), std::move( edges ), m_mesh.tetrahedron_regions },
+                    std::move( surface ),
+                    m_uncovered };
             }
 
         private:
             [[nodiscard]] result<void> check_mesh();
             [[nodiscard]] result<geometry::point_store> points() const;
             // Tetrahedron t of the mesh becomes slot t.
-            [[nodiscard]] result<void> build_triangulation();
-            void find_facets();
-            editing::face_map constraint_faces() const;
+            [[nodiscard]] result<triangulation> build_triangulation() const;
+            [[nodiscard]] editing::face_map constraint_faces() const;
             // The edges on input segments; those inside a coplanar group are no
             // constraints.
-            editing::edge_map constraint_edges();
-            std::unordered_set<std::uint64_t> constraint_segments();
+            [[nodiscard]] editing::edge_map constraint_edges( const geometry::point_store& store,
+                                                              const detail::meshed_surface& surface ) const;
             // The input segment an edge of a boundary triangle lies on.
-            std::optional<editing::input_segment> segment_of( index_t u, index_t v ) const;
+            [[nodiscard]] std::optional<editing::input_segment> segment_of( const geometry::point_store& store,
+                                                                            index_t u, index_t v ) const;
 
             const tet_mesh& m_mesh;
             const surface_mesh_view& m_input;
             unsigned m_threads;
             const std::string& m_who;
-            std::optional<triangulation> m_tr;
-            domain_state m_out;
+            bool m_uncovered = false;
         };
 
         result<void> domain_builder::check_mesh()
@@ -80,7 +80,7 @@ namespace tetramesh::remesh
                                                          report.issues.front().detail + ")" );
             if ( m_mesh.input_vertex_count != m_input.coordinates.size() / 3 )
                 return detail::invalid_input( m_who, "the mesh was made from another input" );
-            m_out.uncovered = report.uncovered_facets != 0 || report.uncovered_segments != 0;
+            m_uncovered = report.uncovered_facets != 0 || report.uncovered_segments != 0;
             return {};
         }
 
@@ -111,7 +111,7 @@ namespace tetramesh::remesh
             return store;
         }
 
-        result<void> domain_builder::build_triangulation()
+        result<triangulation> domain_builder::build_triangulation() const
         {
             auto store = points();
             if ( !store ) return std::unexpected( store.error() );
@@ -125,27 +125,11 @@ namespace tetramesh::remesh
                 e.message = m_who + ": " + e.message;
                 return std::unexpected( std::move( e ) );
             }
-            m_tr.emplace( std::move( *built ) );
-            const auto check = delaunay::check_triangulation( *m_tr, delaunay::check_level::domain, m_threads );
+            const auto check = delaunay::check_triangulation( *built, delaunay::check_level::domain, m_threads );
             if ( !check.ok )
                 return detail::invalid_input( m_who,
                                               "the tetrahedra do not form a valid domain (" + check.message + ")" );
-            return {};
-        }
-
-        void domain_builder::find_facets()
-        {
-            m_out.merged = !m_mesh.surface_triangles.empty();
-            if ( !m_out.merged )
-            {
-                m_out.triangles = m_input.triangles;
-                m_out.facet_ids.assign( m_input.surface_ids.begin(), m_input.surface_ids.end() );
-                return;
-            }
-            m_out.triangles = m_mesh.surface_triangles;
-            m_out.triangle_facets = tetramesh::surface::first_triangles( m_mesh.surface_triangle_groups );
-            m_out.facet_ids = tetramesh::surface::group_surface_ids(
-                m_mesh.surface_triangle_groups, m_mesh.input_triangle_groups, m_input.surface_ids );
+            return built;
         }
 
         editing::face_map domain_builder::constraint_faces() const
@@ -158,32 +142,9 @@ namespace tetramesh::remesh
             return faces;
         }
 
-        std::unordered_set<std::uint64_t> domain_builder::constraint_segments()
+        std::optional<editing::input_segment> domain_builder::segment_of( const geometry::point_store& store, index_t u,
+                                                                          index_t v ) const
         {
-            std::unordered_set<std::uint64_t> inner;
-            if ( m_out.merged ) inner = tetramesh::surface::inner_edges( m_out.triangles, m_out.triangle_facets );
-            std::unordered_set<std::uint64_t> segments;
-            for ( std::size_t t = 0; t < m_out.triangles.size() / 3; ++t )
-                for ( std::size_t k = 0; k < 3; ++k )
-                {
-                    const auto key =
-                        editing::edge_key( m_out.triangles[ 3 * t + k ], m_out.triangles[ 3 * t + ( k + 1 ) % 3 ] );
-                    if ( !inner.count( key ) ) segments.insert( key );
-                }
-            for ( std::size_t s = 0; 2 * s + 1 < m_input.segments.size(); ++s )
-            {
-                const index_t a = m_input.segments[ 2 * s ], b = m_input.segments[ 2 * s + 1 ];
-                const auto key = editing::edge_key( a, b );
-                segments.insert( key );
-                if ( m_out.given_segments.emplace( key, static_cast<index_t>( s ) ).second )
-                    m_out.segment_list.insert( m_out.segment_list.end(), { a, b } );
-            }
-            return segments;
-        }
-
-        std::optional<editing::input_segment> domain_builder::segment_of( index_t u, index_t v ) const
-        {
-            const geometry::point_store& store = m_tr->store();
             // A point inside a segment tells which one it is.
             editing::input_segment segment{ std::min( u, v ), std::max( u, v ) };
             for ( const index_t x : { v, u } )
@@ -198,16 +159,19 @@ namespace tetramesh::remesh
             return segment;
         }
 
-        editing::edge_map domain_builder::constraint_edges()
+        editing::edge_map domain_builder::constraint_edges( const geometry::point_store& store,
+                                                            const detail::meshed_surface& surface ) const
         {
             editing::edge_map edges;
-            const std::unordered_set<std::uint64_t> segments = constraint_segments();
+            std::unordered_set<std::uint64_t> segments;
+            for ( const constrained::segment& s : surface.constraint_segments() )
+                segments.insert( editing::edge_key( s.a, s.b ) );
             for ( std::size_t b = 0; b < m_mesh.boundary_triangle_sources.size(); ++b )
                 for ( std::size_t k = 0; k < 3; ++k )
                 {
                     const index_t u = m_mesh.boundary_triangles[ 3 * b + k ],
                                   v = m_mesh.boundary_triangles[ 3 * b + ( k + 1 ) % 3 ];
-                    const auto s = segment_of( u, v );
+                    const auto s = segment_of( store, u, v );
                     if ( s && segments.count( editing::edge_key( ( *s )[ 0 ], ( *s )[ 1 ] ) ) )
                         edges[ editing::edge_key( u, v ) ] = *s;
                 }
@@ -233,6 +197,18 @@ namespace tetramesh::remesh
                 parents[ t ] = locator.locate( c );
             }
             return parents;
+        }
+
+        [[nodiscard]] result<generate_result> build_output( domain_state ds, unsigned threads )
+        {
+            if ( const auto check =
+                     delaunay::check_triangulation( ds.mesh.tr(), delaunay::check_level::domain, threads );
+                 !check.ok )
+                return std::unexpected( error{ error_code::internal_error,
+                                               "tetrahedralization invalid: " + check.message,
+                                               failure_stage::output_validation,
+                                               {} } );
+            return detail::build_tet_mesh( ds.mesh, std::move( ds.surface ), /*interior_faces=*/true );
         }
     } // namespace
 
@@ -289,38 +265,23 @@ namespace tetramesh::remesh
         total.parallel_rounds += pass.parallel_rounds;
     }
 
-    result<adapt_result<generate_statistics>> finish( domain_state& ds, const tet_mesh& mesh,
-                                                      const surface_mesh_view& input, const tet_locator& locator,
-                                                      unsigned threads, const std::string& who,
-                                                      const detail::improvement& improved )
+    result<adapt_result<generate_statistics>> finish( domain_state ds, const tet_locator& locator, unsigned threads,
+                                                      const std::string& who, const detail::improvement& improved )
     {
-        const auto output_error = [ & ]( const std::string& what )
-        {
-            return std::unexpected(
-                error{ error_code::internal_error, who + ": " + what, failure_stage::output_validation, {} } );
-        };
-        if ( const auto check = delaunay::check_triangulation( ds.mesh->tr(), delaunay::check_level::domain, threads );
-             !check.ok )
-            return output_error( "tetrahedralization invalid: " + check.message );
-        auto built = detail::build_tet_mesh( *ds.mesh, input.coordinates, ds.facet_ids, /*interior_faces=*/true );
-        if ( !built ) return output_error( built.error().message );
-        tet_mesh& out = built->mesh;
-        detail::store_segment_edges( out, ds.mesh->edges(), ds.given_segments );
-        if ( ds.merged )
-        {
-            out.surface_triangles = mesh.surface_triangles;
-            out.surface_triangle_groups = mesh.surface_triangle_groups;
-            out.input_triangle_groups = mesh.input_triangle_groups;
-            out.coplanar_tolerance = mesh.coplanar_tolerance;
-        }
-        detail::store_optimization_results( built->statistics, improved );
-        std::vector<index_t> parents = parents_of( out, locator );
-        // Free the memory before the check of the output.
+        const surface_mesh_view input = ds.surface.input();
         const bool uncovered = ds.uncovered;
-        ds = domain_state{};
-        if ( auto r = detail::check_output( out, input, threads, uncovered, who.c_str() ); !r )
+        // Frees the memory of ds before the check of the output.
+        auto built = build_output( std::move( ds ), threads );
+        if ( !built )
+            return std::unexpected( error{ error_code::internal_error,
+                                           who + ": " + built.error().message,
+                                           failure_stage::output_validation,
+                                           {} } );
+        detail::store_optimization_results( built->statistics, improved );
+        std::vector<index_t> parents = parents_of( built->mesh, locator );
+        if ( auto r = detail::check_output( built->mesh, input, threads, uncovered, who.c_str() ); !r )
             return std::unexpected( r.error() );
-        return adapt_result<generate_statistics>{ std::move( out ), std::move( parents ),
+        return adapt_result<generate_statistics>{ std::move( built->mesh ), std::move( parents ),
                                                   std::move( built->statistics ) };
     }
 } // namespace tetramesh::remesh

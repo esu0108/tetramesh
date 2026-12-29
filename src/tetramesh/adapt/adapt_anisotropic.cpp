@@ -1,6 +1,5 @@
 #include "tetramesh/adapt/remesh.hpp"
 #include "tetramesh/geometry/point.hpp"
-#include "tetramesh/mesh_output.hpp"
 #include "tetramesh/adapt/coarsener.hpp"
 #include "tetramesh/editing/metric.hpp"
 #include "tetramesh/optimize/optimizer.hpp"
@@ -23,7 +22,6 @@
 
 namespace tetramesh
 {
-    using remesh::domain_state;
     using remesh::tet_locator;
 
     namespace
@@ -149,6 +147,7 @@ namespace tetramesh
                 const std::size_t changes = *splits + c->removed_interior + c->removed_facet + c->removed_segment;
                 if ( done.splits.point_limit || changes * 200 < mesh.tr().store().size() ) break;
             }
+            mesh.compact();
             return done;
         }
 
@@ -161,20 +160,21 @@ namespace tetramesh
             support::run_monitor monitor(
                 options.on_progress, remesh::stages( progress_stage::anisotropic_adaptation, options.optimization ) );
             monitor.begin( progress_stage::input_validation );
-            result<domain_state> ds = remesh::rebuild( mesh, input, options.threads, who );
-            if ( !ds ) return std::unexpected( ds.error() );
+            auto domain = remesh::rebuild( mesh, input, options.threads, who );
+            if ( !domain ) return std::unexpected( domain.error() );
             const auto locator = std::make_shared<tet_locator>( mesh.coordinates, mesh.tetrahedra );
             const metric_field field = target_field( options, locator );
             if ( auto r = check_metric( field, mesh ); !r ) return std::unexpected( r.error() );
             const editing::metric_ref metric( field );
 
             remesh::split_options so;
-            so.max_points = options.max_points != 0 ? options.max_points
-                                                    : default_point_limit( field, mesh, ds->mesh.tr().store().size() );
-            so.triangles = ds->surface.triangles();
-            so.triangle_facets = ds->surface.triangle_facets();
+            so.max_points = options.max_points != 0
+                                ? options.max_points
+                                : default_point_limit( field, mesh, domain->mesh.tr().store().size() );
+            so.triangles = domain->surface.triangles();
+            so.triangle_facets = domain->surface.triangle_facets();
             const auto adapted =
-                adapt( ds->mesh, so, options, metric, monitor.begin( progress_stage::anisotropic_adaptation ) );
+                adapt( domain->mesh, so, options, metric, monitor.begin( progress_stage::anisotropic_adaptation ) );
             if ( !adapted ) return std::unexpected( adapted.error() );
             detail::improvement_options improvement;
             if ( options.optimization.enabled )
@@ -183,18 +183,11 @@ namespace tetramesh
             if ( options.repair_rounding )
                 improvement.repair =
                     detail::repair_options( options.optimization, 0, editing::target_measure(), options.threads );
-            const auto improved =
-                detail::improve( ds->mesh, improvement, monitor.begin( progress_stage::optimization ) );
-            if ( !improved ) return std::unexpected( improved.error() );
-
-            ds->mesh.compact();
-            monitor.begin( progress_stage::output );
-            auto done = remesh::finish( std::move( *ds ), *locator, options.threads, who, *improved );
-            if ( !done ) return std::unexpected( done.error() );
-            adapt_anisotropic_result out{ std::move( done->mesh ), std::move( done->parent_tetrahedra ), {} };
-            detail::take_statistics( out.statistics, done->statistics );
-            out.statistics.coarsening = adapted->contractions;
-            out.statistics.anisotropy = adapted->splits;
+            auto out = remesh::finish<adapt_anisotropic_statistics>( std::move( *domain ), *locator, improvement,
+                                                                     options.threads, who, monitor );
+            if ( !out ) return out;
+            out->statistics.coarsening = adapted->contractions;
+            out->statistics.anisotropy = adapted->splits;
             return out;
         }
     } // namespace

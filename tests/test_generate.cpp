@@ -4,6 +4,7 @@
 #include "tetramesh/geometry/location.hpp"
 #include "tetramesh/geometry/point_store.hpp"
 
+#include <tetramesh/adapt.hpp>
 #include <tetramesh/generate.hpp>
 #include <tetramesh/io.hpp>
 #include <tetramesh/mesh_validation.hpp>
@@ -506,6 +507,25 @@ namespace tetramesh
             const auto rep = validate_mesh( r.value().mesh, two.view() );
             EXPECT_TRUE( rep.is_valid() );
             EXPECT_EQ( rep.uncovered_facets, 12u ); // the box without a seed
+        }
+
+        TEST( Generate, FacesInsideARegionAreKept )
+        {
+            const auto m = test::hollow_box_mesh();
+            const std::vector<region_seed> seeds{ { { 0.1, 0.1, 0.1 }, 1 }, { { 1.5, 1.5, 1.5 }, 1 } };
+            for ( const bool plc : { false, true } )
+            {
+                generate_options opt;
+                opt.plc = plc;
+                opt.region_seeds = seeds;
+                const auto r = generate( m.view(), opt );
+                ASSERT_TRUE( r ) << r.error().message;
+                EXPECT_EQ( r->statistics.regions, 1u );
+                EXPECT_EQ( validate_mesh( r->mesh, m.view() ).uncovered_facets, 0u );
+                const auto refined = refine_mesh( r->mesh, m.view(), {} );
+                ASSERT_TRUE( refined ) << refined.error().message;
+                EXPECT_EQ( validate_mesh( refined->mesh, m.view() ).uncovered_facets, 0u );
+            }
         }
 
         TEST( GenerateErrors, StageAndElements )

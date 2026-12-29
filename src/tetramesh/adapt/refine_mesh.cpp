@@ -1,8 +1,6 @@
 #include "tetramesh/adapt/remesh.hpp"
 #include "tetramesh/mesh_output.hpp"
-#include "tetramesh/internal_options.hpp"
 #include "tetramesh/option_checks.hpp"
-#include "tetramesh/refine/refiner.hpp"
 #include "tetramesh/sizing/size_evaluator.hpp"
 #include "tetramesh/support/guard.hpp"
 
@@ -14,7 +12,6 @@
 
 namespace tetramesh
 {
-    using remesh::domain_state;
     using remesh::tet_locator;
 
     namespace
@@ -36,39 +33,24 @@ namespace tetramesh
             support::run_monitor monitor( options.on_progress,
                                           remesh::stages( progress_stage::refinement, options.optimization ) );
             monitor.begin( progress_stage::input_validation );
-            result<domain_state> ds = remesh::rebuild( mesh, input, options.threads, who );
-            if ( !ds ) return std::unexpected( ds.error() );
+            auto domain = remesh::rebuild( mesh, input, options.threads, who );
+            if ( !domain ) return std::unexpected( domain.error() );
             const auto locator = std::make_shared<tet_locator>( mesh.coordinates, mesh.tetrahedra );
             const size_field field =
                 remesh::with_element_sizes( options.refinement.size, options.element_sizes, locator );
-            const sizing::size_evaluator size( field, ds->mesh.region_borders() );
+            const sizing::size_evaluator size( field, domain->mesh.region_borders() );
 
-            refine::refine_options ro = detail::refiner_options( options.refinement, &size, options.threads );
-            ro.triangle_facets = ds->surface.triangle_facets();
-            ro.segments = input.segments;
-            ro.given_points = ds->mesh.tr().store().size();
-            ro.progress = monitor.begin( progress_stage::refinement );
-            auto refined = refine::refine( ds->mesh, ds->surface.triangles(), ro );
-            if ( !refined )
-            {
-                error e = refined.error();
-                e.stage = failure_stage::output_validation;
-                return std::unexpected( std::move( e ) );
-            }
-            const double max_ratio = options.refinement.max_radius_edge_ratio;
-            const auto improved = detail::improve(
-                ds->mesh,
-                detail::make_improvement_options( options.optimization, options.repair_rounding, max_ratio,
+            auto refined = detail::refine_domain( *domain, options.refinement, size, options.threads,
+                                                  monitor.begin( progress_stage::refinement ) );
+            if ( !refined ) return std::unexpected( refined.error() );
+            auto out = remesh::finish<refine_mesh_statistics>(
+                std::move( *domain ), *locator,
+                detail::make_improvement_options( options.optimization, options.repair_rounding,
+                                                  options.refinement.max_radius_edge_ratio,
                                                   editing::target_measure( &size ), options.threads ),
-                monitor.begin( progress_stage::optimization ) );
-            if ( !improved ) return std::unexpected( improved.error() );
-
-            monitor.begin( progress_stage::output );
-            auto done = remesh::finish( std::move( *ds ), *locator, options.threads, who, *improved );
-            if ( !done ) return std::unexpected( done.error() );
-            refine_mesh_result out{ std::move( done->mesh ), std::move( done->parent_tetrahedra ), {} };
-            detail::take_statistics( out.statistics, done->statistics );
-            detail::store_refinement_results( out.statistics.refinement, out.mesh.diagnostics, *refined );
+                options.threads, who, monitor );
+            if ( !out ) return out;
+            detail::store_refinement_results( out->statistics.refinement, out->mesh.diagnostics, *refined );
             return out;
         }
     } // namespace

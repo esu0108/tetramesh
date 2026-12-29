@@ -40,6 +40,8 @@ namespace tetramesh::refine
     {
         constrained_mesh& mesh;
         const refine_options& options;
+        /// Interior points with a smaller id do not encroach on constraints.
+        const std::size_t given_points;
 
         /// The triangles, and each given segment as a triangle ( a, b, b ).
         std::vector<index_t> field_triangles;

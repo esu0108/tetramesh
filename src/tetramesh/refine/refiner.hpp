@@ -42,8 +42,6 @@ namespace tetramesh::refine
         std::span<const index_t> triangle_facets{};
         /// The constraint segments given with the input (vertex pairs).
         std::span<const index_t> segments{};
-        /// Interior points with a smaller id do not encroach on constraints.
-        std::size_t given_points = 0;
         support::progress_scope progress;
     };
 

@@ -10,6 +10,11 @@ Version numbers have the form `major.minor.patch`. While the version is 0.x, a n
 
 - `generate()` accepted a negative or NaN `refinement.max_radius_edge_ratio`. It now returns `invalid_input`, as `refine_mesh()` does.
 - Options out of range are found before any tetrahedra are made. No function checks the options of a disabled optimization.
+- With `plc = false`, `generate()` left inner faces out of `boundary_triangles` if both sides had the same region id. They are now listed from both sides, as documented.
+
+**Changes**
+
+- The results of `coarsen_mesh()` and `adapt_anisotropic()` differ slightly for some shapes, with about the same quality.
 
 ## 0.11.0 (2026-12-29)
 

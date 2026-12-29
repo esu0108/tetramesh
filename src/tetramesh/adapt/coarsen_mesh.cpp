@@ -1,5 +1,4 @@
 #include "tetramesh/adapt/remesh.hpp"
-#include "tetramesh/mesh_output.hpp"
 #include "tetramesh/adapt/coarsener.hpp"
 #include "tetramesh/optimize/optimizer.hpp"
 #include "tetramesh/internal_options.hpp"
@@ -15,7 +14,6 @@
 
 namespace tetramesh
 {
-    using remesh::domain_state;
     using remesh::tet_locator;
 
     namespace
@@ -63,6 +61,7 @@ namespace tetramesh
                 if ( options.optimization.enabled )
                     if ( auto r = optimize::optimize( mesh, oo ); !r ) return std::unexpected( r.error() );
             }
+            mesh.compact();
             return total;
         }
 
@@ -74,29 +73,22 @@ namespace tetramesh
             support::run_monitor monitor( options.on_progress,
                                           remesh::stages( progress_stage::coarsening, options.optimization ) );
             monitor.begin( progress_stage::input_validation );
-            result<domain_state> ds = remesh::rebuild( mesh, input, options.threads, who );
-            if ( !ds ) return std::unexpected( ds.error() );
+            auto domain = remesh::rebuild( mesh, input, options.threads, who );
+            if ( !domain ) return std::unexpected( domain.error() );
             const auto locator = std::make_shared<tet_locator>( mesh.coordinates, mesh.tetrahedra );
             const size_field field = remesh::with_element_sizes( options.size, options.element_sizes, locator );
-            const sizing::size_evaluator size( field, ds->mesh.region_borders() );
+            const sizing::size_evaluator size( field, domain->mesh.region_borders() );
             const editing::target_measure target( &size );
 
-            const auto coarsened = contract( ds->mesh, options, target, monitor.begin( progress_stage::coarsening ) );
+            const auto coarsened =
+                contract( domain->mesh, options, target, monitor.begin( progress_stage::coarsening ) );
             if ( !coarsened ) return std::unexpected( coarsened.error() );
-            const auto improved = detail::improve(
-                ds->mesh,
+            auto out = remesh::finish<coarsen_mesh_statistics>(
+                std::move( *domain ), *locator,
                 detail::make_improvement_options( options.optimization, options.repair_rounding,
                                                   options.max_radius_edge_ratio, target, options.threads ),
-                monitor.begin( progress_stage::optimization ) );
-            if ( !improved ) return std::unexpected( improved.error() );
-
-            ds->mesh.compact();
-            monitor.begin( progress_stage::output );
-            auto done = remesh::finish( std::move( *ds ), *locator, options.threads, who, *improved );
-            if ( !done ) return std::unexpected( done.error() );
-            coarsen_mesh_result out{ std::move( done->mesh ), std::move( done->parent_tetrahedra ), {} };
-            detail::take_statistics( out.statistics, done->statistics );
-            out.statistics.coarsening = *coarsened;
+                options.threads, who, monitor );
+            if ( out ) out->statistics.coarsening = *coarsened;
             return out;
         }
     } // namespace

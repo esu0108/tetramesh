@@ -10,6 +10,11 @@
 
 - `generate()` が、負や NaN の `refinement.max_radius_edge_ratio` を受け付けていた。`refine_mesh()` と同じく `invalid_input` を返す。
 - 値が範囲外のオプションを、四面体を作る前に調べる。無効にした最適化のオプションは、どの関数でも調べない。
+- `generate()` で `plc = false` のとき、両側に同じ領域番号を付けた内側の面が、`boundary_triangles` から抜けていた。説明のとおり、両側から出力する。
+
+**変更**
+
+- `coarsen_mesh()` と `adapt_anisotropic()` の結果が、形状によってわずかに変わる。品質は同程度。
 
 ## 0.11.0（2026-12-29）
 

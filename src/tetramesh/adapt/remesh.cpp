@@ -6,7 +6,6 @@
 #include "tetramesh/geometry/point.hpp"
 #include "tetramesh/delaunay/validate.hpp"
 #include "tetramesh/geometry/point_store.hpp"
-#include "tetramesh/mesh_output.hpp"
 #include "tetramesh/support/mesh_keys.hpp"
 #include "tetramesh/surface/find_planes.hpp"
 
@@ -38,14 +37,14 @@ namespace tetramesh::remesh
             {
             }
 
-            [[nodiscard]] result<domain_state> run()
+            [[nodiscard]] result<detail::meshed_domain> run()
             {
                 if ( auto r = check_mesh(); !r ) return std::unexpected( r.error() );
                 auto tr = build_triangulation();
                 if ( !tr ) return std::unexpected( tr.error() );
                 detail::meshed_surface surface( m_input, m_mesh );
                 editing::edge_map edges = constraint_edges( tr->store(), surface );
-                return domain_state{
+                return detail::meshed_domain{
                     { std::move( *tr ), constraint_faces(), std::move( edges ), m_mesh.tetrahedron_regions },
                     std::move( surface ),
                     m_uncovered };
@@ -184,36 +183,10 @@ namespace tetramesh::remesh
             }
             return edges;
         }
-
-        std::vector<index_t> parents_of( const tet_mesh& mesh, const tet_locator& locator )
-        {
-            std::vector<index_t> parents( mesh.tetrahedra.size() / 4 );
-            for ( std::size_t t = 0; t < parents.size(); ++t )
-            {
-                std::array<double, 3> c{ 0, 0, 0 };
-                for ( std::size_t i = 0; i < 4; ++i )
-                    for ( std::size_t k = 0; k < 3; ++k )
-                        c[ k ] += 0.25 * mesh.coordinates[ 3 * std::size_t{ mesh.tetrahedra[ 4 * t + i ] } + k ];
-                parents[ t ] = locator.locate( c );
-            }
-            return parents;
-        }
-
-        [[nodiscard]] result<generate_result> build_output( domain_state ds, unsigned threads )
-        {
-            if ( const auto check =
-                     delaunay::check_triangulation( ds.mesh.tr(), delaunay::check_level::domain, threads );
-                 !check.ok )
-                return std::unexpected( error{ error_code::internal_error,
-                                               "tetrahedralization invalid: " + check.message,
-                                               failure_stage::output_validation,
-                                               {} } );
-            return detail::build_tet_mesh( ds.mesh, std::move( ds.surface ), /*interior_faces=*/true );
-        }
     } // namespace
 
-    result<domain_state> rebuild( const tet_mesh& mesh, const surface_mesh_view& input, unsigned threads,
-                                  const std::string& who )
+    result<detail::meshed_domain> rebuild( const tet_mesh& mesh, const surface_mesh_view& input, unsigned threads,
+                                           const std::string& who )
     {
         return domain_builder( mesh, input, threads, who ).run();
     }
@@ -265,23 +238,17 @@ namespace tetramesh::remesh
         total.parallel_rounds += pass.parallel_rounds;
     }
 
-    result<adapt_result<generate_statistics>> finish( domain_state ds, const tet_locator& locator, unsigned threads,
-                                                      const std::string& who, const detail::improvement& improved )
+    std::vector<index_t> parents_of( const tet_mesh& mesh, const tet_locator& locator )
     {
-        const surface_mesh_view input = ds.surface.input();
-        const bool uncovered = ds.uncovered;
-        // Frees the memory of ds before the check of the output.
-        auto built = build_output( std::move( ds ), threads );
-        if ( !built )
-            return std::unexpected( error{ error_code::internal_error,
-                                           who + ": " + built.error().message,
-                                           failure_stage::output_validation,
-                                           {} } );
-        detail::store_optimization_results( built->statistics, improved );
-        std::vector<index_t> parents = parents_of( built->mesh, locator );
-        if ( auto r = detail::check_output( built->mesh, input, threads, uncovered, who.c_str() ); !r )
-            return std::unexpected( r.error() );
-        return adapt_result<generate_statistics>{ std::move( built->mesh ), std::move( parents ),
-                                                  std::move( built->statistics ) };
+        std::vector<index_t> parents( mesh.tetrahedra.size() / 4 );
+        for ( std::size_t t = 0; t < parents.size(); ++t )
+        {
+            std::array<double, 3> c{ 0, 0, 0 };
+            for ( std::size_t i = 0; i < 4; ++i )
+                for ( std::size_t k = 0; k < 3; ++k )
+                    c[ k ] += 0.25 * mesh.coordinates[ 3 * std::size_t{ mesh.tetrahedra[ 4 * t + i ] } + k ];
+            parents[ t ] = locator.locate( c );
+        }
+        return parents;
     }
 } // namespace tetramesh::remesh

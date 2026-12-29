@@ -26,7 +26,8 @@ namespace tetramesh::refine
 
     refinement_state::refinement_state( constrained_mesh& working, std::span<const index_t> triangles,
                                         const refine_options& opt )
-        : mesh( working ), options( opt ), field_triangles( triangles_and_segments( triangles, options.segments ) ),
+        : mesh( working ), options( opt ), given_points( working.tr().store().size() ),
+          field_triangles( triangles_and_segments( triangles, options.segments ) ),
           facets( mesh.tr().store(), triangles, options.triangle_facets, field ),
           floor( mesh, options.size, options.feature_size_factor ), protected_vertices( mesh, protection )
     {

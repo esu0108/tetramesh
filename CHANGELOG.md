@@ -4,7 +4,9 @@
 
 Version numbers have the form `major.minor.patch`. While the version is 0.x, a new minor version may change the public API. In that case, this file describes how to migrate.
 
-## Unreleased
+## 0.12.1 (2026-12-29)
+
+Fixes a problem that could leave flattened tetrahedra in tilted smooth shapes with areas such as electrodes. The public API is that of 0.12.0. The meshes of some shapes differ from those of 0.12.0.
 
 **Fixes**
 

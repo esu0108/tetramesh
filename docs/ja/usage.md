@@ -19,7 +19,7 @@ CMake 3.25 以上と `std::expected` のある C++23 コンパイラ（GCC 12 �
 include(FetchContent)
 FetchContent_Declare(tetramesh
     GIT_REPOSITORY https://github.com/esu0108/tetramesh.git
-    GIT_TAG        v0.12.0)
+    GIT_TAG        v0.12.1)
 FetchContent_MakeAvailable(tetramesh)
 target_link_libraries(my_app PRIVATE tetramesh::tetramesh)
 ```

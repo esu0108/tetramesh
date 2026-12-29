@@ -56,7 +56,6 @@ namespace tetramesh::constrained
         void check_recovered( const triangulation& tr, const segment_recovery_result& r, const std::string& name )
         {
             const auto& store = tr.store();
-            // From the tetrahedra, independent of has_edge().
             std::set<std::pair<index_t, index_t>> edges;
             for ( const auto& t : tr.finite_tetrahedra() )
                 for ( int i = 0; i < 4; ++i )
@@ -66,7 +65,6 @@ namespace tetramesh::constrained
                               std::max( t[ static_cast<std::size_t>( i ) ], t[ static_cast<std::size_t>( j ) ] ) } );
             for ( const auto& ch : r.chains )
             {
-                ASSERT_TRUE( chain_is_recovered( tr, ch ) ) << name;
                 for ( std::size_t k = 0; k + 1 < ch.vertices.size(); ++k )
                 {
                     const index_t u = ch.vertices[ k ], v = ch.vertices[ k + 1 ];

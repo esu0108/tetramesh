@@ -24,22 +24,20 @@ namespace tetramesh::geometry
             };
 
             constexpr int sample_count = 5000;
-            int certified[ 4 ] = { 0, 0, 0, 0 };
+            int certified[ 3 ] = { 0, 0, 0 };
             for ( int i = 0; i < sample_count; ++i )
             {
-                const point2d a = p2(), b = p2(), c = p2(), d = p2();
+                const point2d a = p2(), b = p2(), c = p2();
                 check_orient2d( a, b, c );
-                check_incircle( a, b, c, d );
                 certified[ 0 ] += orient2d_filter( a, b, c ).has_value();
-                certified[ 1 ] += incircle_filter( a, b, c, d ).has_value();
 
                 const point3d A = p3(), B = p3(), C = p3(), D = p3(), E = p3();
                 check_orient3d( A, B, C, D );
                 check_insphere( A, B, C, D, E );
-                certified[ 2 ] += orient3d_filter( A, B, C, D ).has_value();
-                certified[ 3 ] += insphere_filter( A, B, C, D, E ).has_value();
+                certified[ 1 ] += orient3d_filter( A, B, C, D ).has_value();
+                certified[ 2 ] += insphere_filter( A, B, C, D, E ).has_value();
             }
-            for ( int k = 0; k < 4; ++k )
+            for ( int k = 0; k < 3; ++k )
             {
                 EXPECT_GE( certified[ k ], sample_count * 99 / 100 ) << "predicate " << k;
             }

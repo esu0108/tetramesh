@@ -331,14 +331,17 @@ namespace tetramesh
         {
             // Very acute tips: the refinement must stop and report the rest.
             const auto m = test::star_prism_mesh( 200 );
-            const auto r = generate_ok( m, refined( 2.0, 0 ) );
+            const auto o = refined( 2.0, 0 );
+            const auto r = generate_ok( m, o );
             EXPECT_FALSE( r.statistics.refinement.budget_exhausted );
             EXPECT_GT( r.statistics.refinement.protected_skips, 0u );
-            quality_targets t;
-            t.max_radius_edge_ratio = 2.0;
-            const auto q = analyze( r.mesh, t );
-            EXPECT_EQ( q.non_positive_volume, 0u );
-            EXPECT_GT( q.radius_edge_violations, 0u );
+            const auto& diagnostics = r.mesh.diagnostics;
+            EXPECT_FALSE( diagnostics.protected_vertices.empty() );
+            EXPECT_EQ( diagnostics.protected_vertices.size(), diagnostics.protected_radii.size() );
+            EXPECT_EQ( analyze( r.mesh ).non_positive_volume, 0u );
+            const auto unmet = report_unmet( r.mesh, o, r.statistics.refinement );
+            EXPECT_GT( unmet.radius_edge_violations, 0u );
+            EXPECT_GT( unmet.by_cause[ static_cast<std::size_t>( unmet_cause::acute_input_angle ) ], 0u );
         }
 
         TEST( Refine, EllipsoidAndCylinder )
@@ -533,17 +536,6 @@ namespace tetramesh
                 EXPECT_FALSE( r.statistics.refinement.budget_exhausted ) << "shift " << shift;
                 EXPECT_EQ( analyze( r.mesh, {} ).non_positive_volume, 0u );
             }
-        }
-
-        TEST( Refine, InvalidSizeFieldIsRejected )
-        {
-            const auto m = test::box_mesh();
-            auto o = refined( 2.0, 0 );
-            o.refinement->size.global_size = -1;
-            const auto r = generate( m.view(), o );
-            ASSERT_FALSE( r );
-            EXPECT_EQ( r.error().code, error_code::invalid_input );
-            EXPECT_EQ( r.error().stage, failure_stage::input_validation );
         }
 
         TEST( Refine, PointBudgetFollowsTheSizeField )

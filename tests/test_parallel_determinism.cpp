@@ -4,6 +4,7 @@
 #include "tetramesh/delaunay/triangulation.hpp"
 #include "tetramesh/geometry/bounding_box.hpp"
 #include "tetramesh/delaunay/validate.hpp"
+#include "tetramesh/geometry/point_store.hpp"
 #include "tetramesh/spatial/insertion_order.hpp"
 
 #include <tetramesh/generate.hpp>
@@ -13,6 +14,7 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <array>
 #include <cstdint>
 #include <random>
 #include <vector>
@@ -177,7 +179,7 @@ namespace tetramesh
                 EXPECT_EQ( spatial::brio_order( p, 0x7E55E7A0ull, threads ), ref ) << threads;
         }
 
-        TEST( ParallelDeterminism, StructureCheckReportsTheSameFailure )
+        TEST( ParallelDeterminism, CheckOfATriangulation )
         {
             std::mt19937_64 rng( 3 );
             std::uniform_real_distribution<double> u( -1.0, 1.0 );
@@ -191,6 +193,17 @@ namespace tetramesh
             EXPECT_EQ( ok1.finite_tetrahedra, ok4.finite_tetrahedra );
             EXPECT_EQ( ok1.ghost_tetrahedra, ok4.ghost_tetrahedra );
             EXPECT_EQ( ok1.vertices, ok4.vertices );
+
+            // Holes around many points: the hull is not convex in many places.
+            std::vector<std::array<index_t, 4>> rest;
+            for ( const auto& v : tr.finite_tetrahedra() )
+                if ( std::ranges::min( v ) >= 1000 ) rest.push_back( v );
+            const auto holes = delaunay::triangulation::from_tetrahedra( geometry::point_store( p ), rest ).value();
+            const auto bad1 = delaunay::check_triangulation( holes, delaunay::check_level::local, 1 );
+            const auto bad4 = delaunay::check_triangulation( holes, delaunay::check_level::local, 4 );
+            EXPECT_FALSE( bad1.ok );
+            EXPECT_FALSE( bad4.ok );
+            EXPECT_EQ( bad1.message, bad4.message );
         }
     } // namespace
 } // namespace tetramesh

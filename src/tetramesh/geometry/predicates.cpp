@@ -17,7 +17,6 @@ namespace tetramesh::geometry
         // docs/en/numerics.md.
         constexpr double orient2d_bound = 5.0 * epsilon;
         constexpr double orient3d_bound = 9.0 * epsilon;
-        constexpr double incircle_bound = 12.0 * epsilon;
         constexpr double insphere_bound = 17.0 * epsilon;
 
         sign sign_of( const expansion& e ) noexcept
@@ -120,53 +119,6 @@ namespace tetramesh::geometry
                 in_guaranteed_range( d ) );
         if ( const auto s = orient3d_filter( a, b, c, d ) ) return *s;
         return orient3d_exact( a, b, c, d );
-    }
-
-    // det of the rows ( a - d, |a - d|^2 ), ...
-    std::optional<sign> incircle_filter( const point2d& a, const point2d& b, const point2d& c,
-                                         const point2d& d ) noexcept
-    {
-        const double adx = a.x - d.x, bdx = b.x - d.x, cdx = c.x - d.x;
-        const double ady = a.y - d.y, bdy = b.y - d.y, cdy = c.y - d.y;
-
-        const double bdxcdy = bdx * cdy, cdxbdy = cdx * bdy;
-        const double alift = adx * adx + ady * ady;
-        const double cdxady = cdx * ady, adxcdy = adx * cdy;
-        const double blift = bdx * bdx + bdy * bdy;
-        const double adxbdy = adx * bdy, bdxady = bdx * ady;
-        const double clift = cdx * cdx + cdy * cdy;
-
-        const double det = alift * ( bdxcdy - cdxbdy ) + blift * ( cdxady - adxcdy ) + clift * ( adxbdy - bdxady );
-        const double permanent = ( std::fabs( bdxcdy ) + std::fabs( cdxbdy ) ) * alift +
-                                 ( std::fabs( cdxady ) + std::fabs( adxcdy ) ) * blift +
-                                 ( std::fabs( adxbdy ) + std::fabs( bdxady ) ) * clift;
-        return certify( det, incircle_bound * permanent );
-    }
-
-    sign incircle_exact( const point2d& a, const point2d& b, const point2d& c, const point2d& d )
-    {
-        const expansion adx = expansion::difference( a.x, d.x );
-        const expansion bdx = expansion::difference( b.x, d.x );
-        const expansion cdx = expansion::difference( c.x, d.x );
-        const expansion ady = expansion::difference( a.y, d.y );
-        const expansion bdy = expansion::difference( b.y, d.y );
-        const expansion cdy = expansion::difference( c.y, d.y );
-
-        const expansion alift = adx * adx + ady * ady;
-        const expansion blift = bdx * bdx + bdy * bdy;
-        const expansion clift = cdx * cdx + cdy * cdy;
-
-        const expansion det =
-            alift * ( bdx * cdy - cdx * bdy ) + blift * ( cdx * ady - adx * cdy ) + clift * ( adx * bdy - bdx * ady );
-        return sign_of( det );
-    }
-
-    sign incircle( const point2d& a, const point2d& b, const point2d& c, const point2d& d )
-    {
-        assert( in_guaranteed_range( a ) && in_guaranteed_range( b ) && in_guaranteed_range( c ) &&
-                in_guaranteed_range( d ) );
-        if ( const auto s = incircle_filter( a, b, c, d ) ) return *s;
-        return incircle_exact( a, b, c, d );
     }
 
     // -det of the rows ( a - e, |a - e|^2 ), ..., expanded by minors of the x and y

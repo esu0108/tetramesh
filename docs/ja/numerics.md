@@ -27,7 +27,6 @@ tetramesh は、点が面のどちら側にあるか、外接球の内側にあ�
 |---|---|
 | `orient2d( a, b, c )` | a, b, c が反時計回り |
 | `orient3d( a, b, c, d )` | det[ b − a, c − a, d − a ] > 0 |
-| `incircle( a, b, c, d )` | `orient2d( a, b, c ) > 0` のとき、d が外接円の内側 |
 | `insphere( a, b, c, d, e )` | `orient3d( a, b, c, d ) > 0` のとき、e が外接球の内側 |
 
 5 点が同じ球面上にある場合など、判定が 0 になる場合は、点の番号に基づく微小なずれ（Simulation of Simplicity、Edelsbrunner & Mücke 1990）で決める。
@@ -46,7 +45,6 @@ P も同じ形の式を絶対値と加算で計算し、計算値 P̃ は P (1 �
 |---|---|---|
 | orient2d | 4 | 5ε |
 | orient3d | 8 | 9ε |
-| incircle | 11 | 12ε |
 | insphere | 16 | 17ε |
 
 P̃ = 0 なら、すべての積が 0 なので、行列式は正確に 0。

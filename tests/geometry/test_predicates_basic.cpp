@@ -35,16 +35,6 @@ namespace tetramesh::geometry
             EXPECT_EQ( check_orient3d( p[ 0 ], p[ 1 ], p[ 3 ], p[ 2 ] ), -s ); // odd
         }
 
-        TEST( Incircle, InsideOutsideOn )
-        {
-            const point2d a{ 0, 0 }, b{ 1, 0 }, c{ 0, 1 }; // circumcenter (0.5, 0.5)
-            EXPECT_EQ( check_incircle( a, b, c, { 0.5, 0.5 } ), 1 );
-            EXPECT_EQ( check_incircle( a, b, c, { 2, 2 } ), -1 );
-            EXPECT_EQ( check_incircle( a, b, c, { 1, 1 } ), 0 );
-            // Clockwise.
-            EXPECT_EQ( check_incircle( a, c, b, { 0.5, 0.5 } ), -1 );
-        }
-
         TEST( Insphere, InsideOutsideOn )
         {
             // circumcenter (0.5, 0.5, 0.5)

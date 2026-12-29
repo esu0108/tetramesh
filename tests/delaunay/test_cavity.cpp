@@ -57,6 +57,8 @@ namespace tetramesh::delaunay
             EXPECT_EQ( cavity->tets.size(), 4u );
         }
 
+        // Around a point near the center of an ellipsoid of points, with scattered constraint edges.
+        // The cavity is reduced in more than 100 steps.
         TEST( Cavity, LargeOneIsReducedStepByStep )
         {
             std::vector<point3d> points = test::random_points( 20000, 3 );

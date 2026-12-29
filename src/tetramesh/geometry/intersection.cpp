@@ -99,25 +99,6 @@ namespace tetramesh::geometry
                segment_intersects_triangle( b1, b2, a0, a1, a2 ) || segment_intersects_triangle( b2, b0, a0, a1, a2 );
     }
 
-    bool tetrahedra_intersect( const point3d ( &a )[ 4 ], const point3d ( &b )[ 4 ] )
-    {
-        static constexpr int faces[ 4 ][ 3 ] = { { 1, 2, 3 }, { 0, 3, 2 }, { 0, 1, 3 }, { 0, 2, 1 } };
-        for ( const auto& fa : faces )
-        {
-            for ( const auto& fb : faces )
-            {
-                if ( triangles_intersect( a[ fa[ 0 ] ], a[ fa[ 1 ] ], a[ fa[ 2 ] ], b[ fb[ 0 ] ], b[ fb[ 1 ] ],
-                                          b[ fb[ 2 ] ] ) )
-                {
-                    return true;
-                }
-            }
-        }
-        // No boundaries meet: one contains the other, or they are apart.
-        return locate_in_tetrahedron( a[ 0 ], b[ 0 ], b[ 1 ], b[ 2 ], b[ 3 ] ).inside ||
-               locate_in_tetrahedron( b[ 0 ], a[ 0 ], a[ 1 ], a[ 2 ], a[ 3 ] ).inside;
-    }
-
     bool segment_from_vertex_enters_triangle( const point3d& v, const point3d& a, const point3d& c, const point3d& d )
     {
         if ( orient3d( v, c, d, a ) != sign::zero ) return false; // meets the plane only at v

@@ -63,23 +63,6 @@ namespace tetramesh::test
         return det3( m ).sign();
     }
 
-    /// sign det of the rows ( p_i - d, |p_i - d|^2 )
-    inline int ref_incircle( const geometry::point2d& a, const geometry::point2d& b, const geometry::point2d& c,
-                             const geometry::point2d& d )
-    {
-        const auto v = to_common_scale( { a.x, a.y, b.x, b.y, c.x, c.y, d.x, d.y } );
-        big_int m[ 3 ][ 3 ];
-        for ( int r = 0; r < 3; ++r )
-        {
-            const big_int dx = v[ static_cast<std::size_t>( 2 * r ) ] - v[ 6 ];
-            const big_int dy = v[ static_cast<std::size_t>( 2 * r + 1 ) ] - v[ 7 ];
-            m[ r ][ 0 ] = dx;
-            m[ r ][ 1 ] = dy;
-            m[ r ][ 2 ] = dx * dx + dy * dy;
-        }
-        return det3( m ).sign();
-    }
-
     /// -sign det of the rows ( p_i - e, |p_i - e|^2 )
     inline int ref_insphere( const geometry::point3d& a, const geometry::point3d& b, const geometry::point3d& c,
                              const geometry::point3d& d, const geometry::point3d& e )

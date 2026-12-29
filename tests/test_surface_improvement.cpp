@@ -33,11 +33,11 @@ namespace tetramesh
             return geometry::point_at( s.coordinates, s.triangles[ 3 * t + i ] );
         }
 
-        // The largest distance to `to` from points spread over the triangles of `from`.
-        double distance_between( const surface_mesh_view& from, const surface_mesh_view& to )
+        // For points spread over the triangles of `from`.
+        bool is_within( double distance, const surface_mesh_view& from, const surface_mesh_view& to )
         {
             constexpr int parts = 6;
-            double largest = 0;
+            std::size_t near = 0;
             for ( std::size_t t = 0; t < from.triangles.size() / 3; ++t )
                 for ( int i = 0; i <= parts; ++i )
                     for ( int j = 0; i + j <= parts; ++j )
@@ -47,14 +47,19 @@ namespace tetramesh
                                                                            geometry::scale( corner( from, t, 1 ), j ) ),
                                                             geometry::scale( corner( from, t, 2 ), parts - i - j ) ),
                                              1.0 / parts );
-                        double nearest = std::numeric_limits<double>::infinity();
-                        for ( std::size_t u = 0; u < to.triangles.size() / 3; ++u )
-                            nearest = std::min( nearest,
-                                                geometry::triangle_distance2( p, corner( to, u, 0 ), corner( to, u, 1 ),
-                                                                              corner( to, u, 2 ) ) );
-                        largest = std::max( largest, nearest );
+                        const auto is_near = [ & ]( std::size_t u )
+                        {
+                            return geometry::triangle_distance2( p, corner( to, u, 0 ), corner( to, u, 1 ),
+                                                                 corner( to, u, 2 ) ) <= distance * distance;
+                        };
+                        // Mostly the same as for the last point.
+                        if ( is_near( near ) ) continue;
+                        const std::size_t count = to.triangles.size() / 3;
+                        near = 0;
+                        while ( near < count && !is_near( near ) ) ++near;
+                        if ( near == count ) return false;
                     }
-            return std::sqrt( largest );
+            return true;
         }
 
         std::set<std::pair<index_t, index_t>> edges_of( std::span<const index_t> triangles )
@@ -122,8 +127,8 @@ namespace tetramesh
                 EXPECT_LT( r->thin_triangles, before );
                 EXPECT_GT( r->deviation, 0 );
                 EXPECT_LE( r->deviation, tolerance );
-                EXPECT_LE( distance_between( sphere.view(), r->surface.view() ), r->deviation * ( 1 + 1e-9 ) );
-                EXPECT_LE( distance_between( r->surface.view(), sphere.view() ), r->deviation * ( 1 + 1e-9 ) );
+                EXPECT_TRUE( is_within( r->deviation * ( 1 + 1e-9 ), sphere.view(), r->surface.view() ) );
+                EXPECT_TRUE( is_within( r->deviation * ( 1 + 1e-9 ), r->surface.view(), sphere.view() ) );
             }
         }
 

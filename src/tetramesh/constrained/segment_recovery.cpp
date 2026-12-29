@@ -255,13 +255,6 @@ namespace tetramesh::constrained
         return s;
     }
 
-    bool chain_is_recovered( const delaunay::triangulation& tr, const segment_chain& chain )
-    {
-        for ( std::size_t k = 0; k + 1 < chain.vertices.size(); ++k )
-            if ( !tr.has_edge( chain.vertices[ k ], chain.vertices[ k + 1 ] ) ) return false;
-        return true;
-    }
-
     result<segment_recovery_result> recover_segments( delaunay::triangulation& tr, std::span<const segment> segments,
                                                       const segment_recovery_options& options )
     {

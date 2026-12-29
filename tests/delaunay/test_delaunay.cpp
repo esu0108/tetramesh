@@ -7,11 +7,13 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <limits>
 #include <numbers>
 #include <random>
 #include <set>
+#include <span>
 #include <vector>
 
 namespace tetramesh::delaunay
@@ -164,6 +166,14 @@ namespace tetramesh::delaunay
                                                  { { 0, 1, 2, 3 }, { 1, 2, 3, 4 } } );
             EXPECT_TRUE( ok( dented, check_level::domain ) );
             EXPECT_FALSE( ok( dented, check_level::structure ) );
+        }
+
+        TEST( FromTetrahedra, WrongOrientationIsRejected )
+        {
+            const std::vector<point3d> p{ { 0, 0, 0 }, { 1, 0, 0 }, { 0, 1, 0 }, { 0, 0, 1 } };
+            const std::array<index_t, 4> right{ 0, 1, 2, 3 }, wrong{ 1, 0, 2, 3 };
+            EXPECT_TRUE( triangulation::from_tetrahedra( geometry::point_store( p ), std::span( &right, 1 ) ) );
+            EXPECT_FALSE( triangulation::from_tetrahedra( geometry::point_store( p ), std::span( &wrong, 1 ) ) );
         }
 
         TEST( Delaunay, RandomPointsGlobalCheck )

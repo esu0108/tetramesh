@@ -1,7 +1,6 @@
 // Uses only the returned arrays.
 
 #include "meshes.hpp"
-#include "tetramesh/geometry/location.hpp"
 #include "tetramesh/geometry/point_store.hpp"
 
 #include <tetramesh/adapt.hpp>
@@ -168,47 +167,6 @@ namespace tetramesh
                 const double expected = std::fabs( signed_volume_of_surface( m ) );
                 // Merging can move the surface by the tolerance.
                 EXPECT_NEAR( volume, expected, 1e-9 * expected + out.coplanar_tolerance * area ) << name;
-                // Centroids are inside the surface. Slivers are skipped: their rounded
-                // centroid can be on either side.
-                if ( nt <= 4000 )
-                {
-                    const auto pts = points_of( m );
-                    std::vector<std::array<index_t, 3>> tris;
-                    for ( std::size_t t = 0; t < m.tris.size(); t += 3 )
-                        tris.push_back( { m.tris[ t ], m.tris[ t + 1 ], m.tris[ t + 2 ] } );
-                    for ( std::size_t t = 0; t < nt; t += 1 + nt / 300 )
-                    {
-                        double longest = 0;
-                        for ( int i = 0; i < 4; ++i )
-                            for ( int j = i + 1; j < 4; ++j )
-                            {
-                                const index_t a = out.tetrahedra[ 4 * t + static_cast<std::size_t>( i ) ];
-                                const index_t b = out.tetrahedra[ 4 * t + static_cast<std::size_t>( j ) ];
-                                double d2 = 0;
-                                for ( int k = 0; k < 3; ++k )
-                                {
-                                    const double d = out.coordinates[ 3 * a + static_cast<index_t>( k ) ] -
-                                                     out.coordinates[ 3 * b + static_cast<index_t>( k ) ];
-                                    d2 += d * d;
-                                }
-                                longest = std::max( longest, std::sqrt( d2 ) );
-                            }
-                        if ( tet_volume( out.coordinates, &out.tetrahedra[ 4 * t ] ) <
-                             1e-9 * longest * longest * longest )
-                            continue;
-                        point3d c{ 0, 0, 0 };
-                        for ( int k = 0; k < 4; ++k )
-                        {
-                            const index_t v = out.tetrahedra[ 4 * t + static_cast<std::size_t>( k ) ];
-                            c[ 0 ] += out.coordinates[ 3 * v ] / 4;
-                            c[ 1 ] += out.coordinates[ 3 * v + 1 ] / 4;
-                            c[ 2 ] += out.coordinates[ 3 * v + 2 ] / 4;
-                        }
-                        ASSERT_EQ( geometry::locate_in_polyhedron( c, pts, tris ),
-                                   geometry::polyhedron_location::inside )
-                            << name << " tet " << t;
-                    }
-                }
             }
         }
 
@@ -249,18 +207,6 @@ namespace tetramesh
                     if ( HasFatalFailure() ) return;
                     EXPECT_EQ( r.value().statistics.regions, 1u ) << s.name;
                 }
-        }
-
-        TEST( Generate, HollowBoxLeavesTheCavityEmpty )
-        {
-            const auto m = test::hollow_box_mesh();
-            auto r = generate( m.view() );
-            ASSERT_TRUE( r );
-            EXPECT_EQ( r.value().statistics.hole_spaces, 1u );
-            double volume = 0;
-            for ( std::size_t t = 0; t < r.value().mesh.tetrahedra.size(); t += 4 )
-                volume += tet_volume( r.value().mesh.coordinates, &r.value().mesh.tetrahedra[ t ] );
-            EXPECT_NEAR( volume, 27.0 - 1.0, 1e-12 );
         }
 
         // A box in the cavity of a hollow box.

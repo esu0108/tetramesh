@@ -84,8 +84,6 @@ namespace tetramesh::delaunay
             expect_refused( larger );
         }
 
-        // Around a point near the center of an ellipsoid of points, with scattered constraint edges.
-        // The cavity is reduced in more than 100 steps.
         TEST_F( Star, FindsTheTetrahedraAroundEveryEdge )
         {
             std::set<std::array<index_t, 2>> edges;

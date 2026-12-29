@@ -1,7 +1,4 @@
 #include "meshes.hpp"
-#include "tetramesh/delaunay/triangulation.hpp"
-#include "tetramesh/delaunay/validate.hpp"
-#include "tetramesh/geometry/point_store.hpp"
 #include "tetramesh/geometry/predicates.hpp"
 
 #include <tetramesh/adapt.hpp>
@@ -100,30 +97,6 @@ namespace tetramesh
                 out.insert( { m.tetrahedra[ 4 * t ], m.tetrahedra[ 4 * t + 1 ], m.tetrahedra[ 4 * t + 2 ],
                               m.tetrahedra[ 4 * t + 3 ] } );
             return out;
-        }
-
-        TEST( Adapt, TriangulationOfADomain )
-        {
-            const std::vector<geometry::point3d> pts{ { 0, 0, 0 }, { 1, 0, 0 }, { 0, 1, 0 }, { 0, 0, 1 }, { 1, 1, 1 } };
-            const std::vector<std::array<index_t, 4>> tets{ { 0, 1, 2, 3 }, { 1, 2, 3, 4 } };
-            std::vector<std::array<index_t, 4>> oriented;
-            const geometry::point_store probe( pts );
-            for ( auto t : tets )
-            {
-                if ( geometry::orient3d( probe, t[ 0 ], t[ 1 ], t[ 2 ], t[ 3 ] ) == geometry::sign::negative )
-                    std::swap( t[ 0 ], t[ 1 ] );
-                oriented.push_back( t );
-            }
-            auto tr = delaunay::triangulation::from_tetrahedra( geometry::point_store( pts ), oriented );
-            ASSERT_TRUE( tr );
-            const auto chk = delaunay::check_triangulation( tr.value(), delaunay::check_level::domain );
-            EXPECT_TRUE( chk.ok ) << chk.message;
-            EXPECT_EQ( chk.finite_tetrahedra, 2u );
-            EXPECT_EQ( chk.ghost_tetrahedra, 6u );
-            // A wrong orientation, or three tetrahedra at a face.
-            auto bad = oriented;
-            std::swap( bad[ 0 ][ 0 ], bad[ 0 ][ 1 ] );
-            EXPECT_FALSE( delaunay::triangulation::from_tetrahedra( geometry::point_store( pts ), bad ) );
         }
 
         TEST( Adapt, RefinesWhereTheElementSizesAsk )

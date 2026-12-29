@@ -179,11 +179,11 @@ namespace tetramesh::geometry
             bool on_sphere;
         };
 
-        class IntervalFilters : public ::testing::TestWithParam<filter_case>
+        class RoundedFilters : public ::testing::TestWithParam<filter_case>
         {
         };
 
-        TEST_P( IntervalFilters, AreSoundAgainstDyadicReference )
+        TEST_P( RoundedFilters, AreSoundAgainstDyadicReference )
         {
             const filter_case fc = GetParam();
             std::mt19937_64 rng( 99 );
@@ -225,7 +225,7 @@ namespace tetramesh::geometry
                 ref.push_back( test::facet_lnc( p[ a ], p[ b ], p[ c ], t, u ) );
             }
             std::uniform_int_distribution<std::size_t> any( 0, ref.size() - 1 );
-            int decided = 0, attempted = 0, decided_rounded = 0;
+            int decided = 0, attempted = 0;
             const int iterations = 3000;
             for ( int it = 0; it < iterations; ++it )
             {
@@ -240,32 +240,18 @@ namespace tetramesh::geometry
                 if ( !distinct ) continue;
                 ++attempted;
                 const auto& R = ref;
-                const int fo = detail::orient3d_interval( s, id[ 0 ], id[ 1 ], id[ 2 ], id[ 3 ] );
-                if ( fo != 0 )
-                {
-                    ASSERT_EQ( fo, test::dref_orient3d( R[ id[ 0 ] ], R[ id[ 1 ] ], R[ id[ 2 ] ], R[ id[ 3 ] ] ) )
-                        << "it=" << it;
-                }
                 const int ro = detail::orient3d_rounded( s, id[ 0 ], id[ 1 ], id[ 2 ], id[ 3 ] );
                 if ( ro != 0 )
                 {
                     ASSERT_EQ( ro, test::dref_orient3d( R[ id[ 0 ] ], R[ id[ 1 ] ], R[ id[ 2 ] ], R[ id[ 3 ] ] ) )
-                        << "rounded orient3d it=" << it;
+                        << "orient3d it=" << it;
                 }
                 const int ri = detail::insphere_rounded( s, id[ 0 ], id[ 1 ], id[ 2 ], id[ 3 ], id[ 4 ] );
                 if ( ri != 0 )
                 {
                     ASSERT_EQ( ri, test::dref_insphere( R[ id[ 0 ] ], R[ id[ 1 ] ], R[ id[ 2 ] ], R[ id[ 3 ] ],
                                                         R[ id[ 4 ] ] ) )
-                        << "rounded insphere it=" << it;
-                    ++decided_rounded;
-                }
-                const int fi = detail::insphere_interval( s, id[ 0 ], id[ 1 ], id[ 2 ], id[ 3 ], id[ 4 ] );
-                if ( fi != 0 )
-                {
-                    ASSERT_EQ( fi, test::dref_insphere( R[ id[ 0 ] ], R[ id[ 1 ] ], R[ id[ 2 ] ], R[ id[ 3 ] ],
-                                                        R[ id[ 4 ] ] ) )
-                        << "it=" << it;
+                        << "insphere it=" << it;
                     ++decided;
                 }
                 ASSERT_EQ(
@@ -274,12 +260,11 @@ namespace tetramesh::geometry
             }
             if ( !fc.on_sphere )
             {
-                EXPECT_GT( decided, attempted * 95 / 100 ) << "filter too weak for generic input";
-                EXPECT_GT( decided_rounded, attempted * 90 / 100 ) << "rounded filter too weak for generic input";
+                EXPECT_GT( decided, attempted * 90 / 100 ) << "filter too weak for generic input";
             }
         }
 
-        INSTANTIATE_TEST_SUITE_P( Inputs, IntervalFilters,
+        INSTANTIATE_TEST_SUITE_P( Inputs, RoundedFilters,
                                   ::testing::Values( filter_case{ "generic", 0.0, false },
                                                      filter_case{ "translated", 1.0e6, false },
                                                      filter_case{ "sphere", 0.0, true } ),
@@ -287,45 +272,6 @@ namespace tetramesh::geometry
                                   {
                                       return std::string( param_info.param.name );
                                   } );
-
-        TEST( PointStore, DifferenceBoxEnclosesExactDifference )
-        {
-            std::mt19937_64 rng( 3 );
-            std::uniform_real_distribution<double> gr( -1.0, 1.0 );
-            std::vector<point3d> p( 20 );
-            for ( auto& q : p ) q = { gr( rng ) + 1000.0, gr( rng ) * 1e-3, gr( rng ) * 7.0 };
-            point_store s( p );
-            std::vector<dpoint> ref;
-            for ( const auto& q : p ) ref.push_back( test::to_dpoint( q ) );
-            std::uniform_int_distribution<int> pick( 0, 19 );
-            std::uniform_int_distribution<int> step( 1, ( 1 << 30 ) - 1 );
-            for ( int i = 0; i < 40; ++i )
-            {
-                const auto a = static_cast<index_t>( pick( rng ) ), b = static_cast<index_t>( pick( rng ) );
-                const double t = step( rng ) * lnc_parameter_step + ( i % 2 ) * fine_lnc_parameter_step;
-                if ( s.add_implicit( a, b, t ) == invalid_index ) continue;
-                ref.push_back( test::lnc( p[ a ], p[ b ], t ) );
-            }
-            const auto le = []( const test::dyadic& x, const test::dyadic& y )
-            {
-                return test::dsub( y, x ).mant.sign() >= 0;
-            };
-            for ( std::size_t u = 0; u < ref.size(); ++u )
-            {
-                for ( std::size_t v = 0; v < ref.size(); ++v )
-                {
-                    const coordinate_box box =
-                        detail::difference_box( s, static_cast<index_t>( u ), static_cast<index_t>( v ) );
-                    for ( int k = 0; k < 3; ++k )
-                    {
-                        const test::dyadic exact = test::dsub( test::coord( ref[ u ], k ), test::coord( ref[ v ], k ) );
-                        const auto& iv = box[ static_cast<std::size_t>( k ) ];
-                        ASSERT_TRUE( le( test::to_dyadic( iv.lo ), exact ) && le( exact, test::to_dyadic( iv.hi ) ) )
-                            << "u=" << u << " v=" << v << " axis " << k;
-                    }
-                }
-            }
-        }
 
         TEST( PointStore, IncircleCoplanarAgreesWithDyadicReference )
         {

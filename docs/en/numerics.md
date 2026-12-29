@@ -27,7 +27,6 @@ Sign conventions:
 |---|---|
 | `orient2d( a, b, c )` | a, b, c are counterclockwise |
 | `orient3d( a, b, c, d )` | det[ b − a, c − a, d − a ] > 0 |
-| `incircle( a, b, c, d )` | d is inside the circumcircle, where `orient2d( a, b, c ) > 0` |
 | `insphere( a, b, c, d, e )` | e is inside the circumsphere, where `orient3d( a, b, c, d ) > 0` |
 
 Cases where a predicate is 0, such as five points on a sphere, are decided by an infinitesimal perturbation based on the vertex indices (Simulation of Simplicity, Edelsbrunner & Mücke 1990).
@@ -46,7 +45,6 @@ P is computed with the same expression, using absolute values and additions, and
 |---|---|---|
 | orient2d | 4 | 5ε |
 | orient3d | 8 | 9ε |
-| incircle | 11 | 12ε |
 | insphere | 16 | 17ε |
 
 If P̃ = 0, all products are 0 and the determinant is exactly 0.

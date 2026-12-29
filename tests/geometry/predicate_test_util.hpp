@@ -34,18 +34,6 @@ namespace tetramesh::geometry::testutil
         return ref;
     }
 
-    inline int check_incircle( const point2d& a, const point2d& b, const point2d& c, const point2d& d )
-    {
-        const int ref = test::ref_incircle( a, b, c, d );
-        EXPECT_EQ( to_int( incircle( a, b, c, d ) ), ref );
-        EXPECT_EQ( to_int( incircle_exact( a, b, c, d ) ), ref );
-        if ( const auto f = incircle_filter( a, b, c, d ) )
-        {
-            EXPECT_EQ( to_int( *f ), ref );
-        }
-        return ref;
-    }
-
     inline int check_insphere( const point3d& a, const point3d& b, const point3d& c, const point3d& d,
                                const point3d& e )
     {

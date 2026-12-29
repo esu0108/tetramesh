@@ -1,7 +1,6 @@
 #pragma once
-// Intersection of small integer triangles and tetrahedra by the separating axis theorem.
-// The axes are the face normals, the in-plane edge normals of triangles and the cross
-// products of edges.
+// Intersection of small integer triangles by the separating axis theorem. The axes are the
+// normals, the in-plane edge normals and the cross products of edges.
 
 #include <algorithm>
 #include <array>
@@ -45,21 +44,6 @@ namespace tetramesh::test
         {
             p.facet_normals.push_back( icross( n, isub( p.vertices[ static_cast<std::size_t>( e[ 1 ] ) ],
                                                         p.vertices[ static_cast<std::size_t>( e[ 0 ] ) ] ) ) );
-        }
-        return p;
-    }
-
-    inline ipolytope tetra_polytope( const std::array<ivec, 4>& v )
-    {
-        ipolytope p;
-        p.vertices.assign( v.begin(), v.end() );
-        p.edges = { { 0, 1 }, { 0, 2 }, { 0, 3 }, { 1, 2 }, { 1, 3 }, { 2, 3 } };
-        const int faces[ 4 ][ 3 ] = { { 1, 2, 3 }, { 0, 2, 3 }, { 0, 1, 3 }, { 0, 1, 2 } };
-        for ( const auto& f : faces )
-        {
-            p.facet_normals.push_back(
-                icross( isub( v[ static_cast<std::size_t>( f[ 1 ] ) ], v[ static_cast<std::size_t>( f[ 0 ] ) ] ),
-                        isub( v[ static_cast<std::size_t>( f[ 2 ] ) ], v[ static_cast<std::size_t>( f[ 0 ] ) ] ) ) );
         }
         return p;
     }

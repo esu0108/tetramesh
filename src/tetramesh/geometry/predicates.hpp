@@ -4,7 +4,6 @@
 // the guaranteed range below.
 // orient2d > 0: a, b, c are counterclockwise.
 // orient3d > 0: det[ b - a, c - a, d - a ] > 0.
-// incircle > 0: d is inside the circle through a, b, c, if orient2d( a, b, c ) > 0.
 // insphere > 0: e is inside the sphere through a, b, c, d, if orient3d( a, b, c, d ) > 0.
 
 #include "tetramesh/geometry/point.hpp"
@@ -41,7 +40,6 @@ namespace tetramesh::geometry
 
     [[nodiscard]] sign orient2d( const point2d& a, const point2d& b, const point2d& c );
     [[nodiscard]] sign orient3d( const point3d& a, const point3d& b, const point3d& c, const point3d& d );
-    [[nodiscard]] sign incircle( const point2d& a, const point2d& b, const point2d& c, const point2d& d );
     [[nodiscard]] sign insphere( const point3d& a, const point3d& b, const point3d& c, const point3d& d,
                                  const point3d& e );
 
@@ -49,15 +47,12 @@ namespace tetramesh::geometry
     [[nodiscard]] std::optional<sign> orient2d_filter( const point2d& a, const point2d& b, const point2d& c ) noexcept;
     [[nodiscard]] std::optional<sign> orient3d_filter( const point3d& a, const point3d& b, const point3d& c,
                                                        const point3d& d ) noexcept;
-    [[nodiscard]] std::optional<sign> incircle_filter( const point2d& a, const point2d& b, const point2d& c,
-                                                       const point2d& d ) noexcept;
     [[nodiscard]] std::optional<sign> insphere_filter( const point3d& a, const point3d& b, const point3d& c,
                                                        const point3d& d, const point3d& e ) noexcept;
 
     // Exact arithmetic alone.
     [[nodiscard]] sign orient2d_exact( const point2d& a, const point2d& b, const point2d& c );
     [[nodiscard]] sign orient3d_exact( const point3d& a, const point3d& b, const point3d& c, const point3d& d );
-    [[nodiscard]] sign incircle_exact( const point2d& a, const point2d& b, const point2d& c, const point2d& d );
     [[nodiscard]] sign insphere_exact( const point3d& a, const point3d& b, const point3d& c, const point3d& d,
                                        const point3d& e );
 } // namespace tetramesh::geometry

@@ -135,51 +135,5 @@ namespace tetramesh::geometry
             EXPECT_GT( hits, tested / 10 );
             EXPECT_LT( hits, tested * 9 / 10 );
         }
-
-        TEST( TetrahedraIntersect, MatchesSatReferenceOnSmallIntegerGrid )
-        {
-            std::mt19937_64 rng( 32 );
-            std::uniform_int_distribution<int> d( 0, 4 );
-            int hits = 0, tested = 0;
-            for ( int it = 0; it < 6000; ++it )
-            {
-                std::array<test::ivec, 4> va, vb;
-                for ( auto& p : va ) p = { d( rng ), d( rng ), d( rng ) };
-                for ( auto& p : vb ) p = { d( rng ), d( rng ), d( rng ) };
-                auto vol = []( const std::array<test::ivec, 4>& t )
-                {
-                    return test::idot( test::icross( test::isub( t[ 1 ], t[ 0 ] ), test::isub( t[ 2 ], t[ 0 ] ) ),
-                                       test::isub( t[ 3 ], t[ 0 ] ) );
-                };
-                if ( vol( va ) == 0 || vol( vb ) == 0 ) continue;
-                point3d a[ 4 ], b[ 4 ];
-                for ( int i = 0; i < 4; ++i )
-                {
-                    const auto& p = va[ static_cast<std::size_t>( i ) ];
-                    const auto& q = vb[ static_cast<std::size_t>( i ) ];
-                    a[ i ] = { double( p[ 0 ] ), double( p[ 1 ] ), double( p[ 2 ] ) };
-                    b[ i ] = { double( q[ 0 ] ), double( q[ 1 ] ), double( q[ 2 ] ) };
-                }
-                const bool ref = test::sat_intersect( test::tetra_polytope( va ), test::tetra_polytope( vb ) );
-                ASSERT_EQ( tetrahedra_intersect( a, b ), ref ) << "iteration " << it;
-                hits += ref;
-                ++tested;
-            }
-            EXPECT_GT( hits, tested / 10 );
-            EXPECT_LT( hits, tested * 9 / 10 );
-        }
-
-        TEST( TetrahedraIntersect, ContainmentAndTouching )
-        {
-            const point3d big[ 4 ] = { { 0, 0, 0 }, { 8, 0, 0 }, { 0, 8, 0 }, { 0, 0, 8 } };
-            const point3d small[ 4 ] = { { 1, 1, 1 }, { 2, 1, 1 }, { 1, 2, 1 }, { 1, 1, 2 } };
-            const point3d touching[ 4 ] = {
-                { 0, 0, 0 }, { -1, 0, 0 }, { 0, -1, 0 }, { 0, 0, -1 } }; // shares a vertex only
-            const point3d apart[ 4 ] = { { 0, 0, -0x1p-40 }, { -1, 0, -1 }, { 0, -1, -1 }, { 1, 1, -1 } };
-            EXPECT_TRUE( tetrahedra_intersect( big, small ) );
-            EXPECT_TRUE( tetrahedra_intersect( small, big ) );
-            EXPECT_TRUE( tetrahedra_intersect( big, touching ) );
-            EXPECT_FALSE( tetrahedra_intersect( big, apart ) );
-        }
     } // namespace
 } // namespace tetramesh::geometry

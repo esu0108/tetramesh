@@ -1,6 +1,6 @@
 #pragma once
-// Exact intersection tests of closed primitives: touching counts. Triangles and
-// tetrahedra must not be degenerate; segments may be.
+// Exact intersection tests of closed primitives: touching counts. Triangles must not
+// be degenerate; segments may be.
 
 #include "tetramesh/geometry/point.hpp"
 
@@ -15,8 +15,6 @@ namespace tetramesh::geometry
 
     [[nodiscard]] bool triangles_intersect( const point3d& a0, const point3d& a1, const point3d& a2, const point3d& b0,
                                             const point3d& b1, const point3d& b2 );
-
-    [[nodiscard]] bool tetrahedra_intersect( const point3d ( &a )[ 4 ], const point3d ( &b )[ 4 ] );
 
     /// Whether the segment from v to a meets triangle ( v, c, d ) anywhere but at v.
     [[nodiscard]] bool segment_from_vertex_enters_triangle( const point3d& v, const point3d& a, const point3d& c,

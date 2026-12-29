@@ -81,15 +81,6 @@ namespace tetramesh::geometry
             }
         }
 
-        std::vector<point2d> circle5()
-        {
-            std::vector<point2d> pts;
-            for ( int x = -5; x <= 5; ++x )
-                for ( int y = -5; y <= 5; ++y )
-                    if ( x * x + y * y == 25 ) pts.push_back( { double( x ), double( y ) } );
-            return pts;
-        }
-
         std::vector<point3d> sphere5()
         {
             std::vector<point3d> pts;
@@ -98,23 +89,6 @@ namespace tetramesh::geometry
                     for ( int z = -5; z <= 5; ++z )
                         if ( x * x + y * y + z * z == 25 ) pts.push_back( { double( x ), double( y ), double( z ) } );
             return pts;
-        }
-
-        TEST( IncircleDegenerate, CocircularIsZeroUnderTranslationAndScaling )
-        {
-            const auto base = circle5();
-            ASSERT_EQ( base.size(), 12u );
-            const double scales[] = { 1.0, 0x1p100, 0x1p-100 };
-            for ( double s : scales )
-            {
-                std::vector<point2d> p;
-                for ( const auto& q : base ) p.push_back( { ( q.x + 1e6 ) * s, ( q.y - 3e6 ) * s } );
-                for ( std::size_t i = 0; i < p.size(); ++i )
-                    for ( std::size_t j = i + 1; j < p.size(); ++j )
-                        for ( std::size_t k = j + 1; k < p.size(); ++k )
-                            for ( std::size_t l = 0; l < p.size(); ++l )
-                                EXPECT_EQ( check_incircle( p[ i ], p[ j ], p[ k ], p[ l ] ), 0 );
-            }
         }
 
         TEST( InsphereDegenerate, CosphericalIsZeroUnderTranslationAndScaling )
@@ -162,9 +136,8 @@ namespace tetramesh::geometry
             EXPECT_EQ( check_orient3d( a, b, c, c ), 0 );
             EXPECT_EQ( check_insphere( a, b, c, d, a ), 0 );
             EXPECT_EQ( check_insphere( a, a, b, c, d ), 0 );
-            const point2d p{ 0.1, 0.2 }, q{ 0.7, -0.4 }, r{ -0.3, 0.9 };
+            const point2d p{ 0.1, 0.2 }, q{ 0.7, -0.4 };
             EXPECT_EQ( check_orient2d( p, p, q ), 0 );
-            EXPECT_EQ( check_incircle( p, q, r, q ), 0 );
         }
 
         TEST( PredicatesDegenerate, NearlyIdenticalCoordinates )
@@ -182,7 +155,6 @@ namespace tetramesh::geometry
                 check_insphere( { v(), v(), v() }, { v(), v(), v() }, { v(), v(), v() }, { v(), v(), v() },
                                 { v(), v(), v() } );
                 check_orient2d( { v(), v() }, { v(), v() }, { v(), v() } );
-                check_incircle( { v(), v() }, { v(), v() }, { v(), v() }, { v(), v() } );
             }
         }
 

@@ -162,20 +162,6 @@ namespace tetramesh::geometry
             };
             return -certify_rounded( det, p( 1.0 ), p( 0.0 ), insphere_shape.theta );
         }
-
-        int orient3d_interval( const point_store& s, index_t a, index_t b, index_t c, index_t d ) noexcept
-        {
-            return -orient3d_determinant( difference_box( s, a, d ), difference_box( s, b, d ),
-                                          difference_box( s, c, d ) )
-                        .certain_sign();
-        }
-
-        int insphere_interval( const point_store& s, index_t a, index_t b, index_t c, index_t d, index_t e ) noexcept
-        {
-            return -insphere_determinant( difference_box( s, a, e ), difference_box( s, b, e ),
-                                          difference_box( s, c, e ), difference_box( s, d, e ) )
-                        .certain_sign();
-        }
     } // namespace detail
 
     sign orient3d( const point_store& s, index_t a, index_t b, index_t c, index_t d )

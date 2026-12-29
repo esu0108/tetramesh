@@ -233,12 +233,8 @@ namespace tetramesh::geometry
         /// Encloses the exact u - v.
         [[nodiscard]] coordinate_box difference_box( const point_store& s, index_t u, index_t v ) noexcept;
         /// Filters: the sign if it is certain, else 0.
-        [[nodiscard]] int orient3d_interval( const point_store& s, index_t a, index_t b, index_t c,
-                                             index_t d ) noexcept;
         [[nodiscard]] int orient3d_rounded( const point_store& s, index_t a, index_t b, index_t c, index_t d ) noexcept;
         [[nodiscard]] int insphere_rounded( const point_store& s, index_t a, index_t b, index_t c, index_t d,
                                             index_t e ) noexcept;
-        [[nodiscard]] int insphere_interval( const point_store& s, index_t a, index_t b, index_t c, index_t d,
-                                             index_t e ) noexcept;
     } // namespace detail
 } // namespace tetramesh::geometry

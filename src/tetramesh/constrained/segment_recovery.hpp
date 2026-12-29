@@ -57,7 +57,4 @@ namespace tetramesh::constrained
     [[nodiscard]] result<segment_recovery_result> recover_segments( delaunay::triangulation& tr,
                                                                     std::span<const segment> segments,
                                                                     const segment_recovery_options& options = {} );
-
-    /// Every piece is an edge of `tr`.
-    [[nodiscard]] bool chain_is_recovered( const delaunay::triangulation& tr, const segment_chain& chain );
 } // namespace tetramesh::constrained

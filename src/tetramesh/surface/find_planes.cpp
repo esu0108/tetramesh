@@ -47,15 +47,17 @@ namespace tetramesh::surface
 
         private:
             void prepare();
-            // The steps of run(). The first one gives every triangle a plane, except those without a
-            // normal that no other one takes.
+            // Gives every triangle a plane, except those without a normal that no other one takes.
             std::vector<plane> find_groups();
-            // Moves each triangle to the plane of a neighbor if it is closer to that one: the first
-            // plane found takes all triangles within the merge distance, also small ones just beyond
-            // a fold. The planes stay as they are, and a group can fall apart.
+            // Moves each triangle to the plane of a neighbor if it is closer to that one. The planes
+            // stay as they are, and a group can fall apart.
             void move_to_nearest( const std::vector<plane>& planes );
-            // Fits the planes to the triangles that they have now.
-            [[nodiscard]] std::vector<geometry::common_plane> measure_groups( std::size_t count ) const;
+            // Fits the planes to the triangles that they have now. The sum of the distances from them.
+            double fit_to_members( std::vector<plane>& planes ) const;
+            // The planes with several triangles.
+            [[nodiscard]] std::vector<geometry::common_plane> measure_groups( const std::vector<plane>& planes ) const;
+            // The triangles of each plane.
+            [[nodiscard]] std::vector<std::vector<index_t>> members( std::size_t count ) const;
 
             [[nodiscard]] std::uint64_t edge_at( std::size_t e ) const
             {
@@ -197,9 +199,17 @@ namespace tetramesh::surface
 
         std::vector<geometry::common_plane> plane_finder::run()
         {
-            const std::vector<plane> planes = find_groups();
-            move_to_nearest( planes );
-            return measure_groups( planes.size() );
+            std::vector<plane> planes = find_groups();
+            // The first plane found takes all triangles within the merge distance, also small ones just
+            // beyond a fold, and they tilt it. So the triangles move and the planes follow, as long as
+            // that brings them closer together.
+            for ( double before = std::numeric_limits<double>::infinity();; )
+            {
+                move_to_nearest( planes );
+                const double now = fit_to_members( planes );
+                if ( !( now < before ) ) return measure_groups( planes );
+                before = now;
+            }
         }
 
         std::vector<plane> plane_finder::find_groups()
@@ -250,21 +260,40 @@ namespace tetramesh::surface
             }
         }
 
-        std::vector<geometry::common_plane> plane_finder::measure_groups( std::size_t count ) const
+        std::vector<std::vector<index_t>> plane_finder::members( std::size_t count ) const
         {
-            std::vector<std::vector<index_t>> groups( count );
+            std::vector<std::vector<index_t>> of_plane( count );
             for ( index_t t = 0; t < m_plane_of.size(); ++t )
-                if ( m_plane_of[ t ] != invalid_index ) groups[ m_plane_of[ t ] ].push_back( t );
-            std::vector<geometry::common_plane> planes;
-            for ( std::vector<index_t>& members : groups )
+                if ( m_plane_of[ t ] != invalid_index ) of_plane[ m_plane_of[ t ] ].push_back( t );
+            return of_plane;
+        }
+
+        double plane_finder::fit_to_members( std::vector<plane>& planes ) const
+        {
+            const std::vector<std::vector<index_t>> of_plane = members( planes.size() );
+            double total = 0;
+            for ( std::size_t p = 0; p < planes.size(); ++p )
             {
-                if ( members.size() < 2 ) continue;
-                const plane p = fit( members );
-                double deviation = 0;
-                for ( const index_t t : members ) deviation = std::max( deviation, distance( t, p ) );
-                planes.push_back( { vertices_of( members ), deviation, std::move( members ) } );
+                if ( of_plane[ p ].empty() ) continue;
+                planes[ p ] = fit( of_plane[ p ] );
+                for ( const index_t t : of_plane[ p ] ) total += distance( t, planes[ p ] );
             }
-            return planes;
+            return total;
+        }
+
+        std::vector<geometry::common_plane> plane_finder::measure_groups( const std::vector<plane>& planes ) const
+        {
+            std::vector<geometry::common_plane> measured;
+            std::vector<std::vector<index_t>> of_plane = members( planes.size() );
+            for ( std::size_t p = 0; p < planes.size(); ++p )
+            {
+                std::vector<index_t>& group = of_plane[ p ];
+                if ( group.size() < 2 ) continue;
+                double deviation = 0;
+                for ( const index_t t : group ) deviation = std::max( deviation, distance( t, planes[ p ] ) );
+                measured.push_back( { vertices_of( group ), deviation, std::move( group ) } );
+            }
+            return measured;
         }
 
         // points: at least three that are not collinear.

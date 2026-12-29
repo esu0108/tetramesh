@@ -55,29 +55,4 @@ namespace tetramesh::delaunay
         }
         return sign::zero; // all coplanar
     }
-
-    sign incircle_coplanar_sos( const point_store& s, index_t a, index_t b, index_t c, index_t p )
-    {
-        const sign base = geometry::incircle_coplanar( s, a, b, c, p );
-        if ( base != sign::zero ) return base;
-
-        const int axis = geometry::projection_axis( s, a, b, c );
-        const int o2 = geometry::to_int( geometry::orient2d_dropped( s, a, b, c, axis ) );
-        // The same with the rows ( u, v, w, 1 ) and orient2d.
-        const std::array<index_t, 4> ids{ a, b, c, p };
-        for ( const std::size_t r : rows_by_priority( ids ) )
-        {
-            std::array<index_t, 3> t{};
-            std::size_t k = 0;
-            for ( std::size_t i = 0; i < 4; ++i )
-                if ( i != r ) t[ k++ ] = ids[ i ];
-            const int o = geometry::to_int( geometry::orient2d_dropped( s, t[ 0 ], t[ 1 ], t[ 2 ], axis ) );
-            if ( o != 0 )
-            {
-                const int cof = ( r % 2 == 0 ) ? o : -o;
-                return from_int( cof * o2 );
-            }
-        }
-        return sign::zero;
-    }
 } // namespace tetramesh::delaunay

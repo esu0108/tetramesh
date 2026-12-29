@@ -171,7 +171,7 @@ namespace tetramesh
 
         TEST( MergeTilted, FallbackIsReported )
         {
-            const auto m = test::tilted( test::ellipsoid_mesh( 15, 30, 2, 1, 0.3 ) );
+            const auto m = test::tilted( test::ellipsoid_mesh( 40, 80, 2, 1, 0.3 ) );
             generate_options o;
             const auto merged = generate( m.view(), o );
             ASSERT_TRUE( merged ) << merged.error().message;

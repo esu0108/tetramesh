@@ -111,7 +111,7 @@ namespace tetramesh::delaunay
             EXPECT_GT( checked, 50 );
         }
 
-        TEST( SoS, CoplanarIncircle )
+        TEST( Predicates, CoplanarIncircle )
         {
             // In the plane z = x + y.
             const std::vector<point3d> pts{ { 0, 0, 0 }, { 4, 0, 4 }, { 0, 4, 4 }, { 1, 1, 2 }, { 10, -10, 0 },
@@ -125,9 +125,7 @@ namespace tetramesh::delaunay
             EXPECT_EQ( incircle_coplanar( s, 0, 1, 2, 4 ), sign::negative );
             // A square in the projection to xy, but not cocircular in 3D.
             EXPECT_NE( incircle_coplanar( s, 0, 1, 2, 5 ), sign::zero );
-            // Cocircular: decided by the perturbation.
             EXPECT_EQ( incircle_coplanar( s, 6, 7, 8, 9 ), sign::zero );
-            EXPECT_NE( incircle_coplanar_sos( s, 6, 7, 8, 9 ), sign::zero );
         }
 
         // How far each level looks.

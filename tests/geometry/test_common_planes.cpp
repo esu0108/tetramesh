@@ -7,6 +7,7 @@
 #include <gtest/gtest.h>
 
 #include <array>
+#include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <memory>
@@ -160,6 +161,22 @@ namespace tetramesh::geometry
             EXPECT_FALSE( planes->in_same_plane( 1, 2 ) );
             for ( const index_t t : { 2u, 3u, 5u } ) EXPECT_TRUE( planes->in_same_plane( 4, t ) ) << t;
             EXPECT_LT( planes->largest_error(), 1e-11 );
+        }
+
+        // Two flat faces with a fold at x = 8. The first plane found takes the narrow strip beside the
+        // fold, too, and is tilted by it. The strip is only closer to its own plane once that is undone.
+        TEST( CommonPlanes, TrianglesBeyondAFoldDoNotTiltAPlane )
+        {
+            std::vector<point3d> p;
+            for ( const double x : { 0.0, 7.0, 8.0, 8.2, 15.2 } )
+                for ( const double y : { 0.0, 1.0 } ) p.push_back( { x, y, 2e-7 * std::max( x - 8, 0.0 ) } );
+            std::vector<index_t> triangles;
+            for ( index_t a = 0; a < 8; a += 2 )
+                triangles.insert( triangles.end(), { a, a + 2, a + 3, a, a + 3, a + 1 } );
+            const auto planes = surface::find_planes( point_store( p ), triangles, 3e-7 );
+            ASSERT_NE( planes, nullptr );
+            for ( index_t t = 0; t < 8; ++t ) EXPECT_TRUE( planes->in_same_plane( t < 4 ? 0 : 7, t ) ) << t;
+            EXPECT_LT( planes->largest_error(), 1e-14 );
         }
 
         TEST( CommonPlanes, ExactlyFlatFacesHaveOnlyTheErrorOfRounding )

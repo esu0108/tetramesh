@@ -4,6 +4,14 @@
 
 Version numbers have the form `major.minor.patch`. While the version is 0.x, a new minor version may change the public API. In that case, this file describes how to migrate.
 
+## Unreleased
+
+**Fixes**
+
+- On tilted smooth shapes with areas such as electrodes cut into the surface, `generate()` often failed with the default `coplanar_tolerance` and started again with exact predicates (`statistics.exact_fallback`). Such a mesh can keep flattened tetrahedra. Two causes are fixed:
+  - The first tetrahedralization did not take into account that uncertain signs also affect points inserted later whose own signs are certain.
+  - When nearly flat triangles were merged into planes, small triangles beyond a fold tilted a plane, and the triangles were then assigned by that tilted plane.
+
 ## 0.12.0 (2026-12-29)
 
 The `enabled` flags of the refinement and the optimization are gone. Existing code needs small changes. The meshes from `generate()` are the same as those of 0.11.0, except for the fix of inner faces below.

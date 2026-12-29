@@ -57,6 +57,7 @@ add_executable(tetramesh_tests
     test_box_tree.cpp
     test_polygon_triangulation.cpp
     test_constrained_editor.cpp
+    test_smooth_bodies.cpp
     test_spatial_regions.cpp
     test_coarsen.cpp
     test_plc.cpp

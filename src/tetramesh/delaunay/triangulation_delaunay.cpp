@@ -21,9 +21,6 @@ namespace tetramesh::delaunay
 
     namespace
     {
-        // Of a cavity, until its uncertain signs count as a contradiction.
-        constexpr std::size_t max_changes = 256;
-
         // Uncertain signs, which count as 0, contradict each other.
         struct contradicting_signs
         {
@@ -123,17 +120,21 @@ namespace tetramesh::delaunay
         // Collects the tetrahedra in conflict with p in m_cavity and the faces around
         // them in m_boundary.
         void grow_cavity( index_t p, index_t start );
-        // Joins p to every face of m_boundary.
-        void fill_cavity();
-        // Changes the cavity so that p sees all of its boundary and every vertex stays on it. Only
-        // uncertain signs can make that necessary. Throws contradicting_signs if it cannot.
+        // Changes the cavity until p sees all of its boundary, and the boundary is a sphere with every
+        // vertex on it. With exact signs every cavity is so. Uncertain ones can contradict each other,
+        // and they also made the tetrahedra that are there: even a cavity without uncertain signs can
+        // need a change. Throws contradicting_signs if there is no such cavity.
         void make_star_shaped( index_t p, index_t start );
-        // One change for a face that p does not see; false if there is none.
-        bool fix_hidden_face( index_t p, index_t start );
-        // One change for a vertex that is not on the boundary; false if there is none.
-        bool fix_enclosed_vertex( index_t p );
+        // One change of the cavity; false if it needs none.
+        bool fix_cavity();
+        // Leaves out a tetrahedron with the vertices x and y, which can be the same.
+        void leave_out_one_at( index_t x, index_t y );
         // Leaves out what is not connected to start.
         void keep_connected_cavity( index_t start );
+        // Fills m_links: the two faces at each edge of m_boundary, one after the other.
+        void find_links();
+        // Joins p to every face of m_boundary.
+        void fill_cavity();
         void add_boundary_face( index_t c, std::size_t i, index_t p );
         // Whether tetrahedron t contains p, also on its boundary.
         [[nodiscard]] bool contains( index_t t, index_t p ) const;
@@ -155,7 +156,7 @@ namespace tetramesh::delaunay
         // Of the current point.
         std::vector<index_t> m_stack;
         std::vector<index_t> m_cavity;
-        std::vector<index_t> m_removed; // left out of the cavity by make_star_shaped()
+        std::vector<index_t> m_required; // those of the cavity that cannot be left out
         struct boundary_face
         {
             std::array<index_t, 4> v; // vertices of the tetrahedron, with p in place of the cavity vertex
@@ -166,9 +167,13 @@ namespace tetramesh::delaunay
         struct pending_link
         {
             index_t lo, hi; // the vertices of a face besides p
-            index_t face;   // encoded
+            index_t face;   // encoded, with the index in m_boundary in place of the tetrahedron
         };
         std::vector<pending_link> m_links;
+        std::vector<index_t> m_new_tets; // per face of m_boundary
+
+        std::vector<std::uint32_t> m_on_boundary; // per vertex: the last m_check that found it there
+        std::uint32_t m_check = 0;
     };
 
     void triangulation::point_insertion::initialize( index_t a, index_t b, index_t c, index_t d )
@@ -185,6 +190,7 @@ namespace tetramesh::delaunay
         assert( closed );
         ( void )closed;
         m_mark.assign( m_tets.size(), 0 );
+        m_on_boundary.assign( m_store.size() + 1, 0 );
         m_stats.inserted_points = 4;
     }
 
@@ -249,7 +255,8 @@ namespace tetramesh::delaunay
             }
         }
         grow_cavity( p, start );
-        make_star_shaped( p, start );
+        find_links();
+        if ( m_store.has_planes() ) make_star_shaped( p, start );
         fill_cavity();
         m_tr.m_vertex_of_point[ p ] = p;
         ++m_stats.inserted_points;
@@ -300,10 +307,32 @@ namespace tetramesh::delaunay
         m_boundary.push_back( b );
     }
 
+    void triangulation::point_insertion::find_links()
+    {
+        m_links.clear();
+        for ( std::size_t f = 0; f < m_boundary.size(); ++f )
+        {
+            const auto& [ v, p_index, outer ] = m_boundary[ f ];
+            // Each other face joins p to an edge of the boundary face.
+            for ( std::size_t k = 0; k < 4; ++k )
+            {
+                if ( k == p_index ) continue;
+                const std::size_t i = first_other( k, p_index ), j = 6 - k - p_index - i;
+                m_links.push_back( { std::min( v[ i ], v[ j ] ), std::max( v[ i ], v[ j ] ),
+                                     encode( static_cast<index_t>( f ), k ) } );
+            }
+        }
+        std::sort( m_links.begin(), m_links.end(),
+                   []( const pending_link& a, const pending_link& b )
+                   {
+                       return a.lo != b.lo ? a.lo < b.lo : a.hi < b.hi;
+                   } );
+    }
+
     void triangulation::point_insertion::fill_cavity()
     {
         for ( index_t c : m_cavity ) m_tr.release( c );
-        m_links.clear();
+        m_new_tets.clear();
         index_t finite_hint = invalid_index;
         for ( const boundary_face& b : m_boundary )
         {
@@ -311,28 +340,20 @@ namespace tetramesh::delaunay
             if ( nt == m_mark.size() ) m_mark.push_back( 0 );
             m_tets[ nt ].v = b.v;
             m_tr.link( encode( nt, b.p_index ), b.outer );
-            // Each other face joins p to an edge of the boundary face.
-            for ( std::size_t k = 0; k < 4; ++k )
-            {
-                if ( k == b.p_index ) continue;
-                const std::size_t i = first_other( k, b.p_index ), j = 6 - k - b.p_index - i;
-                const index_t x = b.v[ i ], y = b.v[ j ];
-                m_links.push_back( { std::min( x, y ), std::max( x, y ), encode( nt, k ) } );
-            }
+            m_new_tets.push_back( nt );
             if ( finite_hint == invalid_index && !m_tr.is_ghost( nt ) ) finite_hint = nt;
             for ( index_t v : b.v )
                 if ( v != infinite_vertex ) m_tr.m_star_seeds.set( v, nt );
         }
-        std::sort( m_links.begin(), m_links.end(),
-                   []( const pending_link& a, const pending_link& b )
-                   {
-                       return a.lo != b.lo ? a.lo < b.lo : a.hi < b.hi;
-                   } );
+        const auto new_face = [ & ]( const pending_link& l )
+        {
+            return encode( m_new_tets[ tet_of( l.face ) ], face_of( l.face ) );
+        };
         assert( m_links.size() % 2 == 0 );
         for ( std::size_t i = 0; i + 1 < m_links.size(); i += 2 )
         {
             assert( m_links[ i ].lo == m_links[ i + 1 ].lo && m_links[ i ].hi == m_links[ i + 1 ].hi );
-            m_tr.link( m_links[ i ].face, m_links[ i + 1 ].face );
+            m_tr.link( new_face( m_links[ i ] ), new_face( m_links[ i + 1 ] ) );
         }
         assert( finite_hint != invalid_index );
         m_hint = finite_hint;
@@ -340,22 +361,17 @@ namespace tetramesh::delaunay
 
     void triangulation::point_insertion::make_star_shaped( index_t p, index_t start )
     {
-        const auto has_uncertain_signs = [ & ]( index_t t )
+        // Ends: what was left out can only come back as required, and what is required stays.
+        m_required.assign( 1, start );
+        while ( fix_cavity() )
         {
-            return m_store.any_uncertain( m_tets[ t ].v );
-        };
-        if ( !( m_store.uncertainty( p ) > 0 ) && std::ranges::none_of( m_cavity, has_uncertain_signs ) ) return;
-
-        m_removed.clear();
-        for ( std::size_t changes = 0; fix_hidden_face( p, start ) || fix_enclosed_vertex( p ); ++changes )
-        {
-            if ( changes == max_changes ) throw contradicting_signs();
             keep_connected_cavity( start );
+            m_boundary.clear();
+            for ( const index_t c : m_cavity )
+                for ( std::size_t i = 0; i < 4; ++i )
+                    if ( m_mark[ m_tets[ c ].neighbor( i ) ] != in_cavity() ) add_boundary_face( c, i, p );
+            find_links();
         }
-        m_boundary.clear();
-        for ( const index_t c : m_cavity )
-            for ( std::size_t i = 0; i < 4; ++i )
-                if ( m_mark[ m_tets[ c ].neighbor( i ) ] != in_cavity() ) add_boundary_face( c, i, p );
     }
 
     bool triangulation::point_insertion::contains( index_t t, index_t p ) const
@@ -369,64 +385,62 @@ namespace tetramesh::delaunay
         return true;
     }
 
-    bool triangulation::point_insertion::fix_hidden_face( index_t p, index_t start )
+    bool triangulation::point_insertion::fix_cavity()
     {
-        for ( const index_t c : m_cavity )
-            for ( std::size_t i = 0; i < 4; ++i )
+        for ( const boundary_face& b : m_boundary )
+        {
+            const auto& v = b.v;
+            if ( support::place_of( v, infinite_vertex ) < 4 ||
+                 geometry::orient3d( m_store, v[ 0 ], v[ 1 ], v[ 2 ], v[ 3 ] ) == sign::positive )
+                continue;
+            // p does not see the face. The tetrahedron on this side goes, or the one behind joins.
+            const index_t behind = tet_of( b.outer ), inside = m_tets[ behind ].neighbor( face_of( b.outer ) );
+            if ( std::ranges::find( m_required, inside ) == m_required.end() )
             {
-                const index_t n = m_tets[ c ].neighbor( i );
-                if ( m_mark[ n ] == in_cavity() ) continue;
-                std::array<index_t, 4> v = m_tets[ c ].v;
-                v[ i ] = p;
-                if ( support::place_of( v, infinite_vertex ) < 4 ||
-                     geometry::orient3d( m_store, v[ 0 ], v[ 1 ], v[ 2 ], v[ 3 ] ) == sign::positive )
-                    continue;
-                // A ghost needs the tetrahedron below its hull face, because p is in the plane of the
-                // face. If that one was left out before, p is beside the face, and the ghost goes
-                // too: to take it back would never end.
-                const bool was_removed = std::ranges::find( m_removed, n ) != m_removed.end();
-                const bool must_stay = m_tr.is_ghost( c ) ? c == start || !was_removed : contains( c, p );
-                if ( must_stay )
-                {
-                    m_mark[ n ] = in_cavity();
-                    m_cavity.push_back( n );
-                }
-                else
-                {
-                    m_mark[ c ] = outside();
-                    m_removed.push_back( c );
-                }
+                m_mark[ inside ] = outside();
                 return true;
             }
+            m_required.push_back( behind );
+            m_mark[ behind ] = in_cavity();
+            m_cavity.push_back( behind );
+            return true;
+        }
+        // The boundary touches itself at an edge of more than two faces.
+        for ( std::size_t i = 2; i < m_links.size(); i += 2 )
+        {
+            const pending_link &a = m_links[ i - 2 ], &b = m_links[ i ];
+            if ( a.lo != b.lo || a.hi != b.hi ) continue;
+            leave_out_one_at( a.lo, a.hi );
+            return true;
+        }
+        ++m_check;
+        const auto mark_of = [ & ]( index_t v ) -> std::uint32_t&
+        {
+            return m_on_boundary[ v == infinite_vertex ? m_store.size() : v ];
+        };
+        for ( const pending_link& l : m_links ) mark_of( l.lo ) = mark_of( l.hi ) = m_check;
+        for ( const index_t c : m_cavity )
+            for ( const index_t v : m_tets[ c ].v )
+                if ( mark_of( v ) != m_check )
+                {
+                    leave_out_one_at( v, v );
+                    return true;
+                }
         return false;
     }
 
-    bool triangulation::point_insertion::fix_enclosed_vertex( index_t p )
+    void triangulation::point_insertion::leave_out_one_at( index_t x, index_t y )
     {
-        std::vector<index_t> on_boundary;
-        for ( const index_t c : m_cavity )
-            for ( std::size_t i = 0; i < 4; ++i )
-            {
-                if ( m_mark[ m_tets[ c ].neighbor( i ) ] == in_cavity() ) continue;
-                for ( std::size_t k = 0; k < 4; ++k )
-                    if ( k != i ) on_boundary.push_back( m_tets[ c ].v[ k ] );
-            }
-        std::sort( on_boundary.begin(), on_boundary.end() );
         for ( const index_t c : m_cavity )
         {
             const auto& v = m_tets[ c ].v;
-            const bool all_there =
-                std::all_of( v.begin(), v.end(),
-                             [ & ]( index_t x )
-                             {
-                                 return std::binary_search( on_boundary.begin(), on_boundary.end(), x );
-                             } );
-            if ( all_there || m_tr.is_ghost( c ) || contains( c, p ) ) continue;
+            if ( support::place_of( v, x ) == 4 || support::place_of( v, y ) == 4 ||
+                 std::ranges::find( m_required, c ) != m_required.end() )
+                continue;
             m_mark[ c ] = outside();
-            m_removed.push_back( c );
-            return true;
+            return;
         }
-        return false;
+        throw contradicting_signs();
     }
 
     void triangulation::point_insertion::keep_connected_cavity( index_t start )

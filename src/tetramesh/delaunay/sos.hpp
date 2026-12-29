@@ -13,7 +13,4 @@ namespace tetramesh::delaunay
 
     /// Zero only if a, b, c, d are coplanar. The ids must be distinct.
     [[nodiscard]] sign insphere_sos( const point_store& s, index_t a, index_t b, index_t c, index_t d, index_t e );
-
-    /// Never zero for non-collinear a, b, c.
-    [[nodiscard]] sign incircle_coplanar_sos( const point_store& s, index_t a, index_t b, index_t c, index_t p );
 } // namespace tetramesh::delaunay

@@ -24,12 +24,9 @@ namespace tetramesh::delaunay
         w[ j ] = p;
         const sign o = geometry::orient3d( m_store, w[ 0 ], w[ 1 ], w[ 2 ], w[ 3 ] );
         if ( o != sign::zero ) return o == sign::positive;
-        // p is in the plane of the hull face.
-        std::array<index_t, 3> f{};
-        std::size_t k = 0;
-        for ( std::size_t i = 0; i < 4; ++i )
-            if ( i != j ) f[ k++ ] = tt.v[ i ];
-        return incircle_coplanar_sos( m_store, f[ 0 ], f[ 1 ], f[ 2 ], p ) == sign::positive;
+        // p is in the plane of the hull face, which cuts the sphere of the tetrahedron below in the
+        // circle of the face.
+        return in_conflict( tt.neighbor( j ), p );
     }
 
     void triangulation::set_vertices( index_t t, const std::array<index_t, 4>& v )

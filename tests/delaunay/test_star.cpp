@@ -33,6 +33,7 @@ namespace tetramesh::delaunay
 
             void expect_refused( const cavity& c )
             {
+                EXPECT_FALSE( m_tr.can_commit( m_point, c ) );
                 const auto before = m_tr.finite_tetrahedra();
                 const auto created = m_tr.commit_cavity( m_point, c );
                 ASSERT_FALSE( created );
@@ -47,6 +48,7 @@ namespace tetramesh::delaunay
 
         TEST_F( Star, JoinsThePointToEveryBoundaryFace )
         {
+            EXPECT_TRUE( m_tr.can_commit( m_point, m_cavity ) );
             const auto created = m_tr.commit_cavity( m_point, m_cavity );
             ASSERT_TRUE( created );
             ASSERT_EQ( created->size(), m_cavity.boundary.size() );

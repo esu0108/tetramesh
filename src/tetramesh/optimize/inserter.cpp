@@ -3,6 +3,7 @@
 #include "tetramesh/delaunay/point_editor.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
@@ -81,31 +82,83 @@ namespace tetramesh::optimize
         return false;
     }
 
+    bool inserter::rated_point::is_better_than( const rated_point& other ) const
+    {
+        if ( limits.kept != other.limits.kept ) return limits.kept;
+        if ( limits.kept_by_new_edges != other.limits.kept_by_new_edges ) return limits.kept_by_new_edges;
+        return limits.kept_by_new_edges ? quality > other.quality : limits.excess < other.limits.excess;
+    }
+
+    std::optional<inserter::rated_point> inserter::rate( const vec& x, index_t t )
+    {
+        std::optional<rated_point> rated;
+        with_point( x,
+                    [ & ]( index_t p )
+                    {
+                        if ( const auto region = region_seen_from( p, t ) )
+                        {
+                            const std::vector<index_t>& old = region->cavity.tets;
+                            const double quality = m_measure.worst_quality( region->tets );
+                            if ( quality > m_measure.worst_quality( old ) )
+                                rated = { x, m_measure.limits_of_insertion( old, region->tets, p ), quality };
+                        }
+                        return false; // only a try
+                    } );
+        return rated;
+    }
+
+    std::optional<inserter::rated_point> inserter::best_candidate( index_t t )
+    {
+        std::optional<rated_point> best;
+        for ( const vec& x : insertion_candidates( t ) )
+            if ( const auto rated = rate( x, t ); rated && ( !best || rated->is_better_than( *best ) ) ) best = rated;
+        return best;
+    }
+
+    void inserter::improve_position( rated_point& best, index_t t )
+    {
+        // Along the longest edge, across it in the plane of a face, and away from the face.
+        const auto corners = m_mesh.corners( m_mesh.tr().tet( t ).v );
+        vec along{}, normal{};
+        for ( std::size_t i = 0; i < 4; ++i )
+        {
+            for ( std::size_t j = i + 1; j < 4; ++j )
+                if ( const vec e = sub( corners[ j ], corners[ i ] ); dot( e, e ) > dot( along, along ) ) along = e;
+            const vec n = geometry::triangle_normal( corners[ i ], corners[ ( i + 1 ) % 4 ], corners[ ( i + 2 ) % 4 ] );
+            if ( dot( n, n ) > dot( normal, normal ) ) normal = n;
+        }
+        const double longest = length( along );
+        if ( !( longest > 0 && length( normal ) > 0 ) ) return;
+        along = scale( along, 1.0 / longest );
+        normal = scale( normal, 1.0 / length( normal ) );
+        const vec across = cross( normal, along );
+        for ( const double step : { 0.1, 0.05, 0.025 } ) // parts of the longest edge
+            for ( bool moved = true; moved; )
+            {
+                moved = false;
+                for ( const vec& d : { along, across, normal } )
+                    for ( const double side : { 1.0, -1.0 } )
+                    {
+                        const vec x = add( best.x, scale( d, side * step * longest ) );
+                        const auto rated = rate( x, t );
+                        if ( !rated || !rated->is_better_than( best ) ) continue;
+                        best = *rated;
+                        moved = true;
+                    }
+            }
+    }
+
     bool inserter::insert_improving( index_t t )
     {
-        double best_quality = -1;
-        std::optional<vec> best;
-        for ( const vec& x : insertion_candidates( t ) )
-            with_point( x,
-                        [ & ]( index_t p )
-                        {
-                            const auto region = region_seen_from( p, t );
-                            if ( !region ) return false;
-                            const double q = m_measure.worst_quality( region->tets );
-                            if ( q > best_quality && q > m_measure.worst_quality( region->cavity.tets ) &&
-                                 m_measure.keeps_limits( region->cavity.tets, region->tets ) )
-                            {
-                                best_quality = q;
-                                best = x;
-                            }
-                            return false; // only a try
-                        } );
-        return best && with_point( *best,
-                                   [ & ]( index_t p )
-                                   {
-                                       const auto region = region_seen_from( p, t );
-                                       return region && commit( p, *region );
-                                   } );
+        std::optional<rated_point> best = best_candidate( t );
+        if ( !best ) return false;
+        improve_position( *best, t );
+        return best->limits.kept_by_new_edges && with_point( best->x,
+                                                             [ & ]( index_t p )
+                                                             {
+                                                                 const auto region = region_seen_from( p, t );
+                                                                 return region && commit( p, *region );
+                                                             } );
     }
 
     std::vector<index_t> inserter::grow_visible( index_t p, index_t t ) const
@@ -156,7 +209,6 @@ namespace tetramesh::optimize
                     if ( m_constraints.is_constraint( f ) ) return std::nullopt;
                     continue;
                 }
-                // replace_tetrahedra() checks the rest.
                 const tetrahedron_vertices n = replaced( tet.v, tet.v[ i ], p );
                 if ( m_measure.quality( n ) < 0 ) return std::nullopt;
                 out.tets.push_back( n );
@@ -177,7 +229,7 @@ namespace tetramesh::optimize
                                const std::uint64_t k = edge_key( a, b );
                                if ( m_constraints.has_edge( k ) && !new_edges.count( k ) ) stay = false;
                            } );
-        if ( !stay ) return std::nullopt;
+        if ( !stay || !m_mesh.tr().can_commit( p, out.cavity ) ) return std::nullopt;
         return out;
     }
 

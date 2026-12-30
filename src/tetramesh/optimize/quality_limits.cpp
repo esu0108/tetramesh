@@ -94,7 +94,11 @@ namespace tetramesh::optimize
     limit_excess quality_measure::excess( const std::array<vec, 4>& corners, std::int32_t region ) const
     {
         if ( !has_limits() ) return {};
-        const auto m = m_target.measure( corners, region );
+        return excess( m_target.measure( corners, region ) );
+    }
+
+    limit_excess quality_measure::excess( const target_measure::tetrahedron& m ) const
+    {
         return { m_max_ratio > 0 ? m.shape.radius_edge_ratio / m_max_ratio : 0.0, m.size };
     }
 
@@ -119,5 +123,25 @@ namespace tetramesh::optimize
         for ( const tetrahedron_vertices& v : tets )
             after.add( excess( m_mesh.corners( v ), m_mesh.region_of( old.front() ) ) );
         return after.nothing_over() || after.within( allowed_for( old ) );
+    }
+
+    insertion_limits quality_measure::limits_of_insertion( std::span<const index_t> old,
+                                                           std::span<const tetrahedron_vertices> tets, index_t p ) const
+    {
+        if ( !has_limits() ) return {};
+        limit_budget all, new_edges;
+        for ( const tetrahedron_vertices& v : tets )
+        {
+            const auto m = m_target.measure( m_mesh.corners( v ), m_mesh.region_of( old.front() ) );
+            const vec& at = m.space[ support::place_of( v, p ) ];
+            double longest = 0;
+            for ( const vec& x : m.space ) longest = std::max( longest, length( sub( x, at ) ) );
+            const limit_excess e = excess( m );
+            all.add( e );
+            new_edges.add( { e.ratio, e.size * ( longest / m.shape.longest_edge ) } );
+        }
+        const limit_budget allowed = allowed_for( old );
+        return { all.within( allowed ), new_edges.within( allowed ),
+                 std::max( new_edges.max_size, new_edges.max_ratio / allowed.max_ratio ) };
     }
 } // namespace tetramesh::optimize

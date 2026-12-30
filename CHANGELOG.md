@@ -4,6 +4,12 @@
 
 Version numbers have the form `major.minor.patch`. While the version is 0.x, a new minor version may change the public API. In that case, this file describes how to migrate.
 
+## Unreleased
+
+**Fixes**
+
+- Flat tetrahedra with all four vertices on almost flat parts of the surface could remain after the optimization. The position of the interior points added there is now searched for, and points are added twice. If no position keeps the size everywhere, only the new edges have to keep it. Edges that were there before can then be too long for a few new tetrahedra, which slightly exceed the size (see `report_unmet()`).
+
 ## 0.12.1 (2026-12-29)
 
 Fixes a problem that could leave flattened tetrahedra in tilted smooth shapes with areas such as electrodes. The public API is that of 0.12.0. The meshes of some shapes differ from those of 0.12.0.

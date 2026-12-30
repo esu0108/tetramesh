@@ -100,8 +100,15 @@ namespace tetramesh::optimize
                 m_stats.repair_insertions = insert_for_repair();
             else if ( m_options.insertion )
             {
-                m_stats.insertions = insert_for_quality();
-                if ( m_stats.insertions > 0 ) run_pass();
+                // Where many narrow triangles meet, the second time removes what the first one left.
+                constexpr int insertion_rounds = 2;
+                for ( int round = 0; round < insertion_rounds; ++round )
+                {
+                    const std::size_t inserted = insert_for_quality();
+                    if ( inserted == 0 ) break;
+                    m_stats.insertions += inserted;
+                    run_pass();
+                }
             }
             m_stats.min_dihedral_after = min_dihedral();
             m_stats.inverted_after = inverted_tetrahedra().size();

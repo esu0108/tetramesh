@@ -15,6 +15,7 @@
 #include <array>
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <span>
 #include <vector>
 
@@ -175,6 +176,8 @@ namespace tetramesh::delaunay
         /// tetrahedra in the order of the boundary faces.
         [[nodiscard]] result<std::vector<index_t>> commit_cavity( index_t p, const cavity& c,
                                                                   region_context* region = nullptr );
+        /// Whether the exact checks of commit_cavity() accept it. The cavity must not have ghosts.
+        [[nodiscard]] bool can_commit( index_t p, const cavity& c ) const;
 
         // Parallel rounds: between begin_round() and end_round(), several threads may
         // change the triangulation at once, each with its own region_context, if no
@@ -208,6 +211,9 @@ namespace tetramesh::delaunay
         void link( index_t a, index_t b ); // encoded faces
         void set_vertices( index_t t, const std::array<index_t, 4>& v );
 
+        // The tetrahedra of p and the boundary faces. Nothing if a face is not one of its owner.
+        [[nodiscard]] std::optional<std::vector<std::array<index_t, 4>>> joined_to_boundary( index_t p,
+                                                                                             const cavity& c ) const;
         // replace_tetrahedra() for a cavity without ghosts: every new tetrahedron joins p to
         // the boundary face with the same number.
         [[nodiscard]] result<void> replace_by_star( index_t p, const cavity& c,

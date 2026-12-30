@@ -93,7 +93,7 @@ result<generate_result> generate( const surface_mesh_view& surface, const genera
 | `flips` | `bool` | `true` | 四面体をつなぎ替える |
 | `smoothing` | `bool` | `true` | 点を移動する。入力の頂点は移動しない |
 | `boundary_smoothing` | `bool` | `true` | 表面に追加した点も、表面に沿って移動する |
-| `insertion` | `bool` | `true` | 4 頂点がすべて表面にある四面体の近くに、内部の点を追加する |
+| `insertion` | `bool` | `true` | 4 頂点がすべて表面にある四面体の近くに、内部の点を追加する。元からある辺が新しい四面体には長すぎて、サイズの上限をわずかに超えることがある |
 | `regions` | `std::size_t` | `0` | `refinement_options::regions` と同じ |
 
 ## `generate_result`

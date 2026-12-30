@@ -43,6 +43,13 @@ namespace tetramesh::optimize
         }
     };
 
+    struct insertion_limits
+    {
+        bool kept = true;              ///< by all edges
+        bool kept_by_new_edges = true; ///< the size by the edges at the new point
+        double excess = 0;             ///< the largest of the new edges and of the radius-edge ratio
+    };
+
     class quality_measure
     {
     public:
@@ -72,8 +79,16 @@ namespace tetramesh::optimize
         /// Whether `tets` may replace `old`, by allowed_for().
         [[nodiscard]] bool keeps_limits( std::span<const index_t> old,
                                          std::span<const tetrahedron_vertices> tets ) const;
+        /// The same for tetrahedra that join the new point p to the boundary of `old`. The insertion
+        /// answers for the size of the edges at p only: the others were there before, and can be too
+        /// long for a new tetrahedron wherever p is.
+        [[nodiscard]] insertion_limits limits_of_insertion( std::span<const index_t> old,
+                                                            std::span<const tetrahedron_vertices> tets,
+                                                            index_t p ) const;
 
     private:
+        [[nodiscard]] limit_excess excess( const target_measure::tetrahedron& m ) const;
+
         const constrained_mesh& m_mesh;
         target_measure m_target;
         double m_max_ratio;

@@ -53,7 +53,8 @@ namespace tetramesh
         /// Also move added points on the input surface; they stay exactly on it.
         bool boundary_smoothing = true;
         /// Also add interior points next to poor tetrahedra with all vertices on the
-        /// surface.
+        /// surface. A few new tetrahedra can slightly exceed the size, where an edge that was there
+        /// before is too long for them.
         bool insertion = true;
         /// Spatial regions worked on in parallel (0: automatic, 1: sequential). The
         /// output depends on this value, but not on generate_options::threads.

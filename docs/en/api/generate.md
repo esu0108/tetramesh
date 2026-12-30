@@ -93,7 +93,7 @@ Improves tetrahedra with small dihedral angles by reconnecting them and moving p
 | `flips` | `bool` | `true` | Reconnects tetrahedra |
 | `smoothing` | `bool` | `true` | Moves points. Input vertices do not move |
 | `boundary_smoothing` | `bool` | `true` | Also moves points added on the surface, along the surface |
-| `insertion` | `bool` | `true` | Adds interior points near tetrahedra with all four vertices on the surface |
+| `insertion` | `bool` | `true` | Adds interior points near tetrahedra with all four vertices on the surface. A few new tetrahedra can slightly exceed the size, where an edge that was there before is too long for them |
 | `regions` | `std::size_t` | `0` | As `refinement_options::regions` |
 
 ## `generate_result`

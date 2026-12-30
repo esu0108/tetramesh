@@ -8,6 +8,7 @@
 #include <gtest/gtest.h>
 
 #include <set>
+#include <utility>
 
 namespace tetramesh
 {
@@ -167,6 +168,31 @@ namespace tetramesh
             EXPECT_GT( b.statistics.optimization.insertions, 0u );
             EXPECT_LT( 8 * below( b.mesh, 5 ), below( a.mesh, 5 ) );
             EXPECT_GT( analyze( b.mesh, {} ).min_dihedral_deg.min, analyze( a.mesh, {} ).min_dihedral_deg.min );
+        }
+
+        // Tetrahedra with all vertices on narrow triangles with almost no fold between them are flat.
+        TEST( Optimize, NoTetrahedraLieOnAlmostFlatParts )
+        {
+            generate_options o;
+            o.optimization.emplace();
+            size_field& size = o.refinement.emplace().size;
+            const auto flat = [ & ]( int rings, int segments, double c )
+            {
+                return below( generate_ok( test::ellipsoid_mesh( rings, segments, 1, 0.8, c ), o ).mesh, 1 );
+            };
+            // The points that keep the size are few.
+            size.global_size = 0.2;
+            EXPECT_EQ( flat( 12, 48, 0.5 ), 0u );
+            size.global_size = 0.15;
+            EXPECT_EQ( flat( 16, 48, 0.8 ), 0u );
+            // Small sizes at a pole, where many narrow triangles meet.
+            size.global_size = 0.25;
+            size.gradation = 0.3;
+            for ( const auto& [ segments, c ] : { std::pair{ 64, 0.5 }, { 64, 0.8 }, { 90, 0.8 } } )
+            {
+                size.balls = { { { 0, 0, c }, 0.15, 0.0625 } };
+                EXPECT_EQ( flat( 14, segments, c ), 0u ) << segments << ' ' << c;
+            }
         }
 
         TEST( Optimize, FlatTetrahedraMayCostRadiusEdgeRatio )

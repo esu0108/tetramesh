@@ -4,7 +4,9 @@
 
 Version numbers have the form `major.minor.patch`. While the version is 0.x, a new minor version may change the public API. In that case, this file describes how to migrate.
 
-## Unreleased
+## 0.12.2 (2026-12-30)
+
+Fixes a problem that could leave flat tetrahedra, with dihedral angles below 1°, after the optimization. The public API is that of 0.12.1. Optimized meshes of some shapes differ from those of 0.12.1.
 
 **Fixes**
 

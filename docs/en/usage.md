@@ -19,7 +19,7 @@ CMake 3.25 or later and a C++23 compiler with `std::expected` (GCC 12, Clang 19 
 include(FetchContent)
 FetchContent_Declare(tetramesh
     GIT_REPOSITORY https://github.com/esu0108/tetramesh.git
-    GIT_TAG        v0.12.1)
+    GIT_TAG        v0.12.2)
 FetchContent_MakeAvailable(tetramesh)
 target_link_libraries(my_app PRIVATE tetramesh::tetramesh)
 ```
